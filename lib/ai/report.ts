@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 
+import { TEXT_MODEL, THINKING_OFF } from "@/lib/ai/model";
 import type { DashboardData } from "@/lib/dashboard/metrics";
 import type { WebsiteData } from "@/lib/dashboard/ga4-metrics";
 
@@ -79,7 +80,8 @@ export async function generatePeriodReport(
 
   const anthropic = new Anthropic();
   const response = await anthropic.messages.create({
-    model: "claude-sonnet-4-5",
+    model: TEXT_MODEL,
+    ...THINKING_OFF,
     max_tokens: 900,
     system: systemPrompt(clientName, isShop),
     messages: [

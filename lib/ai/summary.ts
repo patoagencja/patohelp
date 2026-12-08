@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { formatInTimeZone } from "date-fns-tz";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { TEXT_MODEL, THINKING_OFF } from "@/lib/ai/model";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 
 const WARSAW_TZ = "Europe/Warsaw";
@@ -241,7 +242,8 @@ export async function generateWeeklySummary(
 
   const anthropic = new Anthropic();
   const response = await anthropic.messages.create({
-    model: "claude-sonnet-4-5",
+    model: TEXT_MODEL,
+    ...THINKING_OFF,
     max_tokens: 500,
     system: systemPrompt(clientName, isShop),
     messages: [

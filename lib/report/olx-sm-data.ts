@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 
+import { TEXT_MODEL, THINKING_OFF } from "@/lib/ai/model";
 import { syncCached } from "@/lib/dashboard/sync-cache";
 import { matchesFilter, type CampaignFilter } from "@/lib/report/segment-data";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -193,7 +194,8 @@ async function generateAiSections(
   try {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const res = await anthropic.messages.create({
-      model: "claude-sonnet-4-5",
+      model: TEXT_MODEL,
+      ...THINKING_OFF,
       max_tokens: 1600,
       system:
         "Jesteś strategiem social media agencji patoagencja przygotowującym miesięczny raport dla OLX. Klient brandowy (reach/traffic, NIE e-commerce, nigdy ROAS). Odpowiadasz WYŁĄCZNIE poprawnym JSON, po polsku, zwięźle, bez emoji. Nie używaj długich myślników.",
