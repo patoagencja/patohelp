@@ -11,6 +11,9 @@ export const LANDING_HOSTS: ReadonlySet<string> = new Set(["kaleidodata.com", "w
 /** The landing page's own route (app/kaleido), also the preview on any host. */
 export const LANDING_PATH = "/kaleido";
 
+/** Where the landing page lives for search engines and link previews. */
+export const LANDING_ORIGIN = "https://kaleidodata.com";
+
 /** "kaleidodata.com:443" / "KaleidoData.com." -> "kaleidodata.com". */
 function hostName(host: string): string {
   return host.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
