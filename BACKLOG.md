@@ -26,6 +26,19 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - „Gdzie przepalamy budżet”: na stronie Reklamy krótka lista kampanii i zestawów reklam, które w wybranym okresie wydały sporo, a dały wyraźnie gorszy wynik niż średnia klienta (drogie kliknięcie, niska klikalność), z prostym zdaniem „co z tym robimy”. Liczone z danych, które już są, bez AI. Dla klientów wizerunkowych tylko kliknięcia i ruch, bez sprzedaży.
 - (Większe, na kilka tygodni) Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach.
 - Szybszy widok 30 dni dla dużych kont (OLX): użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
+- „Ile naprawdę zarabiasz”: na Przeglądzie sklepu jedna liczba MER (sprzedaż sklepu / wszystkie reklamy) i zestawienie „co mówią platformy vs sklep” - np. Meta i Google razem przypisują sobie 140% zamówień, które sklep naprawdę miał. Z danych, które już są.
+- Przesunięcia budżetu: do „Gdzie przepalamy budżet” dopisać konkretną propozycję „przenieś ok. X zł dziennie z kampanii A do B”, wyliczoną z wyników obu kampanii (bez AI).
+- „Dlaczego spadło?”: przy spadku sprzedaży lub ruchu jedna karta, która sama sprawdza zwykłe przyczyny (strona, koszyk, piksel, wstrzymane kampanie, budżet, droższe wyświetlenia, gorsza klikalność, rosnąca częstotliwość) i pisze „najpewniej: …” z dowodem.
+- Wypalone kreacje: alert, gdy reklama Meta się „wypala” (częstotliwość rośnie, a klikalność spada przez kilka dni), z podpowiedzią „czas na nową kreację”.
+- Problemy kont reklamowych: alert po polsku o odrzuconych reklamach, zablokowanym koncie albo nieudanej płatności i o kampaniach ograniczonych budżetem („tracisz ok. X kliknięć dziennie”).
+- (Większe) Zysk netto: koszty produktów (marża na produkt lub kategorię, import z CSV), zwroty i prowizje płatności - ile naprawdę zostaje dziennie, na kampanię i na produkt.
+- (Większe) Allegro: sprzedaż i Allegro Ads w panelu obok Mety i Google, a także gotowe połączenia z IdoSell, Shoperem i WooCommerce zamiast samego API/CSV.
+- (Większe) Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił.
+- (Większe) Nowi i powracający klienci ze sklepu: koszt pozyskania nowego klienta, odsetek powrotów i wartość klienta w czasie, według kanału pierwszego zakupu.
+- (Wymaga zgody na koszt AI, kilka groszy za pytanie) „Zapytaj o swoje dane”: czat po polsku, który odpowiada na pytania typu „czemu w środę spadło?” na danych klienta, z miesięcznym limitem pytań.
+- Konkurencja: podgląd reklam wskazanych konkurentów z Biblioteki reklam Meta - co puszczają i jak długo (długo działające to zwykle ich zwycięzcy).
+- Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać.
+- Benchmarki: „Twój koszt kliknięcia na tle podobnych sklepów” z anonimowych, zbiorczych danych wszystkich klientów - im więcej klientów, tym trafniejsze.
 
 ## W toku (PR)
 
