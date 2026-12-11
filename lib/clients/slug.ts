@@ -9,6 +9,7 @@ export const RESERVED_SLUGS = new Set([
   "clients",
   "demo",
   "demo-full",
+  "kaleido",
   "login",
   "logout",
   "manifest",

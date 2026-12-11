@@ -35,6 +35,7 @@ test("nothing usable, reserved routes and length", () => {
   assert.equal(clientSlugProblem(normalizeClientSlug("Clients")), "reserved");
   assert.equal(clientSlugProblem(normalizeClientSlug("login")), "reserved");
   assert.equal(clientSlugProblem("demo-full"), "reserved");
+  assert.equal(clientSlugProblem("kaleido"), "reserved");
   assert.equal(clientSlugProblem("dre"), null);
   const long = normalizeClientSlug("a".repeat(30) + " " + "b".repeat(30));
   assert.ok(long.length <= MAX_SLUG_LENGTH);

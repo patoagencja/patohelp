@@ -7,6 +7,7 @@ import {
   isSessionAllowed,
   isShareViewerEmail,
 } from "@/lib/auth/login-policy";
+import { landingRewrite } from "@/lib/landing/host";
 
 // Public paths that must stay reachable without a session. /r and /s are
 // token-gated share pages (report deck / board overview) - the page itself
@@ -25,6 +26,8 @@ const PUBLIC_PATHS = [
   "/k",
   "/demo",
   "/demo-full",
+  // The sales landing page (kaleidodata.com's "/" is rewritten to it).
+  "/kaleido",
   "/manifest.webmanifest",
 ];
 
@@ -35,6 +38,16 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export async function middleware(request: NextRequest) {
+  // kaleidodata.com is the sales site: its "/" shows the landing page, before
+  // any session work - a visitor there has no panel session, and the panel's
+  // "/" would send them to /login. Other hosts and paths are untouched.
+  const landing = landingRewrite(request.headers.get("host"), request.nextUrl.pathname);
+  if (landing) {
+    const url = request.nextUrl.clone();
+    url.pathname = landing;
+    return NextResponse.rewrite(url);
+  }
+
   // Dev query log (lib/supabase/perf.ts) labels each request by its path.
   if (process.env.PERF_LOG) {
     request.headers.set("x-perf-path", request.nextUrl.pathname + request.nextUrl.search);
