@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  CalendarCheck,
   Check,
   FileSpreadsheet,
   FlaskConical,
@@ -19,7 +20,6 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { AgencyMark } from "@/components/ui/agency-mark";
 import { Ping } from "@/components/ui/primitives";
 import { BUDGET_OPTIONS, HONEYPOT_FIELD, LEAD_LIMITS } from "@/lib/landing/lead";
 import { cn } from "@/lib/utils";
@@ -62,8 +62,9 @@ export function Hero() {
           </span>
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-pretty text-[17px] leading-relaxed text-ink-2 sm:text-[19px]">
-          Meta Ads, Google Ads, Google Analytics 4 i&nbsp;sprzedaż sklepu w&nbsp;jednym panelu - po polsku. Bez pięciu logowań i&nbsp;ręcznie
-          uzupełnianych Exceli. Codziennie krótkie podsumowanie AI, a&nbsp;gdy coś przestaje działać - alert, zanim mały problem zrobi się duży.
+          Meta Ads, Google Ads, Google Analytics 4 i&nbsp;sprzedaż sklepu w&nbsp;jednym panelu, po polsku. Bez pięciu logowań i&nbsp;ręcznie
+          uzupełnianych Exceli. Codziennie krótkie podsumowanie AI, a&nbsp;gdy coś przestaje działać&nbsp;- alert, zanim mały problem zrobi się
+          duży.
         </p>
         <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
           <Button asChild size="lg" className="h-[52px] text-base">
@@ -76,7 +77,9 @@ export function Hero() {
             <a href="#demo">Umów 15-min rozmowę</a>
           </Button>
         </div>
-        <p className="mt-4 text-[13px] text-ink-3">Demo działa od ręki i&nbsp;bez rejestracji - na fikcyjnym sklepie z&nbsp;przykładowymi danymi.</p>
+        <p className="mt-4 text-[13px] text-ink-3">
+          Demo działa od ręki i&nbsp;bez rejestracji&nbsp;- na fikcyjnym sklepie z&nbsp;przykładowymi danymi.
+        </p>
       </div>
 
       <BrowserFrame
@@ -108,7 +111,7 @@ const PAINS: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: Table2,
     title: "Excel uzupełniany ręcznie",
-    text: "Ktoś codziennie przepisuje wydatki i sprzedaż do arkusza. Jedna literówka - i wnioski są złe.",
+    text: "Ktoś codziennie przepisuje wydatki i sprzedaż do arkusza. Jedna literówka - i wnioski są złe.",
   },
   {
     icon: MessageCircleQuestion,
@@ -142,34 +145,60 @@ function Spotlight({
   text,
   points,
   media,
-  mediaFirst = false,
+  layout = "media-right",
 }: {
   kick: string;
   title: string;
   text: string;
   points: string[];
   media: React.ReactNode;
-  /** lg+: the picture on the left. */
-  mediaFirst?: boolean;
+  /**
+   * lg+: the picture beside the text, or "wide" - the text on top and the
+   * picture across the whole column (a table that is unreadable at half size).
+   */
+  layout?: "media-right" | "media-left" | "wide";
 }) {
+  const heading = (
+    <>
+      <p className="kick">{kick}</p>
+      <h3 className="mt-3 text-balance text-[1.6rem] font-light leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[2rem]">
+        {title}
+      </h3>
+    </>
+  );
+  const body = (
+    <>
+      <p className="text-pretty text-[16px] leading-relaxed text-ink-2">{text}</p>
+      <ul className="mt-5 space-y-2.5">
+        {points.map((point) => (
+          <li key={point} className="flex gap-3 text-[15px] leading-snug text-ink-2">
+            <Check className="mt-0.5 h-4 w-4 shrink-0 text-positive" aria-hidden />
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
+  if (layout === "wide") {
+    return (
+      <div>
+        <div className="grid gap-x-12 gap-y-4 lg:grid-cols-12">
+          <div className="lg:col-span-5">{heading}</div>
+          <div className="lg:col-span-7 lg:pt-7">{body}</div>
+        </div>
+        <div className="mt-8 min-w-0 sm:mt-10">{media}</div>
+      </div>
+    );
+  }
+  const mediaLeft = layout === "media-left";
   return (
     <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
-      <div className={cn("lg:col-span-5", mediaFirst && "lg:order-2")}>
-        <p className="kick">{kick}</p>
-        <h3 className="mt-3 text-balance text-[1.6rem] font-light leading-[1.12] tracking-[-0.035em] text-foreground sm:text-[2rem]">
-          {title}
-        </h3>
-        <p className="mt-4 text-pretty text-[16px] leading-relaxed text-ink-2">{text}</p>
-        <ul className="mt-5 space-y-2.5">
-          {points.map((point) => (
-            <li key={point} className="flex gap-3 text-[15px] leading-snug text-ink-2">
-              <Check className="mt-0.5 h-4 w-4 shrink-0 text-positive" aria-hidden />
-              <span>{point}</span>
-            </li>
-          ))}
-        </ul>
+      <div className={cn("lg:col-span-5", mediaLeft && "lg:order-2")}>
+        {heading}
+        <div className="mt-4">{body}</div>
       </div>
-      <div className={cn("min-w-0 lg:col-span-7", mediaFirst && "lg:order-1")}>{media}</div>
+      <div className={cn("min-w-0 lg:col-span-7", mediaLeft && "lg:order-1")}>{media}</div>
     </div>
   );
 }
@@ -198,7 +227,7 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: FileSpreadsheet,
     title: "Eksport do Excela",
-    text: "Każdą tabelę pobierzesz do Excela - z polskimi znakami i przecinkami tam, gdzie trzeba.",
+    text: "Każdą tabelę pobierzesz do Excela - z polskimi znakami i przecinkami tam, gdzie trzeba.",
   },
   {
     icon: KeyRound,
@@ -211,36 +240,39 @@ export function Features() {
   return (
     <Section id="funkcje" labelledBy="funkcje-title">
       <SectionIntro id="funkcje-title" kick="Co jest w środku" title="Odpowiedzi zamiast kolumn">
-        Każdy ekran Kaleido odpowiada na konkretne pytanie - po polsku, bez skrótów, które trzeba sprawdzać w słowniku.
+        Każdy ekran Kaleido odpowiada na konkretne pytanie&nbsp;- po polsku, bez skrótów, które trzeba sprawdzać w&nbsp;słowniku.
       </SectionIntro>
 
       <div className="mt-14 space-y-20 sm:mt-16 sm:space-y-28">
         <Spotlight
           kick="Sprzedaż i wynik dzień po dniu"
-          title="Ile zostaje po reklamach - każdego dnia"
-          text="Przychód sklepu minus wszystkie reklamy, dzień po dniu, obok tego samego dnia rok temu. Arkusz, który ktoś uzupełniał ręcznie, liczy się sam."
+          title="Ile zostaje po reklamach, dzień po dniu"
+          text="Przychód sklepu minus wszystkie reklamy, każdego dnia, obok tego samego dnia rok temu. Arkusz, który ktoś uzupełniał ręcznie, liczy się sam."
           points={[
-            "Sprzedaż prosto ze sklepu - przez API albo plik CSV",
+            "Sprzedaż prosto ze sklepu - przez API albo plik CSV",
             "Porównanie z zeszłym rokiem: ta sama data albo ten sam dzień tygodnia",
             "Koszty z kanałów bez integracji, np. Pinterest, wklejasz prosto z arkusza",
           ]}
+          layout="wide"
           media={
             <BrowserFrame
               shot={SHOTS.dailyNet}
               label="Wynik dzień po dniu · dane przykładowe"
-              sizes="(min-width: 1152px) 636px, (min-width: 1024px) 55vw, (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)"
+              sizes="(min-width: 1152px) 1104px, (min-width: 640px) calc(100vw - 48px), calc(100vw - 32px)"
             />
           }
         />
         <Spotlight
           kick="Alerty i strażnik sklepu"
           title="Wiesz, że coś nie działa, zanim stracisz dzień sprzedaży"
-          text="Codziennie porównujemy wyniki z poprzednimi tygodniami. Co 5 minut sprawdzamy, czy strona działa, a w ciągu dnia co pół godziny - czy spływają dane z Analytics, działa koszyk i piksel Meta."
+          text={
+            "Codziennie porównujemy wyniki z poprzednimi tygodniami. Co 5 minut sprawdzamy, czy strona działa, a w ciągu dnia co pół godziny - czy spływają dane z Analytics, działa koszyk i piksel Meta."
+          }
           points={[
             "Każdy alert zwykłymi słowami: co się stało, dlaczego to ważne, co sprawdzić",
             "Pilne sprawy trafiają też na e-mail",
           ]}
-          mediaFirst
+          layout="media-left"
           media={
             <BrowserFrame
               shot={SHOTS.alerts}
@@ -291,8 +323,8 @@ export function Integrations() {
           ))}
         </ul>
         <p className="mx-auto mt-5 max-w-2xl text-pretty text-[15px] leading-relaxed text-ink-2">
-          Konta łączysz przez oficjalne połączenia Meta, Google i&nbsp;TikTok - bez podawania haseł. Sprzedaż sklepu trafia do panelu przez API albo
-          plik CSV.
+          Konta łączysz przez oficjalne połączenia Meta, Google i&nbsp;TikTok&nbsp;- bez podawania haseł. Sprzedaż sklepu trafia do panelu przez
+          API albo plik CSV.
         </p>
       </div>
     </Section>
@@ -304,18 +336,18 @@ export function Integrations() {
 const STEPS: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: PlugZap,
-    title: "Podpinamy konta - bez haseł",
+    title: "Podpinamy konta - bez haseł",
     text: "Łączysz konta reklamowe i Analytics przez oficjalne połączenia Meta i Google. Nikomu nie przekazujesz haseł.",
   },
   {
-    icon: LayoutDashboard,
+    icon: CalendarCheck,
     title: "Panel gotowy w kilka dni",
     text: "Podpinamy sprzedaż sklepu, ustawiamy cele i alerty. Dostajesz gotowy panel, nie instrukcję obsługi.",
   },
   {
     icon: Smartphone,
     title: "Codziennie wiesz, co się dzieje",
-    text: "Przegląd, podsumowanie AI i alerty - na komputerze i w telefonie.",
+    text: "Przegląd, podsumowanie AI i alerty - na komputerze i w telefonie.",
   },
 ];
 
@@ -350,7 +382,7 @@ const AUDIENCE: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: Store,
     title: "Sklepy internetowe",
-    text: "Sprzedaż, wynik po reklamach i strażnik sklepu. Także sklepy na IdoSell, Shoper czy WooCommerce - sprzedaż trafia do panelu przez API albo plik CSV.",
+    text: "Sprzedaż, wynik po reklamach i strażnik sklepu. Także sklepy na IdoSell, Shoper czy WooCommerce - sprzedaż trafia do panelu przez API albo plik CSV.",
   },
   {
     icon: Megaphone,
@@ -399,7 +431,15 @@ export function FinalCta() {
       />
       <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
-          <SectionIntro id="demo-title" kick="Porozmawiajmy" title="Umów 15-minutową rozmowę">
+          <SectionIntro
+            id="demo-title"
+            kick="Porozmawiajmy"
+            title={
+              <>
+                Umów <span className="whitespace-nowrap">15-minutową</span> rozmowę
+              </>
+            }
+          >
             Zostaw e-mail, a odezwiemy się, żeby umówić termin. Wolisz najpierw sam sprawdzić?{" "}
             <a href="/demo-full" className={TEXT_LINK}>
               Demo jest otwarte
@@ -441,22 +481,16 @@ export function LandingFooter({ loginHref }: { loginHref: string }) {
   return (
     <footer className="mx-auto w-full max-w-6xl px-4 pb-10 sm:px-6">
       <div className="flex flex-col gap-6 border-t border-line pt-8 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14px] text-ink-3">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14px] text-ink-3">
           <KaleidoLogo />
           <span aria-hidden>·</span>
-          <span className="inline-flex items-center gap-1.5">
+          <span>
             by{" "}
-            <a
-              href={AGENCY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="patoagencja - patoagencja.com"
-              className="inline-flex rounded-md text-[18px] text-foreground/80 transition-colors hover:text-foreground"
-            >
-              <AgencyMark />
+            <a href={AGENCY_URL} target="_blank" rel="noopener noreferrer" className={TEXT_LINK}>
+              patoagencja
             </a>
           </span>
-        </div>
+        </p>
         <nav aria-label="Stopka">
           <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
             {links.map((l) => (

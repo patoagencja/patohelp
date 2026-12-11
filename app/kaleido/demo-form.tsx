@@ -123,7 +123,7 @@ export function DemoForm({
 
   return (
     <form ref={formRef} action={formAction} noValidate className="flex flex-col gap-5">
-      <p className="text-[14px] text-ink-2">Wystarczy e-mail - resztę dopisz, jeśli chcesz.</p>
+      <p className="text-[14px] text-ink-2">Wystarczy e-mail&nbsp;- resztę dopisz, jeśli chcesz.</p>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field name="name" label="Imię" error={errors.name}>

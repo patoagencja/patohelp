@@ -55,9 +55,9 @@ export const leadSchema = z.object({
   email: z
     .string()
     .trim()
-    .min(1, "Podaj adres e-mail - na niego odpiszemy.")
+    .min(1, "Podaj adres e-mail\u00a0- na niego odpiszemy.")
     .max(LEAD_LIMITS.email, "Ten adres e-mail jest za długi.")
-    .email("Ten adres e-mail wygląda na niepoprawny - sprawdź literówki.")
+    .email("Ten adres e-mail wygląda na niepoprawny\u00a0- sprawdź literówki.")
     .transform((v) => v.toLowerCase()),
   company: optionalText(LEAD_LIMITS.company, `Nazwa może mieć najwyżej ${LEAD_LIMITS.company} znaków.`),
   // Free text on purpose: "w budowie" or a bare domain are fine answers.

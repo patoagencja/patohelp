@@ -14,7 +14,7 @@ function contractAnswer(): React.ReactNode {
     const months = Math.min(...PLANS.map((p) => p.contractMonths));
     return (
       <>
-        Umowę zawieramy na {monthsText(months)}. Cena zależy od miesięcznego budżetu reklamowego - wszystkie warianty są w{" "}
+        Umowę zawieramy na {monthsText(months)}. Cena zależy od miesięcznego budżetu reklamowego&nbsp;- wszystkie warianty są w{" "}
         <a href="#cennik" className={LINK}>
           cenniku
         </a>
@@ -69,7 +69,7 @@ const QUESTIONS: Array<{ q: string; a: React.ReactNode }> = [
   },
   {
     q: "Ile trwa wdrożenie?",
-    a: <>Kilka dni od podpięcia kont. Podpinamy sprzedaż sklepu, ustawiamy cele i alerty - Ty dostajesz gotowy panel.</>,
+    a: <>Kilka dni od podpięcia kont. Podpinamy sprzedaż sklepu, ustawiamy cele i alerty&nbsp;- Ty dostajesz gotowy panel.</>,
   },
   { q: "Na jak długo jest umowa?", a: contractAnswer() },
   {
@@ -82,7 +82,7 @@ const QUESTIONS: Array<{ q: string; a: React.ReactNode }> = [
         </a>{" "}
         z przykładowymi danymi. Możesz też{" "}
         <a href="#demo" className={LINK}>
-          umówić 15-minutową rozmowę
+          umówić <span className="whitespace-nowrap">15-minutową</span> rozmowę
         </a>
         .
       </>

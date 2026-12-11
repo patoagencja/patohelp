@@ -41,7 +41,7 @@ export interface Plan {
 export const KALEIDO_PLAN: Plan = {
   id: "kaleido",
   name: "Kaleido",
-  tagline: "Jeden plan, wszystkie funkcje.",
+  tagline: "Pełny panel, wszystkie funkcje.",
   monthlyMinorUnits: 500_00,
   setupMinorUnits: 3_000_00,
   spendBand: null,

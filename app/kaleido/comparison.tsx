@@ -120,7 +120,7 @@ function KaleidoAnswer() {
       </div>
       <p className="mt-4 text-pretty text-[21px] leading-snug tracking-[-0.02em] text-ink-2 sm:text-[25px]">
         Reklamy kosztowały <strong className="font-medium text-foreground">4&nbsp;120&nbsp;zł</strong>, a&nbsp;sklep sprzedał za{" "}
-        <strong className="font-medium text-foreground">23&nbsp;480&nbsp;zł</strong> -{" "}
+        <strong className="font-medium text-foreground">23&nbsp;480&nbsp;zł</strong>&nbsp;-{" "}
         <strong className="font-medium text-foreground">o&nbsp;12% więcej</strong> niż zwykle w&nbsp;czwartki.
       </p>
       <dl className="mt-6 grid gap-2 sm:grid-cols-3">
@@ -148,7 +148,7 @@ export function Comparison() {
   return (
     <Section id="porownanie" labelledBy="porownanie-title">
       <SectionIntro id="porownanie-title" kick="Typowy dashboard kontra Kaleido" title="Jedno pytanie: ile wczoraj wydaliśmy i czy się opłaciło?">
-        W typowym panelu odpowiedź trzeba złożyć z kilkunastu kolumn skrótów. W Kaleido widać ją w kilka sekund - zwykłymi słowami.
+        W typowym panelu odpowiedź trzeba złożyć z kilkunastu kolumn skrótów. W Kaleido widać ją w kilka sekund&nbsp;- zwykłymi słowami.
       </SectionIntro>
       <div className="mt-10 grid items-start gap-6 lg:grid-cols-2 lg:gap-8">
         <figure className="min-w-0">

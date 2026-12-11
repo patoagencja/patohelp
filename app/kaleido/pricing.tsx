@@ -16,7 +16,7 @@ function PriceRow({ label, value, note }: { label: string; value: string; note?:
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-line py-3 first:border-t-0">
       <dt className="text-[15px] text-ink-2">{label}</dt>
-      <dd className="text-right text-[15px] font-medium text-foreground">
+      <dd className="ml-auto text-right text-[15px] font-medium text-foreground">
         {value}
         {note ? <span className="block text-[13px] font-normal text-ink-3">{note}</span> : null}
       </dd>
@@ -102,7 +102,7 @@ export function Pricing() {
       />
       <SectionIntro id="cennik-title" kick="Cennik" title={single ? "Jeden plan, jasne zasady" : "Plan na miarę budżetu reklamowego"} center>
         {single
-          ? "Wszystkie funkcje w cenie. Ceny netto."
+          ? "Bez dopłat za funkcje i bez okrojonych wersji. Ceny netto."
           : "Cena zależy od tego, ile miesięcznie wydajesz na reklamy. Ceny netto."}
       </SectionIntro>
       <div

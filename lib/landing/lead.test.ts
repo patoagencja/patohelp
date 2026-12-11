@@ -40,7 +40,7 @@ test("only the e-mail is required; empty optional fields become null", () => {
 test("a missing or malformed e-mail gets one Polish message", () => {
   const missing = parseLead(blank);
   assert.equal(missing.ok, false);
-  if (!missing.ok) assert.equal(missing.errors.email, "Podaj adres e-mail - na niego odpiszemy.");
+  if (!missing.ok) assert.equal(missing.errors.email, "Podaj adres e-mail\u00a0- na niego odpiszemy.");
   const typo = parseLead({ ...blank, email: "jan@sklep" });
   assert.equal(typo.ok, false);
   if (!typo.ok) assert.match(typo.errors.email ?? "", /niepoprawny/);
