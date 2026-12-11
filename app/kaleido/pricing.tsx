@@ -75,11 +75,13 @@ function PlanCard({ plan, highlight }: { plan: Plan; highlight: boolean }) {
         ))}
       </ul>
 
-      <div className="mt-8 flex flex-col gap-2.5 sm:flex-row">
-        <Button asChild size="pill" className="sm:flex-1">
+      {/* Side by side when they fit, stacked in a narrow card (phones, tiers);
+          at the bottom, so the buttons of cards side by side line up. */}
+      <div className="mt-auto flex flex-wrap gap-2.5 pt-8">
+        <Button asChild size="pill" className="grow basis-44">
           <a href="#demo">Umów 15-min rozmowę</a>
         </Button>
-        <Button asChild size="pill" variant="chip" className="sm:flex-1">
+        <Button asChild size="pill" variant="chip" className="grow basis-44">
           <a href="/demo-full">Zobacz demo</a>
         </Button>
       </div>

@@ -111,7 +111,7 @@ const PAINS: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: Table2,
     title: "Excel uzupełniany ręcznie",
-    text: "Ktoś codziennie przepisuje wydatki i sprzedaż do arkusza. Jedna literówka - i wnioski są złe.",
+    text: "Ktoś codziennie przepisuje wydatki i sprzedaż do arkusza. Jedna literówka\u00a0- i wnioski są złe.",
   },
   {
     icon: MessageCircleQuestion,
@@ -227,7 +227,7 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: FileSpreadsheet,
     title: "Eksport do Excela",
-    text: "Każdą tabelę pobierzesz do Excela - z polskimi znakami i przecinkami tam, gdzie trzeba.",
+    text: "Każdą tabelę pobierzesz do Excela\u00a0- z polskimi znakami i przecinkami tam, gdzie trzeba.",
   },
   {
     icon: KeyRound,
@@ -249,7 +249,7 @@ export function Features() {
           title="Ile zostaje po reklamach, dzień po dniu"
           text="Przychód sklepu minus wszystkie reklamy, każdego dnia, obok tego samego dnia rok temu. Arkusz, który ktoś uzupełniał ręcznie, liczy się sam."
           points={[
-            "Sprzedaż prosto ze sklepu - przez API albo plik CSV",
+            "Sprzedaż prosto ze sklepu\u00a0- przez API albo plik CSV",
             "Porównanie z zeszłym rokiem: ta sama data albo ten sam dzień tygodnia",
             "Koszty z kanałów bez integracji, np. Pinterest, wklejasz prosto z arkusza",
           ]}
@@ -266,7 +266,7 @@ export function Features() {
           kick="Alerty i strażnik sklepu"
           title="Wiesz, że coś nie działa, zanim stracisz dzień sprzedaży"
           text={
-            "Codziennie porównujemy wyniki z poprzednimi tygodniami. Co 5 minut sprawdzamy, czy strona działa, a w ciągu dnia co pół godziny - czy spływają dane z Analytics, działa koszyk i piksel Meta."
+            "Codziennie porównujemy wyniki z poprzednimi tygodniami. Co 5 minut sprawdzamy, czy strona działa, a w ciągu dnia co pół godziny\u00a0- czy spływają dane z Analytics, działa koszyk i piksel Meta."
           }
           points={[
             "Każdy alert zwykłymi słowami: co się stało, dlaczego to ważne, co sprawdzić",
@@ -336,7 +336,7 @@ export function Integrations() {
 const STEPS: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: PlugZap,
-    title: "Podpinamy konta - bez haseł",
+    title: "Podpinamy konta\u00a0- bez haseł",
     text: "Łączysz konta reklamowe i Analytics przez oficjalne połączenia Meta i Google. Nikomu nie przekazujesz haseł.",
   },
   {
@@ -347,7 +347,7 @@ const STEPS: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: Smartphone,
     title: "Codziennie wiesz, co się dzieje",
-    text: "Przegląd, podsumowanie AI i alerty - na komputerze i w telefonie.",
+    text: "Przegląd, podsumowanie AI i alerty\u00a0- na komputerze i w telefonie.",
   },
 ];
 
@@ -382,7 +382,7 @@ const AUDIENCE: Array<{ icon: LucideIcon; title: string; text: string }> = [
   {
     icon: Store,
     title: "Sklepy internetowe",
-    text: "Sprzedaż, wynik po reklamach i strażnik sklepu. Także sklepy na IdoSell, Shoper czy WooCommerce - sprzedaż trafia do panelu przez API albo plik CSV.",
+    text: "Sprzedaż, wynik po reklamach i strażnik sklepu. Także sklepy na IdoSell, Shoper czy WooCommerce\u00a0- sprzedaż trafia do panelu przez API albo plik CSV.",
   },
   {
     icon: Megaphone,

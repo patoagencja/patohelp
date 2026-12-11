@@ -26,7 +26,7 @@ export type DemoRequestState =
   | { status: "failed"; message: string; values: LeadValues };
 
 const TOO_MANY = "Z tego adresu przyszło już kilka zgłoszeń. Spróbuj ponownie za godzinę.";
-const FAILED = "Nie udało się wysłać zgłoszenia - to problem po naszej stronie. Spróbuj ponownie za kilka minut.";
+const FAILED = "Nie udało się wysłać zgłoszenia\u00a0- to problem po naszej stronie. Spróbuj ponownie za kilka minut.";
 
 // Five requests an hour per address is more than any person sends; a
 // script gets cut off before it floods the inbox or the table.
