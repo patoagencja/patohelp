@@ -56,11 +56,13 @@ export function MobileMenu({ links, loginHref }: { links: readonly NavLink[]; lo
       >
         {open ? <X aria-hidden /> : <Menu aria-hidden />}
       </button>
+      {/* Solid, not glass: a backdrop blur inside the header's own blurred
+          bar sees only the bar, so the page text showed through the links. */}
       <div
         id={panelId}
         ref={panelRef}
         hidden={!open}
-        className="glass glass-blur absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-[28px] p-2"
+        className="absolute inset-x-0 top-[calc(100%+0.5rem)] rounded-[28px] border border-line bg-popover p-2 text-popover-foreground shadow-raised"
       >
         <nav aria-label="Sekcje strony">
           <ul className="flex flex-col">
