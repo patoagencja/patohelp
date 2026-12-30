@@ -376,8 +376,8 @@ export function brandTheme(hex: string | null | undefined): BrandTheme | null {
   const achromatic = hsl.s < ACHROMATIC_SATURATION;
   // How far the surfaces lean towards the hue (0 grey .. 1 coloured).
   const k = achromatic ? 0 : clamp01((hsl.s - ACHROMATIC_SATURATION) / 0.3);
-  // Yellows and greens look stronger than blues at the same chroma.
-  const hf = H >= 45 && H <= 170 ? 0.75 : H >= 200 && H <= 290 ? 1.15 : 1;
+  // Yellows, greens and pinks look stronger than blues at the same chroma.
+  const hf = H >= 45 && H <= 170 ? 0.75 : H >= 200 && H <= 290 ? 1.15 : H > 290 && H < 350 ? 0.78 : 1;
   const SLATE = H + 200;
 
   const light = (): ThemeTokens => {
@@ -447,9 +447,9 @@ export function brandTheme(hex: string | null | undefined): BrandTheme | null {
       blob1: triplet(base, achromatic ? 0 : SKY_TINT_MAX),
       blob2: triplet(tint(H + 28, 0.55 * k, 0.7), 0.06 * k),
       blob3: triplet(tint(H - 30, 0.4 * k, 0.75), 0.045 * k),
-      orb1: triplet(tint(H, 0.32 * k, 0.8)),
-      orb2: triplet(tint(H + 30, 0.24 * k, 0.85)),
-      orb3: triplet(tint(SLATE, 0.12, 0.86)),
+      orb1: triplet(tint(H, 0.44 * k, 0.76)),
+      orb2: triplet(tint(H + 34, 0.32 * k, 0.82)),
+      orb3: triplet(tint(SLATE, 0.16, 0.83)),
     };
   };
 

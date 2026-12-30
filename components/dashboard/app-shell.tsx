@@ -111,7 +111,7 @@ export function AppShell({
         data-present-hide
         className="pointer-events-none sticky top-0 z-30 mx-auto w-full max-w-[80rem] px-3 pt-2.5 sm:px-6 md:pt-3.5 print:hidden"
       >
-        <header className="glass glass-blur pointer-events-auto flex min-h-[62px] flex-wrap items-center gap-2 rounded-[31px] py-[7px] pl-4 pr-2 md:min-h-16 md:gap-2.5 md:rounded-[32px] md:py-2 md:pl-[18px] xl:flex-nowrap xl:rounded-full">
+        <header data-shell-header className="glass glass-blur pointer-events-auto flex min-h-[62px] flex-wrap items-center gap-2 rounded-[31px] py-[7px] pl-4 pr-2 md:min-h-16 md:gap-2.5 md:rounded-[32px] md:py-2 md:pl-[18px] xl:flex-nowrap xl:rounded-full">
           {/* Brand: the logo leads; phones get a smaller mark + page name. */}
           <div className="hidden min-w-0 shrink-0 items-center md:mr-1.5 md:flex">{brand}</div>
           <div className="flex min-w-0 flex-1 items-center gap-2.5 md:hidden">

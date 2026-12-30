@@ -1281,6 +1281,11 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
   border-radius: 9999px;
   background: hsl(var(--anchor-dot));
 }
+/* The floating top bar: a faint glow of the brand under its glass. */
+[data-brand] [data-shell-header] {
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--shadow-glass),
+    0 18px 36px -30px hsl(var(--anchor-dot) / 0.55);
+}
 /* Phone tab bar: the active tab's icon in the brand colour. */
 [data-brand] [data-tabbar] a[aria-current="page"] svg {
   color: hsl(var(--anchor-dot));
