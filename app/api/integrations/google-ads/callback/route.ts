@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { agencyMccId, saveAgencyIdentity } from "@/lib/connections/identities";
+import {
+  agencyMccId,
+  followAgencyGoogleIdentity,
+  saveAgencyIdentity,
+} from "@/lib/connections/identities";
 import { requireAgencyUser } from "@/lib/integrations/guard";
 import {
   exchangeCodeForTokens,
@@ -118,8 +122,12 @@ export async function GET(request: Request) {
     // every client connects through (Połączenia: the client links their Ads
     // account under the MCC and never authorises anything themselves).
     const mcc = agencyMccId();
+    let followed = 0;
     if (mcc && accounts.some((a) => a.id === mcc && !a.login_customer_id)) {
       await saveAgencyIdentity(admin, "google_ads", credentials, credentials.account_email ?? null, agency.user.id);
+      // Clients linked under the MCC with an older token of this account:
+      // propagation below can't reach them (it checks direct customers only).
+      followed = await followAgencyGoogleIdentity(admin, credentials, consumed.clientId);
     }
 
     const propagation = await propagateCredentials(admin, {
@@ -138,7 +146,7 @@ export async function GET(request: Request) {
         slug,
         provider: "google_ads",
         ok: true,
-        fixed: propagation.fixed.length,
+        fixed: propagation.fixed.length + followed,
       })
     );
   } catch (err) {

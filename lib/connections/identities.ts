@@ -1,11 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { agencyTokenCandidates, type IdentityRow } from "@/lib/connections/attach";
-import { formatGoogleCustomerId } from "@/lib/connections/ids";
+import { agencyTokenCandidates, selectedAdAccounts, type IdentityRow } from "@/lib/connections/attach";
+import { assetKey, formatGoogleCustomerId } from "@/lib/connections/ids";
 import type { MetaCredentials } from "@/lib/integrations/credentials";
 import { decrypt, encrypt } from "@/lib/integrations/encryption";
 import { getServiceAccountEmail } from "@/lib/integrations/ga4";
-import { listAccessibleCustomerIds } from "@/lib/integrations/google-ads";
+import { listAccessibleCustomerIds, listAgencyCustomers } from "@/lib/integrations/google-ads";
 import type { GoogleOAuthCredentials } from "@/lib/integrations/google-identity";
 import { canReadBusiness } from "@/lib/integrations/meta-ads";
 
@@ -165,6 +165,58 @@ export async function readIdentityPresence(admin: SupabaseClient): Promise<{
     },
     ga4: { configured: !!saEmail, email: saEmail },
   };
+}
+
+/**
+ * After the agency reconnects its Google account: every client connected
+ * through an older token of the SAME Google account takes the new one, when
+ * the new token reaches all of that client's selected accounts. propagate.ts
+ * can't do this for clients linked under the MCC - it checks only the
+ * customers a token reaches directly, and an MCC's client accounts are not
+ * among them. Returns how many clients were updated; never throws.
+ */
+export async function followAgencyGoogleIdentity(
+  admin: SupabaseClient,
+  next: GoogleOAuthCredentials,
+  skipClientId: string
+): Promise<number> {
+  const email = next.account_email?.toLowerCase();
+  const mcc = agencyMccId();
+  if (!email || !mcc || !next.refresh_token) return 0;
+  try {
+    const { data } = await admin
+      .from("integrations")
+      .select("client_id, account_ids, credentials_encrypted")
+      .eq("provider", "google_ads")
+      .neq("client_id", skipClientId);
+    const holders = (data ?? []).filter((r) => {
+      const c = readJson(r.credentials_encrypted);
+      return (
+        typeof c?.account_email === "string" &&
+        c.account_email.toLowerCase() === email &&
+        c.refresh_token !== next.refresh_token
+      );
+    });
+    if (!holders.length) return 0;
+    const { accounts, mccReachable } = await listAgencyCustomers(next.refresh_token, mcc);
+    if (!mccReachable) return 0;
+    const reachable = new Set(accounts.map((a) => assetKey(a.id)));
+    let updated = 0;
+    for (const row of holders) {
+      const selected = selectedAdAccounts(row.account_ids);
+      if (!selected.length || !selected.every((a) => reachable.has(assetKey(a.id)))) continue;
+      const { error } = await admin
+        .from("integrations")
+        .update({ credentials_encrypted: encrypt(JSON.stringify(next)), updated_at: new Date().toISOString() })
+        .eq("client_id", row.client_id)
+        .eq("provider", "google_ads");
+      if (!error) updated += 1;
+    }
+    return updated;
+  } catch (err) {
+    console.warn("[connections] agency Google token not followed", err instanceof Error ? err.message : "error");
+    return 0;
+  }
 }
 
 /**
