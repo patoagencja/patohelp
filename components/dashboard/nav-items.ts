@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Megaphone,
   Newspaper,
+  Plug,
   Settings,
   ShoppingBag,
   Sunrise,
@@ -62,7 +63,7 @@ export const HELP_EVENT = "pato:help";
  *                      the "Więcej" sheet (mobile-nav.tsx)
  *
  * Kreacje lives inside Reklamy, "Wynik dzień po dniu" inside Sprzedaż;
- * Alerty, Newsy and Słowniczek are under
+ * Alerty, Newsy, Słowniczek and Połączenia are under
  * "Więcej" (alerts are also one tap away via the header bell); agency tools
  * are a separate group at the bottom. Routes are unchanged.
  */
@@ -129,6 +130,9 @@ export function buildNav({
     // A/B") - agency only until it says what it means for the client.
     ...(isAgency ? [{ href: `${base}/newsy`, label: "Newsy", icon: Newspaper }] : []),
     { href: `${base}/slowniczek`, label: "Słowniczek pojęć", short: "Słowniczek", icon: BookOpen },
+    // Where the data comes from: what the client grants our agency identity
+    // and whether it still works - theirs to fix without asking us.
+    { href: `${base}/polaczenia`, label: "Połączenia", icon: Plug },
   ];
 
   const agency: NavItem[] = isAgency

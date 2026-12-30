@@ -28,6 +28,7 @@ import {
   Megaphone,
   MonitorPlay,
   Newspaper,
+  Plug,
   Printer,
   Search,
   Settings,
@@ -363,6 +364,7 @@ export function CommandPalette({
       { path: "raport", label: "Raport", icon: FileText, keywords: "report miesieczny" },
       ...(isAgency ? [{ path: "newsy", label: "Newsy", icon: Newspaper, keywords: "news aktualnosci" }] : []),
       { path: "slowniczek", label: "Słowniczek pojęć", icon: BookOpen, keywords: "slownik pojecia co to znaczy wyjasnienia ctr cpc roas pomoc glossary" },
+      { path: "polaczenia", label: "Połączenia", icon: Plug, keywords: "polaczenia integracje dostep meta facebook google ads analytics ga4 partner menedzer konto uslugi wygasa odnow brak danych" },
       ...(isAgency
         ? [{ path: "settings", label: "Ustawienia", icon: Settings, keywords: "settings integracje konfiguracja" }]
         : []),
