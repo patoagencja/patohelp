@@ -11,6 +11,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // without a session - which is why the response holds brand facts only
 // (name, icon URLs, colours, start page) and never a number from the panel.
 export const dynamic = "force-dynamic";
+// force-dynamic alone does not stop Next 14 from keeping a GET route's
+// fetches (the Supabase read below) in its data cache for good - a changed
+// logo or colour would never reach the manifest. The response's own
+// Cache-Control (below) is the only caching wanted.
+export const fetchCache = "force-no-store";
 
 // lib/clients/slug.ts shape; anything else is not a client.
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;

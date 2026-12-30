@@ -15,6 +15,10 @@ import { createClient } from "@/lib/supabase/server";
 import { SharePasswordForm } from "./password-form";
 
 export const dynamic = "force-dynamic";
+// The metadata's service-role reads can run before anything here touches
+// cookies, and Next 14 would then keep them in its data cache for good - a
+// switched-off link would go on showing its client's brand.
+export const fetchCache = "force-no-store";
 
 /**
  * Whose panel this link opens - but only once the link's secret matches the
