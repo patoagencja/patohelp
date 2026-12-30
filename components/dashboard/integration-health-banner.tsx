@@ -13,6 +13,9 @@ import {
   getPartialSyncFailures,
   getUnhealthyIntegrations,
   PROVIDER_LABEL,
+  type ExpiringToken,
+  type IdleAdSource,
+  type PartialSyncFailure,
   type ProviderHealth,
 } from "@/lib/dashboard/integration-health";
 import { isMetaSessionInvalidated } from "@/lib/integrations/errors";
@@ -275,8 +278,42 @@ export async function IntegrationHealthBanner({
     isAgency ? getPartialSyncFailures(clientId) : Promise.resolve([]),
     getLossesForRequest(clientId),
   ]);
+  return (
+    <IntegrationHealthNotices
+      clientSlug={clientSlug}
+      isAgency={isAgency}
+      health={health}
+      expiring={expiring}
+      idleSources={idleSources}
+      partialFailures={partialFailures}
+      losses={clientLosses(lossState)}
+    />
+  );
+}
+
+/**
+ * The notices for given health facts - presentational, so the states can be
+ * previewed without a database. `losses`: accounts the client removed our
+ * access to, by provider.
+ */
+export function IntegrationHealthNotices({
+  clientSlug,
+  isAgency,
+  health,
+  expiring,
+  idleSources,
+  partialFailures,
+  losses,
+}: {
+  clientSlug: string;
+  isAgency: boolean;
+  health: ProviderHealth[];
+  expiring: ExpiringToken[];
+  idleSources: IdleAdSource[];
+  partialFailures: PartialSyncFailure[];
+  losses: Map<ProviderHealth["provider"], string[]>;
+}) {
   const connections = `/${clientSlug}/polaczenia`;
-  const losses = clientLosses(lossState);
   // Just reconnected: the failure is fixed, the data just hasn't arrived yet.
   // Say that calmly instead of repeating the old "token wygasł".
   const unhealthy = health.filter((h) => !h.reconnected);
