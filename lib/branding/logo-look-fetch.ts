@@ -79,14 +79,16 @@ function cachedLook(url: string): Promise<LogoLook | null> {
 /**
  * How the logo sits on the header, for a page render: the cached answer, or
  * null (the safe small-plate fallback) when there is no logo, it can't be
- * read, or an uncached read takes longer than the page should wait.
- * Request-deduped: the layout and the page share one read.
+ * read, or an uncached read takes longer than the page should wait
+ * (`budgetMs`). Request-deduped: the layout and the page share one read.
+ * A segment with fetchCache = "force-no-store" skips the data cache (Next
+ * reads nothing back there), so such a page should pass a short budget.
  */
-export const getLogoLook = cache(async (url: string | null | undefined): Promise<LogoLook | null> => {
+export const getLogoLook = cache(async (url: string | null | undefined, budgetMs: number = PAGE_BUDGET_MS): Promise<LogoLook | null> => {
   if (!url) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), PAGE_BUDGET_MS);
+    timer = setTimeout(() => resolve(null), budgetMs);
   });
   try {
     return await Promise.race([cachedLook(url).catch(() => null), budget]);

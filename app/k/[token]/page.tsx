@@ -82,7 +82,9 @@ export default async function ShareLinkPage({ params }: { params: { token: strin
   }
 
   const brand = parsed ? await verifiedLinkBrand(params.token) : null;
-  const logoLook = await getLogoLook(brand?.logoUrl);
+  // fetchCache = "force-no-store" (above) means the logo's cached look isn't
+  // read back here: one quick read, the small plate if the host is slow.
+  const logoLook = await getLogoLook(brand?.logoUrl, 800);
 
   return (
     <main
