@@ -17,7 +17,7 @@ import {
   googleOAuthClientInfo,
   googleOAuthClientsShared,
 } from "@/lib/integrations/google-identity";
-import { cn } from "@/lib/utils";
+import { cn, formatDateWarsaw } from "@/lib/utils";
 
 type Provider = "meta_ads" | "google_ads" | "ga4";
 
@@ -43,6 +43,46 @@ export interface ConnectionsPanelClient {
   slug: string;
   name: string;
   down: ProviderHealth[];
+}
+
+/** A platform a client user connected themselves on their Połączenia page. */
+export interface ClientConnected {
+  slug: string;
+  name: string;
+  provider: Provider;
+  /** ISO timestamp of the save. */
+  at: string;
+  /** attach: accounts added; switch: moved onto the agency identity. */
+  action: "attach" | "switch";
+}
+
+/**
+ * What clients did themselves (no task for us): "odnowione przez klienta,
+ * 12.01". Newest first.
+ */
+function ClientConnectedBlock({ list }: { list: ClientConnected[] }) {
+  return (
+    <div role="status" className="space-y-2 rounded-[22px] bg-positive-soft px-4 py-3.5 text-sm text-foreground sm:px-5">
+      <p className="flex items-center gap-2 text-[15px] font-semibold">
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-positive" aria-hidden />
+        Klienci sami podłączyli
+      </p>
+      <ul className="space-y-1">
+        {list.map((c) => (
+          <li key={`${c.slug}:${c.provider}`}>
+            <Link href={`/${c.slug}/polaczenia`} className="font-medium underline underline-offset-2">
+              {c.name}
+            </Link>{" "}
+            · {LABEL[c.provider]} ·{" "}
+            <span className="text-ink-2">
+              {c.action === "switch" ? "odnowione przez klienta" : "podłączone przez klienta"},{" "}
+              {formatDateWarsaw(c.at, "dd.MM")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** A connected ad integration with accounts listed but none ticked. */
@@ -188,6 +228,7 @@ function ProviderBlock({ provider, broken }: { provider: Provider; broken: Broke
 export function ConnectionsPanel({
   clients,
   nothingSelected = [],
+  clientConnected = [],
   reconnected,
   fixed,
   connError,
@@ -195,6 +236,8 @@ export function ConnectionsPanel({
 }: {
   clients: ConnectionsPanelClient[];
   nothingSelected?: UnselectedIntegration[];
+  /** Platforms client users connected themselves (Połączenia page). */
+  clientConnected?: ClientConnected[];
   reconnected?: string;
   fixed?: string;
   connError?: string;
@@ -344,6 +387,8 @@ export function ConnectionsPanel({
       </div>
 
       {nothingSelected.length ? <NothingSelectedBlock list={nothingSelected} /> : null}
+
+      {clientConnected.length ? <ClientConnectedBlock list={clientConnected} /> : null}
 
       {totalBroken === 0 && !nothingSelected.length && !reconnected ? (
         <p className={cn("flex items-center gap-1.5 px-1 text-sm text-muted-foreground")}>

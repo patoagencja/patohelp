@@ -39,6 +39,8 @@ import {
   type ProviderHealth,
 } from "@/lib/dashboard/integration-health";
 import { clientSlugProblem, normalizeClientSlug } from "@/lib/clients/slug";
+import { isConnectionProvider } from "@/lib/connections/ids";
+import { readConnectionLogs, type ConnectionLog } from "@/lib/connections/state";
 import { getSpendByClientOnDate } from "@/lib/dashboard/ads-totals";
 import { syncCached } from "@/lib/dashboard/sync-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -48,7 +50,11 @@ import { isAgencyUser, type UserRole } from "@/lib/types";
 import { cn, formatMoneyPLN } from "@/lib/utils";
 
 import { BrandingFillButton } from "./branding-fill-button";
-import { ConnectionsPanel, type UnselectedIntegration } from "./connections-panel";
+import {
+  ConnectionsPanel,
+  type ClientConnected,
+  type UnselectedIntegration,
+} from "./connections-panel";
 
 export const dynamic = "force-dynamic";
 // "Uzupełnij brandingi" fetches several client websites in one Server Action.
@@ -184,6 +190,13 @@ export default async function ClientsPage({
       () => []
     );
 
+  // What client users connected themselves on their Połączenia page
+  // (report_cache, one read for everyone). Agency viewer verified above.
+  const connectionLogsPromise = readConnectionLogs(
+    admin,
+    clientList.map((c) => c.id as string)
+  ).catch(() => new Map<string, ConnectionLog>());
+
   // Live CRITICAL alert count per client (spend spikes + anomalies), in
   // parallel. Only critical severity is surfaced on the picker.
   const alertCounts = new Map<string, number>();
@@ -258,6 +271,29 @@ export default async function ClientsPage({
         ];
       })
   );
+
+  // The last 30 days, newest first.
+  const connectionLogs = await connectionLogsPromise;
+  const recentSince = Date.now() - 30 * 86_400_000;
+  const clientConnected: ClientConnected[] = clientList
+    .flatMap((c) =>
+      Object.entries(connectionLogs.get(c.id as string) ?? {}).flatMap(([provider, entry]) =>
+        isConnectionProvider(provider) &&
+        entry?.by === "client" &&
+        Date.parse(entry.at) >= recentSince
+          ? [
+              {
+                slug: c.slug as string,
+                name: c.name as string,
+                provider,
+                at: entry.at,
+                action: entry.action,
+              },
+            ]
+          : []
+      )
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
 
   // Not awaited: the to-do checks stream in under Suspense, so the tiles
   // (already computed above) render without waiting for them. Health and
@@ -503,6 +539,7 @@ export default async function ClientsPage({
             down: healthByClient.get(c.id as string)?.down ?? [],
           }))}
           nothingSelected={nothingSelected}
+          clientConnected={clientConnected}
           reconnected={searchParams.reconnected}
           fixed={searchParams.fixed}
           connError={searchParams.conn_error}
