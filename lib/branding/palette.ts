@@ -185,7 +185,8 @@ export interface BrandTone {
   fill: string;
   /** Text and icons on `fill` (>= 4.5:1). */
   onFill: string;
-  /** Focus rings and chart lines on the theme's surfaces (>= 3:1). */
+  /** Focus rings and chart lines on the theme's surfaces (>= 3:1 light,
+   *  >= 4.5:1 dark). */
   line: string;
   /** Brand-coloured text (links) on the theme's surfaces (>= 4.5:1). */
   text: string;
@@ -234,7 +235,9 @@ export function brandPalette(hex: string | null | undefined): BrandPalette | nul
     dark: {
       fill: toHex(darkFill.fill),
       onFill: toHex(darkFill.text),
-      line: toHex(shiftToContrast(base, dark, UI_CONTRAST, "lighter")),
+      // A thin line on dark glass reads dimmer than the same ratio on paper:
+      // the dark theme's line gets the text ratio.
+      line: toHex(shiftToContrast(base, dark, TEXT_CONTRAST, "lighter")),
       text: toHex(shiftToContrast(base, dark, TEXT_CONTRAST, "lighter")),
     },
   };

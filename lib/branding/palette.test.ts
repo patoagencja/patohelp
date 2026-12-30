@@ -56,7 +56,7 @@ test("every sample gets readable text on its fill and visible lines, in both the
     ] as const) {
       assert.ok(contrastHex(tone.fill, tone.onFill) >= 4.5, `${hex} ${theme}: text on fill`);
       assert.ok([ON_FILL_LIGHT, ON_FILL_DARK].includes(tone.onFill), `${hex} ${theme}: text is white or ink`);
-      assert.ok(contrastHex(tone.line, surface) >= 3, `${hex} ${theme}: line on surface`);
+      assert.ok(contrastHex(tone.line, surface) >= (theme === "dark" ? 4.5 : 3), `${hex} ${theme}: line on surface`);
       assert.ok(contrastHex(tone.text, surface) >= 4.5, `${hex} ${theme}: text on surface`);
       // Also against pure white glass in light mode (it is lighter than the canvas).
       if (theme === "light") assert.ok(contrastHex(tone.line, "#ffffff") >= 3, `${hex}: line on white`);

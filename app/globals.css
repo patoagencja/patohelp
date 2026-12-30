@@ -1087,8 +1087,9 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
    clients.brand_color, turned by lib/branding/palette.ts into readable
    shades: HSL triplets set inline next to data-brand (clientBrandStyle in
    lib/dashboard/branding.ts) - --brand-l* for the light theme, --brand-d*
-   for the dark one. Text on the fill is >= 4.5:1, lines and focus rings are
-   >= 3:1 against the canvas. Only the rules below read them, so a panel
+   for the dark one. Text on the fill is >= 4.5:1, lines and focus rings
+   >= 3:1 against the light canvas and >= 4.5:1 against the dark glass. Only
+   the rules below read them, so a panel
    without a colour keeps Kaleido's own look. */
 [data-brand] {
   --brand: var(--brand-l);
