@@ -1,0 +1,246 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { VisibleAsset } from "@/lib/connections/attach";
+import { assetKey, type ConnectionProvider } from "@/lib/connections/ids";
+import {
+  agencyBusinessId,
+  agencyMccId,
+  loadGoogleIdentity,
+  loadMetaIdentity,
+} from "@/lib/connections/identities";
+import { describeError, isTokenError } from "@/lib/integrations/errors";
+import {
+  getServiceAccountEmail,
+  listAccessiblePropertiesPaged,
+  verifyPropertyAccess,
+  type Ga4ServiceAccountCredentials,
+} from "@/lib/integrations/ga4";
+import { listAgencyCustomers } from "@/lib/integrations/google-ads";
+import {
+  getAdAccountIfReadable,
+  listAllAdAccounts,
+  listBusinessClientAdAccounts,
+  MetaThrottledError,
+} from "@/lib/integrations/meta-ads";
+
+// What the agency identity of a platform can read right now. Called only from
+// explicit actions ("Sprawdź", "Zapisz") and the reminder cron - never on page
+// load. The full answer stays on the server: what a viewer gets to see is
+// decided by classifyCheck (lib/connections/attach.ts).
+
+/** The agency hasn't set this identity up (env var or token missing). */
+export class IdentityMissingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "IdentityMissingError";
+  }
+}
+
+/** Can't tell right now (limits, a dead agency token, the platform down). */
+export class IdentityUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "IdentityUnavailableError";
+  }
+}
+
+export interface Visibility {
+  /** Readable assets by asset key. */
+  visible: Map<string, VisibleAsset>;
+  /** The listing ran to its end: an asset missing from it is really not readable. */
+  complete: boolean;
+  /** Meta: ad accounts shared with our business but not assigned to the system user; null = unknown. */
+  unassigned: Map<string, string | null> | null;
+  /** The credentials to store for a client connected through this identity. */
+  credentials: Record<string, unknown>;
+  /** Display name of the identity (Meta system user), for the agency's instructions. */
+  identityName: string | null;
+}
+
+/** Probing one by one beats listing for a few ids; past this, one listing is cheaper. */
+const PROBE_MAX = 10;
+const META_ACCOUNT_STATUS: Record<number, string> = {
+  2: "wyłączone",
+  3: "zaległa płatność",
+  7: "weryfikacja",
+  9: "okres karencji",
+  100: "zamykane",
+  101: "zamknięte",
+};
+
+function unavailable(err: unknown, platform: string): IdentityUnavailableError {
+  if (err instanceof IdentityMissingError || err instanceof IdentityUnavailableError) return err;
+  if (err instanceof MetaThrottledError) {
+    return new IdentityUnavailableError("Meta chwilowo ogranicza zapytania - spróbuj ponownie za kilka minut.");
+  }
+  const message = describeError(err);
+  if (isTokenError(message)) {
+    return new IdentityUnavailableError(
+      `Dostęp agencji do ${platform} wygasł albo został odwołany - agencja musi go odnowić. Napiszcie do nas, jeśli to potrwa.`
+    );
+  }
+  console.error(`[connections] ${platform} check failed`, message);
+  return new IdentityUnavailableError("Nie udało się teraz sprawdzić - spróbuj ponownie za chwilę.");
+}
+
+async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    })
+  );
+  return out;
+}
+
+async function metaVisibility(
+  admin: SupabaseClient,
+  opts: { ids: string[]; listAll: boolean }
+): Promise<Visibility> {
+  const identity = await loadMetaIdentity(admin).catch((err) => {
+    throw unavailable(err, "Meta");
+  });
+  const business = agencyBusinessId();
+  if (!identity || !business) {
+    throw new IdentityMissingError(
+      "Agencja nie ustawiła jeszcze stałego połączenia z Meta (użytkownik systemowy w Business Managerze)."
+    );
+  }
+  const token = identity.access_token;
+  try {
+    const visible = new Map<string, VisibleAsset>();
+    let complete = false;
+    const asAsset = (a: { id: string; name: string; currency: string; account_status: number }): VisibleAsset => ({
+      id: a.id,
+      name: a.name,
+      currency: a.currency || null,
+      status: META_ACCOUNT_STATUS[a.account_status] ?? null,
+    });
+    if (opts.listAll || opts.ids.length > PROBE_MAX) {
+      const listed = await listAllAdAccounts(token);
+      for (const a of listed.accounts) visible.set(assetKey(a.id), asAsset(a));
+      complete = listed.complete;
+    } else {
+      const found = await pool(opts.ids, 4, (id) => getAdAccountIfReadable(token, id));
+      for (const a of found) if (a) visible.set(assetKey(a.id), asAsset(a));
+    }
+    // Shared with our business but not readable = the agency must assign it
+    // to the system user. Asked only when it can matter.
+    let unassigned: Map<string, string | null> | null = null;
+    const needShares = opts.listAll || opts.ids.some((id) => !visible.has(assetKey(id)));
+    if (needShares) {
+      const shared = await listBusinessClientAdAccounts(token, business).catch(() => null);
+      if (shared) {
+        unassigned = new Map();
+        for (const a of shared.accounts) {
+          const k = assetKey(a.id);
+          if (!visible.has(k)) unassigned.set(k, a.name);
+        }
+      }
+    }
+    return {
+      visible,
+      complete,
+      unassigned,
+      credentials: identity as unknown as Record<string, unknown>,
+      identityName: identity.identity?.name ?? null,
+    };
+  } catch (err) {
+    throw unavailable(err, "Meta");
+  }
+}
+
+async function googleVisibility(admin: SupabaseClient): Promise<Visibility> {
+  const mcc = agencyMccId();
+  const identity = mcc
+    ? await loadGoogleIdentity(admin).catch((err) => {
+        throw unavailable(err, "Google Ads");
+      })
+    : null;
+  if (!identity || !mcc) {
+    throw new IdentityMissingError(
+      "Agencja nie ustawiła jeszcze stałego połączenia z Google Ads (konto menedżera i konto Google agencji)."
+    );
+  }
+  try {
+    const { accounts, mccReachable } = await listAgencyCustomers(identity.refresh_token, mcc);
+    if (!mccReachable) {
+      throw new IdentityUnavailableError(
+        "Konto Google agencji nie ma teraz dostępu do konta menedżera - agencja musi połączyć je ponownie."
+      );
+    }
+    const visible = new Map<string, VisibleAsset>();
+    for (const a of accounts) {
+      visible.set(assetKey(a.id), {
+        id: a.id,
+        name: a.name,
+        currency: a.currency || null,
+        timezone: a.timezone || null,
+        loginCustomerId: a.login_customer_id ?? null,
+        status: a.status ? "nieaktywne" : null,
+      });
+    }
+    return {
+      visible,
+      complete: true,
+      unassigned: null,
+      credentials: identity as unknown as Record<string, unknown>,
+      identityName: identity.account_email ?? null,
+    };
+  } catch (err) {
+    throw unavailable(err, "Google Ads");
+  }
+}
+
+async function ga4Visibility(opts: { ids: string[]; listAll: boolean }): Promise<Visibility> {
+  const email = getServiceAccountEmail();
+  if (!email) {
+    throw new IdentityMissingError("Agencja nie ustawiła jeszcze konta usługi Google Analytics.");
+  }
+  const credentials: Ga4ServiceAccountCredentials = { mode: "service_account", client_email: email };
+  const visible = new Map<string, VisibleAsset>();
+  try {
+    const listed = await listAccessiblePropertiesPaged(credentials);
+    for (const p of listed.properties) {
+      visible.set(assetKey(p.propertyId), { id: p.propertyId, name: p.displayName, group: p.accountName || null });
+    }
+    return { visible, complete: listed.complete, unassigned: null, credentials: { ...credentials }, identityName: email };
+  } catch (err) {
+    // The Admin API (property list) may be off in the service account's
+    // project while the Data API works: then check the given ids with a
+    // one-row report, as the Ustawienia flow always has.
+    if (opts.listAll || !opts.ids.length) {
+      console.error("[connections] GA4 property list failed", describeError(err));
+      throw new IdentityUnavailableError(
+        "Nie udało się pobrać listy usług GA4 przez konto usługi - włącz Google Analytics Admin API w projekcie konta usługi."
+      );
+    }
+  }
+  await pool(opts.ids.slice(0, PROBE_MAX), 3, async (id) => {
+    try {
+      await verifyPropertyAccess(credentials, id);
+      visible.set(assetKey(id), { id, name: null });
+    } catch {
+      // Not readable (or not a property).
+    }
+  });
+  return { visible, complete: false, unassigned: null, credentials: { ...credentials }, identityName: email };
+}
+
+/**
+ * What the platform's agency identity reads. `ids`: the assets the caller
+ * cares about (typed + selected); `listAll`: the agency's full listing.
+ */
+export async function readVisibility(
+  admin: SupabaseClient,
+  provider: ConnectionProvider,
+  opts: { ids: string[]; listAll: boolean }
+): Promise<Visibility> {
+  if (provider === "meta_ads") return metaVisibility(admin, opts);
+  if (provider === "google_ads") return googleVisibility(admin);
+  return ga4Visibility(opts);
+}

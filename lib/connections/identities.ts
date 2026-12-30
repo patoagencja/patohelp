@@ -120,6 +120,28 @@ export async function loadGoogleIdentity(admin: SupabaseClient): Promise<GoogleO
   return null;
 }
 
+/**
+ * Whether stored credentials are the agency identity, from the database
+ * only (safe on page load; display, never a security decision): the saved
+ * identity token when there is one, otherwise the newest candidate.
+ */
+export async function storedIsAgencyIdentity(
+  admin: SupabaseClient,
+  provider: IdentityProvider,
+  credentials: Record<string, unknown> | null
+): Promise<boolean> {
+  if (!credentials) return false;
+  const field = provider === "meta_ads" ? "access_token" : "refresh_token";
+  const token = credentials[field];
+  if (typeof token !== "string" || !token) return false;
+  const table = await readTable(admin, provider);
+  const agency =
+    table && typeof table[field] === "string"
+      ? table
+      : agencyTokenCandidates(await storedRows(admin, provider), provider, 1)[0] ?? null;
+  return !!agency && agency[field] === token;
+}
+
 /** Which identities exist, from the database only (safe on page load). */
 export async function readIdentityPresence(admin: SupabaseClient): Promise<{
   meta: { configured: boolean; name: string | null };
