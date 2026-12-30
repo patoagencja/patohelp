@@ -24,11 +24,12 @@
 -- Skrypt jest idempotentny: uruchomiony ponownie po udanym usunięciu nic nie
 -- zmienia i nie zgłasza błędu (nie ma już czego usuwać).
 --
--- Demo: jeśli publiczne demo pokazywało liczby jednego z tych klientów
--- (zapis "Demo" w ustawieniach klienta = wiersz 'demo-profile' w
--- report_cache - zapytanie 1d), ten wiersz zniknie razem z klientem i demo
--- wróci do przykładowych danych (najpóźniej po 10 minutach, tyle trzyma je
--- pamięć podręczna aplikacji).
+-- Demo: jeśli publiczne demo (/demo-full) pokazywało liczby jednego z tych
+-- klientów (zrzut z karty "Demo" w Ustawieniach = wiersz 'demo-profile' w
+-- report_cache, zapytanie 1d), zrzut zniknie razem z klientem i demo wróci
+-- do przykładowych danych - najpóźniej po 10 minutach, tyle aplikacja
+-- trzyma go w pamięci podręcznej. Nowy zrzut zrobisz w Ustawieniach innego
+-- sklepu.
 --
 -- -----------------------------------------------------------------------------
 -- Co należy do klienta (sprawdzone na wszystkich plikach supabase/migrations;
@@ -49,8 +50,8 @@
 --
 -- ON DELETE SET NULL - samo się NIE usuwa:
 --   users.client_id (0001). Samo usunięcie klienta zostawiłoby jego konta
---   logowania bez przypisania (tak zostały konta po MIRACLE). Dlatego część 2
---   najpierw usuwa konta z rolą 'client' przypisane do tych klientów:
+--   logowania, tylko bez przypisania. Dlatego część 2 najpierw usuwa konta
+--   z rolą 'client' przypisane do tych klientów:
 --   zaproszone osoby i linki z hasłem (adresy @link.patoagencja.com).
 --   Usunięcie w auth.users kasuje też ich sesje i wiersz w users
 --   (users.id -> auth.users ON DELETE CASCADE). Konta agencji (admin,
@@ -76,7 +77,7 @@
 -- CZĘŚĆ 1 - PODGLĄD (same SELECT-y, niczego nie zmieniają)
 -- =============================================================================
 
--- 1a. Klienci do usunięcia. Najwyżej dwa wiersze: OLX i Elfi.
+-- 1a. Klienci do usunięcia. Zwykle dwa wiersze: OLX i Elfi.
 select id, slug, name, created_at
 from public.clients
 where slug in ('olx', 'https-www-olx-pl', 'elfi')
@@ -254,7 +255,7 @@ begin
         using ids::text[];
     end if;
     get diagnostics usunieto = row_count;
-    raise notice '%.%: usunięto % wierszy', k.schemat, k.tabela, usunieto;
+    raise notice '%.%: usunięte wiersze: %', k.schemat, k.tabela, usunieto;
   end loop;
 end $$;
 
@@ -266,10 +267,10 @@ where slug in ('olx', 'https-www-olx-pl', 'elfi');
 
 commit;
 
--- 2d. Sprawdzenie: usunieci_klienci = 0, a w pozostali_klienci zostają
---     wszyscy pozostali (DRE, Sunew, ...).
+-- 2d. Sprawdzenie: zostalo_olx_elfi = 0, a pozostali_klienci to wszyscy
+--     pozostali (DRE, Sunew, ...).
 select
   (select count(*)
    from public.clients
-   where slug in ('olx', 'https-www-olx-pl', 'elfi')) as usunieci_klienci,
+   where slug in ('olx', 'https-www-olx-pl', 'elfi')) as zostalo_olx_elfi,
   (select string_agg(slug, ', ' order by slug) from public.clients) as pozostali_klienci;
