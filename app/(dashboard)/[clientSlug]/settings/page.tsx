@@ -1031,8 +1031,11 @@ export default async function SettingsPage({
         clientSlug={params.clientSlug}
         clientName={brandedClient?.name ?? params.clientSlug.toUpperCase()}
         available={branding.available}
+        iconAvailable={branding.iconAvailable}
         initialLogoUrl={branding.logoUrl}
         initialBrandColor={branding.brandColor}
+        initialAppIcon={branding.appIcon}
+        initialWhiteLabel={branding.whiteLabel}
         websiteAvailable={website.available}
         initialWebsiteUrl={website.websiteUrl}
         websiteSuggestion={website.suggestion}

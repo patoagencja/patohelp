@@ -4,10 +4,11 @@ import { useEffect, useState, useTransition } from "react";
 import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
-import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { SiteLine } from "@/lib/alerts/site-guard";
+import type { AppIcon } from "@/lib/branding/app-icon";
+import { brandPalette } from "@/lib/branding/palette";
 import {
   BRAND_COLOR_PICKER_START,
   BRAND_COLOR_RE,
@@ -15,23 +16,35 @@ import {
   clientAccentStyle,
   safeLogoUrl,
 } from "@/lib/dashboard/branding";
+import { cn } from "@/lib/utils";
 
-import { saveClientBranding } from "./branding-actions";
-import { BrandingWebsiteFetch } from "./branding-website-fetch";
+import { resetClientBranding, saveClientBranding } from "./branding-actions";
+import { BrandingPreview, useIconCheck } from "./branding-preview";
+import { BrandingWebsiteFetch, announceBrandingResult } from "./branding-website-fetch";
+import { CHECKBOX_CLASS, FIELD_CLASS } from "./form-styles";
 import { SettingsHeading } from "./settings-heading";
 
+const ICON_SOURCE: Record<AppIcon["from"], string> = {
+  icon: "z osobnej ikony",
+  logo: "z logo (jest kwadratowe)",
+};
+
 /**
- * "Wygląd panelu" (agency only): the client's logo and accent colour, so the
- * panel, the PDF, the board link and the weekly e-mail look like the client's
- * own report. Rendered only inside the settings page, which already requires
- * requireAgencyClientAccess; the action re-checks it on every save.
+ * "Wygląd panelu" (agency only): the client's logo, app icon and brand
+ * colour, and the white-label switch - so the panel, its browser tab, the
+ * installed phone app, the PDF, the board link and the e-mails look like
+ * the client's own tool. Rendered only inside the settings page, which
+ * already requires requireAgencyClientAccess; the actions re-check it.
  */
 export function BrandingSettingsSection({
   clientSlug,
   clientName,
   available,
+  iconAvailable,
   initialLogoUrl,
   initialBrandColor,
+  initialAppIcon,
+  initialWhiteLabel,
   websiteAvailable,
   initialWebsiteUrl,
   websiteSuggestion,
@@ -41,8 +54,12 @@ export function BrandingSettingsSection({
   clientName: string;
   /** False before migration 0031 - the form would only fail on save. */
   available: boolean;
+  /** False before migration 0048 (app icon, white label). */
+  iconAvailable: boolean;
   initialLogoUrl: string | null;
   initialBrandColor: string | null;
+  initialAppIcon: AppIcon | null;
+  initialWhiteLabel: boolean;
   /** False before migration 0032 (clients.website_url). */
   websiteAvailable: boolean;
   initialWebsiteUrl: string | null;
@@ -50,33 +67,87 @@ export function BrandingSettingsSection({
   /** Website guard status line (migration 0045); null = nothing to show. */
   siteGuard: SiteLine | null;
 }) {
+  const initialIconUrl = initialAppIcon?.from === "icon" ? initialAppIcon.url : "";
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl ?? "");
+  const [iconUrl, setIconUrl] = useState(initialIconUrl);
   const [color, setColor] = useState(initialBrandColor ?? "");
+  const [whiteLabel, setWhiteLabel] = useState(initialWhiteLabel);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [pending, startTransition] = useTransition();
 
   // After a save the server re-renders with what was actually stored.
   useEffect(() => setLogoUrl(initialLogoUrl ?? ""), [initialLogoUrl]);
+  useEffect(() => setIconUrl(initialIconUrl), [initialIconUrl]);
   useEffect(() => setColor(initialBrandColor ?? ""), [initialBrandColor]);
+  useEffect(() => setWhiteLabel(initialWhiteLabel), [initialWhiteLabel]);
+
+  const urlError = (value: string, what: string) =>
+    value && !safeLogoUrl(value)
+      ? value.length > LOGO_URL_MAX
+        ? `${what}: link może mieć maksymalnie ${LOGO_URL_MAX} znaków.`
+        : `${what}: wklej pełny link zaczynający się od https://`
+      : null;
 
   const trimmedLogo = logoUrl.trim();
-  const previewUrl = safeLogoUrl(trimmedLogo);
-  const logoError =
-    trimmedLogo && !previewUrl
-      ? trimmedLogo.length > LOGO_URL_MAX
-        ? `Link może mieć maksymalnie ${LOGO_URL_MAX} znaków.`
-        : "Wklej pełny link zaczynający się od https://"
-      : null;
+  const previewLogo = safeLogoUrl(trimmedLogo);
+  const logoError = urlError(trimmedLogo, "Logo");
+  const trimmedIcon = iconUrl.trim();
+  const previewIcon = safeLogoUrl(trimmedIcon);
+  const iconError = urlError(trimmedIcon, "Ikona");
   const trimmedColor = color.trim();
   const colorValid = BRAND_COLOR_RE.test(trimmedColor);
   const colorError = trimmedColor && !colorValid ? "Format #RRGGBB, np. #1E40AF." : null;
+  const palette = colorValid ? brandPalette(trimmedColor) : null;
   const dirty =
     trimmedLogo !== (initialLogoUrl ?? "") ||
-    trimmedColor.toLowerCase() !== (initialBrandColor ?? "");
+    trimmedIcon !== initialIconUrl ||
+    trimmedColor.toLowerCase() !== (initialBrandColor ?? "") ||
+    whiteLabel !== initialWhiteLabel;
+  const hasCustomLook = Boolean(initialLogoUrl || initialBrandColor || initialAppIcon || initialWhiteLabel);
 
-  function save(next: { logoUrl: string; brandColor: string }, okMessage: string) {
+  // Which image the tab and the phone would show after a save: the separate
+  // icon, else the logo if square, else Kaleido's (the save re-checks the
+  // real file; this is the preview's in-browser guess).
+  const iconCheck = useIconCheck(previewIcon);
+  const logoCheck = useIconCheck(previewIcon ? null : previewLogo);
+  const tabIcon = previewIcon
+    ? iconCheck.state === "ok" || iconCheck.state === "loading"
+      ? previewIcon
+      : null
+    : previewLogo && logoCheck.state === "ok"
+      ? previewLogo
+      : null;
+  const iconHint = previewIcon
+    ? iconCheck.state === "bad"
+      ? `Ta ikona ${iconCheck.reason} - zapis jej nie przyjmie. Potrzebny kwadrat PNG, WebP albo SVG, min. 144 px.`
+      : "Na karcie przeglądarki i jako aplikacja na telefonie."
+    : previewLogo
+      ? logoCheck.state === "ok"
+        ? "Logo jest kwadratowe, więc posłuży też jako ikona karty i aplikacji."
+        : logoCheck.state === "bad"
+          ? `Logo ${logoCheck.reason}, więc karta i aplikacja na telefonie dostaną ikonę Kaleido - chyba że wkleisz osobną, kwadratową ikonę.`
+          : "Sprawdzam, czy logo nada się na ikonę…"
+      : "Bez logo i ikony karta i aplikacja mają ikonę Kaleido.";
+
+  function save() {
+    if (logoError || iconError || colorError) return;
     startTransition(async () => {
-      const res = await saveClientBranding({ clientSlug, ...next });
-      if (res.ok) toast.success(okMessage);
+      const res = await saveClientBranding({
+        clientSlug,
+        logoUrl: trimmedLogo,
+        iconUrl: trimmedIcon,
+        brandColor: trimmedColor,
+        whiteLabel,
+      });
+      announceBrandingResult(res, "Zapisano wygląd panelu");
+    });
+  }
+
+  function reset() {
+    startTransition(async () => {
+      const res = await resetClientBranding({ clientSlug });
+      setConfirmReset(false);
+      if (res.ok) toast.success("Przywrócono wygląd Kaleido");
       else toast.error(res.error);
     });
   }
@@ -86,7 +157,7 @@ export function BrandingSettingsSection({
       <SettingsHeading
         kicker="Ustawienia · Marka"
         title="Wygląd panelu"
-        description="Logo i kolor klienta w panelu, w PDF-ie dla zarządu, w linku dla zarządu i w cotygodniowym e-mailu - żeby raport wyglądał jak jego własny. Kolor pojawia się tylko jako delikatny akcent."
+        description="Logo, ikona i kolor klienta w panelu, na karcie przeglądarki, w aplikacji na telefonie, w PDF-ie, w linku dla zarządu i w e-mailach - żeby panel wyglądał jak jego własne narzędzie."
       />
 
       <Card className="max-w-3xl">
@@ -102,6 +173,7 @@ export function BrandingSettingsSection({
               <BrandingWebsiteFetch
                 clientSlug={clientSlug}
                 currentLogoUrl={initialLogoUrl}
+                currentIconUrl={initialIconUrl || null}
                 currentBrandColor={initialBrandColor}
                 websiteAvailable={websiteAvailable}
                 initialWebsiteUrl={initialWebsiteUrl}
@@ -112,8 +184,7 @@ export function BrandingSettingsSection({
                 className="flex flex-col gap-6"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (logoError || colorError) return;
-                  save({ logoUrl: trimmedLogo, brandColor: trimmedColor }, "Zapisano wygląd panelu");
+                  save();
                 }}
               >
                 {/* Logo */}
@@ -121,136 +192,152 @@ export function BrandingSettingsSection({
                   <label htmlFor="brand-logo-url" className="text-sm font-medium">
                     Link do logo
                   </label>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      id="brand-logo-url"
-                      type="url"
-                      inputMode="url"
-                      maxLength={LOGO_URL_MAX}
-                      placeholder="https://www.example.pl/logo.png"
-                      value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
-                      aria-invalid={logoError ? true : undefined}
-                      aria-describedby="brand-logo-hint"
-                      className="h-11 min-w-0 flex-1 rounded-[14px] border border-transparent bg-chip transition-[background-color,box-shadow] hover:bg-[var(--chip-hover)] focus-visible:border-line focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:bg-[var(--chip-hover)] px-3 text-sm"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="pill"
-                      className="gap-1.5"
-                      disabled={pending || !initialLogoUrl}
-                      onClick={() =>
-                        save(
-                          { logoUrl: "", brandColor: initialBrandColor ?? "" },
-                          "Przywrócono domyślne logo"
-                        )
-                      }
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-                      Przywróć domyślne
-                    </Button>
-                  </div>
+                  <input
+                    id="brand-logo-url"
+                    type="url"
+                    inputMode="url"
+                    maxLength={LOGO_URL_MAX}
+                    placeholder="https://www.example.pl/logo.png"
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    aria-invalid={logoError ? true : undefined}
+                    aria-describedby="brand-logo-hint"
+                    className={cn(FIELD_CLASS, "min-w-0 text-sm")}
+                  />
                   <p id="brand-logo-hint" className="text-xs text-muted-foreground">
                     {logoError ? (
                       <span className="text-destructive">{logoError}</span>
                     ) : (
                       <>
-                        Wklej link do logo w PNG/SVG, najlepiej z przezroczystym tłem.
-                        Do e-maila użyjemy tylko PNG/JPG - skrzynki pocztowe nie
-                        pokazują SVG.
+                        PNG albo SVG, najlepiej z przezroczystym tłem - w nagłówku panelu. W trybie
+                        ciemnym stanie na białej plakietce. E-maile pokażą tylko PNG/JPG (skrzynki
+                        nie wyświetlają SVG).
                       </>
                     )}
                   </p>
-
-                  {/* Live preview on both backgrounds: the sidebar flips to dark
-                      with the theme, the PDF is always white. */}
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {[
-                      // The PDF page is always white; the dark box re-scopes the
-                      // real dark-theme tokens (`dark` class) so it shows the
-                      // sidebar exactly as dark mode paints it.
-                      { label: "Jasne tło (panel, PDF)", box: "border-border bg-white text-black/85" },
-                      { label: "Ciemne tło (tryb ciemny)", box: "dark border-hairline bg-background text-foreground" },
-                    ].map((bg) => (
-                      <div key={bg.label} className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">{bg.label}</span>
-                        <div
-                          className={`flex h-20 items-center justify-center rounded-2xl border px-4 ${bg.box}`}
-                        >
-                          <ClientBrandMark
-                            name={clientName}
-                            slug={clientSlug}
-                            logoUrl={previewUrl}
-                            className="h-10 max-w-[12rem] [&:not(img)]:h-7"
-                            fallback={
-                              <span className="text-sm font-semibold">{clientName}</span>
-                            }
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 </div>
 
-                {/* Accent colour */}
+                {/* App icon */}
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="brand-icon-url" className="text-sm font-medium">
+                    Ikona (karta przeglądarki i telefon) <span className="font-normal text-muted-foreground">- opcjonalnie</span>
+                  </label>
+                  <input
+                    id="brand-icon-url"
+                    type="url"
+                    inputMode="url"
+                    maxLength={LOGO_URL_MAX}
+                    placeholder="https://www.example.pl/apple-touch-icon.png"
+                    value={iconUrl}
+                    onChange={(e) => setIconUrl(e.target.value)}
+                    disabled={!iconAvailable}
+                    aria-invalid={iconError ? true : undefined}
+                    aria-describedby="brand-icon-hint"
+                    className={cn(FIELD_CLASS, "min-w-0 text-sm disabled:cursor-not-allowed disabled:opacity-60")}
+                  />
+                  <p id="brand-icon-hint" className="text-xs text-muted-foreground">
+                    {!iconAvailable ? (
+                      <>
+                        Uruchom migrację{" "}
+                        <code className="rounded bg-muted px-1">0048_client_app_icon_white_label.sql</code>,
+                        żeby ustawić ikonę i white label.
+                      </>
+                    ) : iconError ? (
+                      <span className="text-destructive">{iconError}</span>
+                    ) : (
+                      <>
+                        {iconHint}
+                        {initialAppIcon ? (
+                          <> Teraz: ikona {ICON_SOURCE[initialAppIcon.from]}.</>
+                        ) : null}
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Brand colour */}
                 <div className="flex flex-col gap-2">
                   <label htmlFor="brand-color-text" className="text-sm font-medium">
-                    Kolor akcentu
+                    Kolor marki
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="color"
-                      aria-label="Wybierz kolor akcentu"
+                      aria-label="Wybierz kolor marki"
                       value={colorValid ? trimmedColor.toLowerCase() : BRAND_COLOR_PICKER_START}
                       onChange={(e) => setColor(e.target.value)}
-                      className="h-11 w-12 cursor-pointer rounded-[14px] border border-transparent bg-chip transition-[background-color,box-shadow] hover:bg-[var(--chip-hover)] focus-visible:border-line focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:bg-[var(--chip-hover)] p-1"
+                      className={cn(FIELD_CLASS, "w-12 cursor-pointer p-1")}
                     />
                     <input
                       id="brand-color-text"
-                      placeholder="brak (kolor panelu)"
+                      placeholder="brak (kolory Kaleido)"
                       maxLength={7}
                       value={color}
                       onChange={(e) => setColor(e.target.value)}
                       aria-invalid={colorError ? true : undefined}
-                      className="h-11 w-40 rounded-[14px] border border-transparent bg-chip transition-[background-color,box-shadow] hover:bg-[var(--chip-hover)] focus-visible:border-line focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:bg-[var(--chip-hover)] px-3 font-mono text-sm uppercase"
+                      aria-describedby="brand-color-hint"
+                      className={cn(FIELD_CLASS, "w-40 font-mono text-sm uppercase")}
                     />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="pill"
-                      className="gap-1.5"
-                      disabled={pending || !initialBrandColor}
-                      onClick={() =>
-                        save(
-                          { logoUrl: initialLogoUrl ?? "", brandColor: "" },
-                          "Przywrócono domyślny kolor"
-                        )
-                      }
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-                      Przywróć domyślny
-                    </Button>
+                    {palette ? (
+                      // The computed shades, each on the colour its text will use.
+                      <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                        {[
+                          { label: "jasny", hex: palette.light.fill },
+                          { label: "ciemny", hex: palette.dark.fill },
+                        ].map((s) => (
+                          <span key={s.label} className="inline-flex items-center gap-1">
+                            <span
+                              aria-hidden
+                              style={clientAccentStyle(s.hex)}
+                              className="h-4 w-4 rounded-full border border-border bg-client-accent"
+                            />
+                            {s.label} <span className="font-mono uppercase">{s.hex}</span>
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
                   </div>
-                  {colorError ? (
-                    <p className="text-xs text-destructive">{colorError}</p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Cienki pasek nad podsumowaniem i linia w nagłówku PDF. Reszta
-                      panelu zostaje w naszych kolorach, żeby wykresy były czytelne.
-                    </p>
-                  )}
-                  {/* Same token the dashboard uses, scoped to this preview. */}
-                  <div
-                    style={clientAccentStyle(colorValid ? trimmedColor : null)}
-                    className="relative max-w-sm overflow-hidden rounded-xl border border-border bg-card px-4 pb-3 pt-4 text-sm"
-                  >
-                    <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-client-accent" />
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Podgląd akcentu
-                    </p>
-                    <p className="mt-1 font-medium">Najważniejsze w skrócie</p>
-                  </div>
+                  <p id="brand-color-hint" className="text-xs text-muted-foreground">
+                    {colorError ? (
+                      <span className="text-destructive">{colorError}</span>
+                    ) : (
+                      <>
+                        Aktywna zakładka, główne przyciski, wybrane filtry, obwódka fokusu i linia
+                        głównego wykresu. Odcienie dla trybu jasnego i ciemnego liczymy tak, żeby
+                        tekst zawsze był czytelny.
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* White label */}
+                <label className="flex items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={whiteLabel}
+                    onChange={(e) => setWhiteLabel(e.target.checked)}
+                    disabled={!iconAvailable}
+                    className={`${CHECKBOX_CLASS} mt-0.5`}
+                  />
+                  <span>
+                    <span className="font-medium">White label - bez znaku agencji</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Ukrywa „Przygotowane przez pato” i znak wodny w panelu klienta, w prezentacji i
+                      na okładce raportu. Dla agencji, które odsprzedają panel pod swoją marką.
+                    </span>
+                  </span>
+                </label>
+
+                {/* Live preview */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-sm font-medium">Podgląd</span>
+                  <BrandingPreview
+                    clientName={clientName}
+                    logoUrl={previewLogo}
+                    tabIcon={tabIcon}
+                    color={colorValid ? trimmedColor : null}
+                    whiteLabel={whiteLabel}
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
@@ -258,13 +345,34 @@ export function BrandingSettingsSection({
                     type="submit"
                     size="pill"
                     className="w-fit"
-                    disabled={pending || !dirty || Boolean(logoError || colorError)}
+                    disabled={pending || !dirty || Boolean(logoError || iconError || colorError)}
                   >
                     {pending ? "Zapisuję…" : "Zapisz wygląd"}
                   </Button>
-                  {dirty ? (
-                    <span className="text-xs text-muted-foreground">Masz niezapisane zmiany.</span>
-                  ) : null}
+                  {confirmReset ? (
+                    <span className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-muted-foreground">Usunąć logo, ikonę i kolor klienta?</span>
+                      <Button type="button" size="pill" variant="destructive" disabled={pending} onClick={reset}>
+                        Tak, przywróć
+                      </Button>
+                      <Button type="button" size="pill" variant="ghost" disabled={pending} onClick={() => setConfirmReset(false)}>
+                        Anuluj
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="pill"
+                      className="gap-1.5"
+                      disabled={pending || !hasCustomLook}
+                      onClick={() => setConfirmReset(true)}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                      Przywróć wygląd Kaleido
+                    </Button>
+                  )}
+                  {dirty ? <span className="text-xs text-muted-foreground">Masz niezapisane zmiany.</span> : null}
                 </div>
               </form>
             </div>

@@ -11,7 +11,12 @@ import { URL_PROBLEM_MESSAGE, WEBSITE_URL_MAX, parseWebsiteUrl } from "@/lib/bra
 import { clientAccentStyle } from "@/lib/dashboard/branding";
 import { cn } from "@/lib/utils";
 
-import { fetchBrandingPreview, saveClientBranding, type BrandingPreview } from "./branding-actions";
+import {
+  fetchBrandingPreview,
+  saveClientBranding,
+  type BrandingPreview,
+  type BrandingResult,
+} from "./branding-actions";
 import { RADIO_CLASS } from "./form-styles";
 
 const KEEP = "__keep__";
@@ -36,14 +41,33 @@ const CONFIDENCE: Record<Confidence, { label: string; className: string }> = {
   low: { label: "do sprawdzenia", className: "bg-warning-soft text-warning" },
 };
 
+/** After a save: a toast, plus any note (e.g. the logo can't be the icon). */
+export function announceBrandingResult(res: BrandingResult, okMessage: string) {
+  if (!res.ok) {
+    toast.error(res.error);
+    return;
+  }
+  toast.success(okMessage);
+  for (const note of res.notes) toast(note, { duration: 9000 });
+}
+
+// Icons a phone can use: declared square and big enough, or SVG (scales).
+// The save reads the real file and has the last word.
+const APP_ICON_MIN = 144;
+function isIconCandidate(c: BrandingPreview["logoCandidates"][number]): boolean {
+  if (c.kind !== "icon") return false;
+  return /\.svgz?(\?|$)/i.test(c.url) || (c.size ?? 0) >= APP_ICON_MIN;
+}
+
 /**
- * "Pobierz ze strony": the client's website address + a preview of the logo
- * and colour found there. Nothing is applied until "Zapisz" - a guessed logo
- * must never silently replace one the agency picked by hand.
+ * "Pobierz ze strony klienta": the client's website address + a preview of
+ * the logo, icon and colour found there. Nothing is applied until "Zapisz" -
+ * a guessed logo must never silently replace one the agency picked by hand.
  */
 export function BrandingWebsiteFetch({
   clientSlug,
   currentLogoUrl,
+  currentIconUrl,
   currentBrandColor,
   websiteAvailable,
   initialWebsiteUrl,
@@ -52,6 +76,8 @@ export function BrandingWebsiteFetch({
 }: {
   clientSlug: string;
   currentLogoUrl: string | null;
+  /** The saved separate app icon (not one taken from the logo). */
+  currentIconUrl: string | null;
   currentBrandColor: string | null;
   /** False before migration 0032: fetching works, the address isn't kept. */
   websiteAvailable: boolean;
@@ -65,6 +91,7 @@ export function BrandingWebsiteFetch({
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<BrandingPreview | null>(null);
   const [logoChoice, setLogoChoice] = useState(KEEP);
+  const [iconChoice, setIconChoice] = useState(KEEP);
   const [colorChoice, setColorChoice] = useState(KEEP);
   const [brokenImages, setBrokenImages] = useState<string[]>([]);
   const [fetching, startFetch] = useTransition();
@@ -89,7 +116,11 @@ export function BrandingWebsiteFetch({
       }
       setPreview(res.preview);
       setBrokenImages([]);
-      setLogoChoice(res.preview.logoCandidates[0]?.url ?? KEEP);
+      // The header wants a logo (a wordmark beats an icon there); the tab
+      // and the phone want the best square icon.
+      const logos = res.preview.logoCandidates;
+      setLogoChoice((logos.find((c) => c.kind === "logo") ?? logos[0])?.url ?? KEEP);
+      setIconChoice(logos.find(isIconCandidate)?.url ?? KEEP);
       setColorChoice(res.preview.colorCandidates[0]?.color ?? KEEP);
     });
   }
@@ -99,18 +130,19 @@ export function BrandingWebsiteFetch({
       const res = await saveClientBranding({
         clientSlug,
         logoUrl: logoChoice === KEEP ? currentLogoUrl ?? "" : logoChoice,
+        iconUrl: iconChoice === KEEP ? currentIconUrl ?? "" : iconChoice,
         brandColor: colorChoice === KEEP ? currentBrandColor ?? "" : colorChoice,
       });
-      if (res.ok) {
-        toast.success("Zapisano logo i kolor ze strony klienta");
-        setPreview(null);
-      } else toast.error(res.error);
+      announceBrandingResult(res, "Zapisano wygląd ze strony klienta");
+      if (res.ok) setPreview(null);
     });
   }
 
   const nothingChosen =
     (logoChoice === KEEP || logoChoice === currentLogoUrl) &&
+    (iconChoice === KEEP || iconChoice === currentIconUrl) &&
     (colorChoice === KEEP || colorChoice === currentBrandColor);
+  const iconCandidates = preview?.logoCandidates.filter(isIconCandidate) ?? [];
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-border p-4">
@@ -147,7 +179,7 @@ export function BrandingWebsiteFetch({
             onClick={runFetch}
           >
             {fetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Globe className="h-3.5 w-3.5" aria-hidden />}
-            {fetching ? "Pobieram…" : "Pobierz ze strony"}
+            {fetching ? "Pobieram…" : "Pobierz ze strony klienta"}
           </Button>
         </div>
         <p id="brand-website-hint" className="text-xs text-muted-foreground">
@@ -155,8 +187,8 @@ export function BrandingWebsiteFetch({
             <span className="text-destructive">{inputError}</span>
           ) : (
             <>
-              Znajdziemy logo i kolor marki na stronie głównej - zanim cokolwiek
-              zapiszesz, pokażemy podgląd.
+              Znajdziemy logo, ikonę i kolor marki na stronie głównej - zanim
+              cokolwiek zapiszesz, pokażemy podgląd.
               {!websiteAvailable ? (
                 <>
                   {" "}
@@ -275,6 +307,61 @@ export function BrandingWebsiteFetch({
                 className={RADIO_CLASS}
               />
               {currentLogoUrl ? "Zostaw obecne logo" : "Nie ustawiaj logo"}
+            </label>
+          </fieldset>
+
+          {/* App icon options: square icons only (tab + phone). */}
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium">Ikona (karta przeglądarki i telefon)</legend>
+            {iconCandidates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nie znaleziono kwadratowej ikony - jeśli logo jest kwadratowe, posłuży jako ikona.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {iconCandidates.map((c) => (
+                  <label
+                    key={c.url}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-2xl border p-2 pr-3 text-xs transition-colors",
+                      iconChoice === c.url ? "border-anchor ring-1 ring-anchor" : "border-line hover:bg-chip"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="brand-fetch-icon"
+                      value={c.url}
+                      checked={iconChoice === c.url}
+                      onChange={() => setIconChoice(c.url)}
+                      className={RADIO_CLASS}
+                    />
+                    {brokenImages.includes(c.url) ? (
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-[10px] text-muted-foreground">?</span>
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={c.url}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-10 w-10 rounded-xl border border-border bg-white object-contain"
+                        onError={() => setBrokenImages((list) => [...list, c.url])}
+                      />
+                    )}
+                    <span className="max-w-[12rem] text-muted-foreground">{c.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="radio"
+                name="brand-fetch-icon"
+                value={KEEP}
+                checked={iconChoice === KEEP}
+                onChange={() => setIconChoice(KEEP)}
+                className={RADIO_CLASS}
+              />
+              {currentIconUrl ? "Zostaw obecną ikonę" : "Bez osobnej ikony (z logo, jeśli jest kwadratowe)"}
             </label>
           </fieldset>
 
