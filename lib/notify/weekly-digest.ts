@@ -436,10 +436,10 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
 
   const url = esc(c.dashboardUrl);
   const brand = c.brand ?? NO_EMAIL_BRAND;
-  // A white strip with the client's logo above the hero: logos are usually
-  // made for light backgrounds, and a dark logo on a coloured band would
-  // vanish. The hero itself is the accent, so no extra accent line here.
-  const logoRow = brandHeaderRows({ ...brand, accent: null }, c.clientName);
+  // A white strip with the client's logo above the hero (logos are usually
+  // made for light backgrounds), then the thin accent line in the brand
+  // colour; the hero itself is the deep brand-hued ink (heroStyle).
+  const logoRow = brandHeaderRows(brand, c.clientName);
   const hero = heroStyle(brand);
   const button = buttonColors(brand);
   // Preheader padding stops clients from pulling body text into the preview.

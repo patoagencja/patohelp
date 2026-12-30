@@ -705,8 +705,8 @@ export function buildMonthlyDigestEmail(c: MonthlyDigestContent): MonthlyDigestE
   const dashboardUrl = esc(c.dashboardUrl);
   const brand = c.brand ?? NO_EMAIL_BRAND;
   // Same header as the weekly digest: a white strip for the client's logo
-  // (usually made for light backgrounds) above the hero in their colour.
-  const logoRow = brandHeaderRows({ ...brand, accent: null }, c.clientName);
+  // (usually made for light backgrounds), the thin accent line, the deep hero.
+  const logoRow = brandHeaderRows(brand, c.clientName);
   const hero = heroStyle(brand);
   const button = buttonColors(brand);
   const link = brand.link ?? "#4f46e5";
