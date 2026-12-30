@@ -91,37 +91,28 @@ export const getClientBySlug = cache(
 
 async function readClientBySlug(slug: string): Promise<DashboardClient | null> {
   const supabase = createClient();
-  // Newest schema first, then step back: pre-0031 databases have no
-  // branding columns and pre-0016 ones no client_type, and either makes the
-  // whole select error out - fall back rather than bouncing the user to
-  // /login. A plain "not found" (no error) stops the cascade early.
-  for (const columns of [
-    "id, name, client_type, logo_url, brand_color",
-    "id, name, client_type",
-    "id, name",
-  ]) {
-    const { data, error } = await supabase
-      .from("clients")
-      .select(columns)
-      .eq("slug", slug)
-      .maybeSingle();
-    if (error) continue;
-    if (!data) return null;
-    const row = data as unknown as {
-      id: string;
-      name: string;
-      client_type?: string;
-      logo_url?: string | null;
-      brand_color?: string | null;
-    };
-    return {
-      id: row.id,
-      name: row.name,
-      clientType: row.client_type === "ecommerce" ? "ecommerce" : "engagement",
-      ...toBranding(row),
-    };
-  }
-  return null;
+  // select("*"): columns added by later migrations (client_type 0016,
+  // branding 0031, app icon / white label 0048) are simply absent on a
+  // database that hasn't run them yet, instead of erroring the whole read -
+  // the old named-column cascade paid a failed round trip per missing
+  // migration on every page. The row is one small record.
+  const { data, error } = await supabase.from("clients").select("*").eq("slug", slug).maybeSingle();
+  if (error || !data) return null;
+  const row = data as {
+    id: string;
+    name: string;
+    client_type?: string;
+    logo_url?: string | null;
+    brand_color?: string | null;
+    app_icon?: unknown;
+    white_label?: boolean | null;
+  };
+  return {
+    id: row.id,
+    name: row.name,
+    clientType: row.client_type === "ecommerce" ? "ecommerce" : "engagement",
+    ...toBranding(row),
+  };
 }
 
 /**
