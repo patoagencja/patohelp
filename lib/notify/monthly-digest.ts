@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { brandPalette } from "@/lib/branding/palette";
 import { getAdsDayTotals } from "@/lib/dashboard/ads-totals";
 import { getClientBranding } from "@/lib/dashboard/branding";
 import { plPlural, type StoryFact } from "@/lib/dashboard/story";
@@ -25,10 +26,18 @@ import {
   type MonthTotals,
 } from "@/lib/notify/monthly-digest-core";
 import {
-  emailLogoUrl,
+  KALEIDO_FOOTER,
+  NO_EMAIL_BRAND,
+  brandHeaderRows,
+  emailBrand,
+  type EmailBrand,
+} from "@/lib/notify/email-brand";
+import {
+  buttonColors,
   esc,
   factsGrid,
   FONT,
+  heroStyle,
   sectionTitle,
 } from "@/lib/notify/weekly-digest";
 import { fetchAll, fetchAllByDateChunks } from "@/lib/supabase/fetch-all";
@@ -92,8 +101,8 @@ export interface MonthlyDigestContent {
   dashboardUrl: string;
   /** "Raporty" for the reported month (every client has the page). */
   reportUrl: string;
-  /** The client's own logo (clients.logo_url, https) for the e-mail header. */
-  logoUrl?: string | null;
+  /** The client's logo and colour for the header, hero and button. */
+  brand?: EmailBrand;
 }
 
 // ---- Supabase reads (service-role client: the cron has no session) ----
@@ -467,7 +476,7 @@ export async function loadMonthlyDigest(
     // like the weekly digest's link.
     dashboardUrl: `${base}?${range}`,
     reportUrl: `${base}/raport?${range}`,
-    logoUrl: branding?.logoUrl ?? null,
+    brand: emailBrand(branding?.logoUrl, brandPalette(branding?.brandColor)?.light),
   };
 }
 
@@ -694,16 +703,13 @@ export function buildMonthlyDigestEmail(c: MonthlyDigestContent): MonthlyDigestE
 
   const reportUrl = esc(c.reportUrl);
   const dashboardUrl = esc(c.dashboardUrl);
-  const logo = emailLogoUrl(c.logoUrl);
+  const brand = c.brand ?? NO_EMAIL_BRAND;
   // Same header as the weekly digest: a white strip for the client's logo
-  // (usually made for light backgrounds) above the coloured hero.
-  const logoRow = logo
-    ? `<tr>
-          <td class="px" style="padding:20px 32px;background:#ffffff;border-bottom:1px solid #e2e8f0">
-            <img src="${esc(logo)}" alt="${esc(c.clientName)}" width="160" height="40" style="display:block;width:auto;max-width:200px;height:40px;border:0;outline:none;text-decoration:none">
-          </td>
-        </tr>`
-    : "";
+  // (usually made for light backgrounds) above the hero in their colour.
+  const logoRow = brandHeaderRows({ ...brand, accent: null }, c.clientName);
+  const hero = heroStyle(brand);
+  const button = buttonColors(brand);
+  const link = brand.link ?? "#4f46e5";
   // Preheader padding stops clients from pulling body text into the preview.
   const preheaderPad = "&#847;&zwnj;&nbsp;".repeat(60);
 
@@ -737,10 +743,10 @@ export function buildMonthlyDigestEmail(c: MonthlyDigestContent): MonthlyDigestE
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border-collapse:separate;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden">
         ${logoRow}
         <tr>
-          <td class="hero" style="background:#4f46e5;background-image:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);padding:34px 32px 30px;color:#ffffff">
-            <div style="font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#e0e7ff">${esc(kicker)}</div>
-            <div style="margin-top:8px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.4px;color:#ffffff">${esc(c.clientName)}</div>
-            <div style="margin-top:6px;font-size:14px;color:#e0e7ff">${esc(range)}</div>
+          <td class="hero" style="${hero.band};padding:34px 32px 30px;color:${hero.text}">
+            <div style="font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:${hero.soft}">${esc(kicker)}</div>
+            <div style="margin-top:8px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.4px;color:${hero.text}">${esc(c.clientName)}</div>
+            <div style="margin-top:6px;font-size:14px;color:${hero.soft}">${esc(range)}</div>
           </td>
         </tr>
         ${section(
@@ -754,20 +760,21 @@ export function buildMonthlyDigestEmail(c: MonthlyDigestContent): MonthlyDigestE
           <td class="px" align="center" style="padding:34px 32px 8px">
             <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate">
               <tr>
-                <td align="center" style="border-radius:12px;background:#4f46e5">
-                  <a href="${reportUrl}" target="_blank" style="display:inline-block;padding:16px 34px;font-family:${FONT};font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px">Otwórz raport za ${esc(name)}&nbsp;&rarr;</a>
+                <td align="center" style="border-radius:12px;background:${button.bg}">
+                  <a href="${reportUrl}" target="_blank" style="display:inline-block;padding:16px 34px;font-family:${FONT};font-size:16px;font-weight:700;color:${button.fg};text-decoration:none;border-radius:12px">Otwórz raport za ${esc(name)}&nbsp;&rarr;</a>
                 </td>
               </tr>
             </table>
-            <div style="margin-top:12px;font-size:13px;color:#64748b">albo <a href="${dashboardUrl}" target="_blank" style="color:#4f46e5;font-weight:600;text-decoration:underline">zobacz ${esc(name)} w panelu</a> - wykresy, kampanie i ruch na stronie</div>
+            <div style="margin-top:12px;font-size:13px;color:#64748b">albo <a href="${dashboardUrl}" target="_blank" style="color:${link};font-weight:600;text-decoration:underline">zobacz ${esc(name)} w panelu</a> - wykresy, kampanie i ruch na stronie</div>
           </td>
         </tr>
         <tr>
           <td class="px" style="padding:28px 32px 26px">
             <div style="border-top:1px solid #f1f5f9;padding-top:18px;font-size:12px;line-height:1.6;color:#94a3b8;text-align:center">
               ${esc(notes)}<br>
-              Wysyłane automatycznie 1. dnia każdego miesiąca przez panel · patoagencja<br>
-              Nie chcesz dostawać tego podsumowania? Daj znać swojemu opiekunowi w agencji.
+              Wysyłane automatycznie 1. dnia każdego miesiąca.
+              Nie chcesz dostawać tego podsumowania? Daj znać swojemu opiekunowi w agencji.<br>
+              <span style="color:#b6bfcc">${esc(KALEIDO_FOOTER)}</span>
             </div>
           </td>
         </tr>
@@ -800,7 +807,8 @@ export function buildMonthlyDigestEmail(c: MonthlyDigestContent): MonthlyDigestE
     `Panel: ${c.dashboardUrl}`,
     "",
     notes,
-    "Wysyłane automatycznie 1. dnia każdego miesiąca przez panel · patoagencja",
+    "Wysyłane automatycznie 1. dnia każdego miesiąca.",
+    KALEIDO_FOOTER,
   ];
   // Formatters use non-breaking spaces; plain text reads better with normal ones.
   const text = textLines.join("\n").replace(/ /g, " ");

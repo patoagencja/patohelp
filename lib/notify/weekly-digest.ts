@@ -1,7 +1,8 @@
 import { getISOWeek, getISOWeekYear } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { getClientBranding, safeLogoUrl } from "@/lib/dashboard/branding";
+import { brandPalette } from "@/lib/branding/palette";
+import { getClientBranding } from "@/lib/dashboard/branding";
 import { getDashboardData } from "@/lib/dashboard/metrics";
 import {
   getAgencyWorkEntries,
@@ -9,6 +10,14 @@ import {
 } from "@/lib/dashboard/overview";
 import { getRecords, type RecordIcon, type RecordItem } from "@/lib/dashboard/records";
 import { buildStory, type Story, type StoryFact, type Tone } from "@/lib/dashboard/story";
+import {
+  KALEIDO_FOOTER,
+  NO_EMAIL_BRAND,
+  brandHeaderRows,
+  emailBrand,
+  emailLogoUrl as brandEmailLogoUrl,
+  type EmailBrand,
+} from "@/lib/notify/email-brand";
 import { formatPlnWhole } from "@/lib/utils";
 
 // "Twój tydzień w skrócie": the Monday e-mail for non-technical marketing
@@ -101,8 +110,8 @@ export interface WeeklyDigestContent {
   dashboardUrl: string;
   /** "Co zrobiliśmy w tym tygodniu": manual, client-visible entries (max 5). */
   agencyWork?: { date: string; title: string; category: AgencyWorkCategory }[];
-  /** The client's own logo (clients.logo_url, https) for the e-mail header. */
-  logoUrl?: string | null;
+  /** The client's logo and colour for the header, hero and button. */
+  brand?: EmailBrand;
 }
 
 // buildStory() compares against "the previous period"; in a weekly e-mail the
@@ -170,6 +179,7 @@ export async function loadWeeklyDigest(
 
   // Pre-0031 databases (or a failed read) just send the name-only header.
   const branding = await getClientBranding(admin, client.id).catch(() => null);
+  const brand = emailBrand(branding?.logoUrl, brandPalette(branding?.brandColor)?.light);
 
   return {
     clientName: client.name,
@@ -189,22 +199,30 @@ export async function loadWeeklyDigest(
     // different totals, so the e-mail looked wrong next to the panel.
     dashboardUrl: `${appUrl.replace(/\/+$/, "")}/${client.slug}?from=${week.start}&to=${week.end}`,
     agencyWork,
-    logoUrl: branding?.logoUrl ?? null,
+    brand,
   };
 }
 
 // ---- pure HTML builder ----
 
-/**
- * The logo as an e-mail can show it: https only (re-checked, the builder is
- * pure and may get content from elsewhere) and no SVG - Gmail and Outlook
- * don't render SVG images, and a broken-image icon in the header is worse
- * than the name alone.
- */
+/** The logo as an e-mail can show it (lib/notify/email-brand.ts). */
 export function emailLogoUrl(value: string | null | undefined): string | null {
-  const url = safeLogoUrl(value);
-  if (!url) return null;
-  return /\.svg$/i.test(new URL(url).pathname) ? null : url;
+  return brandEmailLogoUrl(value);
+}
+
+/**
+ * The hero band and the main button: the client's colour with its readable
+ * text colour when there is one, else the indigo of the digest family.
+ * Exported for the monthly digest.
+ */
+export function heroStyle(brand: EmailBrand): { band: string; text: string; soft: string } {
+  return brand.accent && brand.onAccent
+    ? { band: `background:${brand.accent}`, text: brand.onAccent, soft: brand.onAccent }
+    : { band: "background:#4f46e5;background-image:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%)", text: "#ffffff", soft: "#e0e7ff" };
+}
+
+export function buttonColors(brand: EmailBrand): { bg: string; fg: string } {
+  return brand.accent && brand.onAccent ? { bg: brand.accent, fg: brand.onAccent } : { bg: "#4f46e5", fg: "#ffffff" };
 }
 // Table-based layout with inline styles: e-mail clients (Gmail, Outlook)
 // strip most <style> rules, so styling must live on the elements. Palette
@@ -416,18 +434,13 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
     : "";
 
   const url = esc(c.dashboardUrl);
-  const logo = emailLogoUrl(c.logoUrl);
-  // A white strip above the coloured hero: client logos are usually made for
-  // light backgrounds, and a dark logo on the indigo gradient would vanish.
-  // Fixed width/height attributes for Outlook (which ignores CSS sizing);
-  // other clients honour width:auto and keep the aspect ratio.
-  const logoRow = logo
-    ? `<tr>
-          <td class="px" style="padding:20px 32px;background:#ffffff;border-bottom:1px solid #e2e8f0">
-            <img src="${esc(logo)}" alt="${esc(c.clientName)}" width="160" height="40" style="display:block;width:auto;max-width:200px;height:40px;border:0;outline:none;text-decoration:none">
-          </td>
-        </tr>`
-    : "";
+  const brand = c.brand ?? NO_EMAIL_BRAND;
+  // A white strip with the client's logo above the hero: logos are usually
+  // made for light backgrounds, and a dark logo on a coloured band would
+  // vanish. The hero itself is the accent, so no extra accent line here.
+  const logoRow = brandHeaderRows({ ...brand, accent: null }, c.clientName);
+  const hero = heroStyle(brand);
+  const button = buttonColors(brand);
   // Preheader padding stops clients from pulling body text into the preview.
   const preheaderPad = "&#847;&zwnj;&nbsp;".repeat(60);
 
@@ -461,10 +474,10 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border-collapse:separate;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden">
         ${logoRow}
         <tr>
-          <td class="hero" style="background:#4f46e5;background-image:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);padding:34px 32px 30px;color:#ffffff">
-            <div style="font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#e0e7ff">Twój tydzień w skrócie</div>
-            <div style="margin-top:8px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.4px;color:#ffffff">${esc(c.clientName)}</div>
-            <div style="margin-top:6px;font-size:14px;color:#e0e7ff">${esc(range)}</div>
+          <td class="hero" style="${hero.band};padding:34px 32px 30px;color:${hero.text}">
+            <div style="font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:${hero.soft}">Twój tydzień w skrócie</div>
+            <div style="margin-top:8px;font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-0.4px;color:${hero.text}">${esc(c.clientName)}</div>
+            <div style="margin-top:6px;font-size:14px;color:${hero.soft}">${esc(range)}</div>
           </td>
         </tr>
         ${section(
@@ -481,8 +494,8 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
           <td class="px" align="center" style="padding:34px 32px 8px">
             <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate">
               <tr>
-                <td align="center" style="border-radius:12px;background:#4f46e5">
-                  <a href="${url}" target="_blank" style="display:inline-block;padding:16px 34px;font-family:${FONT};font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px">Zobacz pełny panel&nbsp;&rarr;</a>
+                <td align="center" style="border-radius:12px;background:${button.bg}">
+                  <a href="${url}" target="_blank" style="display:inline-block;padding:16px 34px;font-family:${FONT};font-size:16px;font-weight:700;color:${button.fg};text-decoration:none;border-radius:12px">Zobacz pełny panel&nbsp;&rarr;</a>
                 </td>
               </tr>
             </table>
@@ -493,8 +506,9 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
           <td class="px" style="padding:28px 32px 26px">
             <div style="border-top:1px solid #f1f5f9;padding-top:18px;font-size:12px;line-height:1.6;color:#94a3b8;text-align:center">
               Porównanie z tygodniem ${esc(prevRange)}. Dane z kont reklamowych i Google Analytics 4.<br>
-              Wysyłane automatycznie w każdy poniedziałek przez panel · patoagencja<br>
-              Nie chcesz dostawać tego podsumowania? Daj znać swojemu opiekunowi w agencji.
+              Wysyłane automatycznie w każdy poniedziałek.
+              Nie chcesz dostawać tego podsumowania? Daj znać swojemu opiekunowi w agencji.<br>
+              <span style="color:#b6bfcc">${esc(KALEIDO_FOOTER)}</span>
             </div>
           </td>
         </tr>
