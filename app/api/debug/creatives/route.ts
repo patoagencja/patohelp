@@ -31,7 +31,10 @@ function esc(s: unknown): string {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const clientSlug = searchParams.get("client") ?? "olx";
+  const clientSlug = searchParams.get("client");
+  if (!clientSlug) {
+    return html(`<p style="font-family:sans-serif">Podaj <code>?client=&lt;slug&gt;</code>.</p>`);
+  }
   const access = await requireAgencyClientAccess(clientSlug);
   if (!access.ok) {
     return html(`<p style="font-family:sans-serif">Brak dostępu (${access.status}).</p>`);
