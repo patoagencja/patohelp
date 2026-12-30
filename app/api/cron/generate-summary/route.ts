@@ -2,6 +2,7 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
+import { aiErrorKind, countErrorKinds, type AiErrorKind } from "@/lib/ai/error-kind";
 import { generateWeeklySummary } from "@/lib/ai/summary";
 import { describeError } from "@/lib/integrations/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -38,6 +39,9 @@ export async function GET(request: Request) {
   let generated = 0;
   let skipped = 0;
   const errors: string[] = [];
+  // One word per failure (billing, auth, model...): the scheduler's public log
+  // prints only numbers, and "errors: 4" alone never said why.
+  const kinds: AiErrorKind[] = [];
 
   for (const client of clients ?? []) {
     try {
@@ -70,8 +74,9 @@ export async function GET(request: Request) {
       const message = describeError(err);
       console.error(`[cron/generate-summary] ${client.slug} failed`, message);
       errors.push(`${client.slug}: ${message}`);
+      kinds.push(aiErrorKind(err));
     }
   }
 
-  return NextResponse.json({ ok: true, generated, skipped, errors });
+  return NextResponse.json({ ok: true, generated, skipped, ...countErrorKinds(kinds), errors });
 }
