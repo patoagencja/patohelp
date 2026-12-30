@@ -94,7 +94,7 @@ export default async function ShareLinkPage({ params }: { params: { token: strin
     >
       <Sky />
       <Card className="glass-blur w-full max-w-sm">
-        <CardContent className="flex flex-col gap-5 pt-7">
+        <CardContent className="flex flex-col gap-5 pt-7 sm:pt-8">
           <div>
             {brand ? (
               <>
