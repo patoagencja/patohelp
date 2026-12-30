@@ -430,8 +430,10 @@ export function PresentationMode({
   const roundGlass =
     "glass glass-blur grid size-11 shrink-0 place-items-center !rounded-full transition-[transform,background-color] hover:bg-[var(--chip-hover)] active:scale-95 motion-reduce:active:scale-100 sm:size-[clamp(2.75rem,3.75vw,4.5rem)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background";
 
+  // Inside the shell (stageHost), not on <body>: the client's brand theme
+  // (data-brand on the shell) must reach the header, progress and buttons.
   const bar =
-    active && typeof document !== "undefined"
+    active && stageHost
       ? createPortal(
           <>
             {/* Header: whose report, which month, where we are, the way out. */}
@@ -547,7 +549,7 @@ export function PresentationMode({
               </div>
             </div>
           </>,
-          document.body
+          stageHost
         )
       : null;
 
