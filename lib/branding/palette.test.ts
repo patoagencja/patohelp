@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -6,12 +7,20 @@ import {
   LIGHT_SURFACE,
   ON_FILL_DARK,
   ON_FILL_LIGHT,
+  SKY_TINT_MAX,
+  THEME_TOKENS,
   brandCssVariables,
   brandPalette,
+  brandTheme,
+  composite,
+  contrast,
   contrastHex,
   hslTriplet,
+  luminance,
   parseHex,
+  parseTriplet,
   toHex,
+  type Rgb,
 } from "./palette.ts";
 
 // A spread of real-world brand colours: deep, mid, light, greys and the
@@ -116,13 +125,106 @@ test("no palette and no CSS variables for anything but a strict hex", () => {
   }
 });
 
-test("CSS variables are plain triplets built from numbers", () => {
+test("CSS variables are triplets built from numbers, every theme token for both themes", () => {
   const vars = brandCssVariables("#0E7490")!;
   assert.equal(vars["--client-accent"], "#0e7490");
   for (const [key, value] of Object.entries(vars)) {
     if (key === "--client-accent") continue;
-    assert.match(value, /^\d{1,3}(\.\d)? \d{1,3}(\.\d)?% \d{1,3}(\.\d)?%$/, key);
+    assert.match(value, /^\d{1,3}(\.\d)? \d{1,3}(\.\d)?% \d{1,3}(\.\d)?%( \/ (0|1|0?\.\d{1,3}))?$/, key);
   }
+  for (const token of THEME_TOKENS) {
+    assert.ok(vars[`--bl-${token}`], `light ${token}`);
+    assert.ok(vars[`--bd-${token}`], `dark ${token}`);
+  }
+  assert.equal(Object.keys(vars).length, 1 + THEME_TOKENS.length * 2);
   assert.equal(hslTriplet("#ffffff"), "0 0% 100%");
   assert.equal(hslTriplet("#000000"), "0 0% 0%");
+});
+
+// ---------------------------------------------------------------------------
+// The brand theme
+
+const rgbOf = (value: string) => parseTriplet(value)!.rgb;
+const ratio = (a: Rgb, b: Rgb) => contrast(a, b);
+/** A token with alpha as it lands on `bg`. */
+const landed = (value: string, bg: Rgb) => {
+  const p = parseTriplet(value)!;
+  return composite(p.rgb, p.alpha, bg);
+};
+
+test("brand theme: text, lines and pills reach their contrast on the surfaces they land on", () => {
+  for (const hex of [...SAMPLES, "#f37a20", "#411f0f", "#fdf7ef"]) {
+    const theme = brandTheme(hex)!;
+    for (const mode of ["light", "dark"] as const) {
+      const t = theme[mode];
+      const at = `${hex} ${mode}`;
+      const bg = rgbOf(t.background);
+      const card = rgbOf(t.card);
+      const muted = rgbOf(t.muted);
+      const glass = landed(t.g1, bg);
+      const surfaces = [bg, card, muted, glass];
+      const fg = rgbOf(t.foreground);
+      for (const s of surfaces) {
+        assert.ok(ratio(fg, s) >= 12, `${at}: ink`);
+        assert.ok(ratio(landed(t["ink-3"], s), s) >= 4.5, `${at}: quiet ink`);
+        assert.ok(ratio(rgbOf(t["muted-foreground"]), s) >= 4.5, `${at}: muted text`);
+        assert.ok(ratio(rgbOf(t.primary), s) >= 4.5, `${at}: links`);
+        assert.ok(ratio(rgbOf(t.ring), s) >= (mode === "light" ? 3 : 4.5), `${at}: focus ring`);
+        assert.ok(ratio(rgbOf(t["lime-line"]), s) >= (mode === "light" ? 3 : 4.5), `${at}: chart line`);
+        for (const series of ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "chart-6"] as const) {
+          assert.ok(ratio(rgbOf(t[series]), s) >= 2.6, `${at}: ${series}`);
+        }
+      }
+      assert.ok(ratio(rgbOf(t["primary-foreground"]), rgbOf(t.primary)) >= 4.5, `${at}: text on a link-coloured button`);
+      assert.ok(ratio(rgbOf(t["accent-foreground"]), rgbOf(t.accent)) >= 4.5, `${at}: accent chip`);
+      assert.ok(ratio(rgbOf(t["anchor-foreground"]), rgbOf(t.anchor)) >= 7, `${at}: selected pill`);
+      assert.ok(ratio(rgbOf(t["anchor-dot"]), rgbOf(t.anchor)) >= 3, `${at}: dot on the selected pill`);
+      assert.ok(ratio(rgbOf(t["lime-foreground"]), rgbOf(t.lime)) >= 4.5, `${at}: text on the signature fill`);
+      assert.ok(ratio(rgbOf(t["tooltip-foreground"]), rgbOf(t.tooltip)) >= 7, `${at}: toast`);
+      // The selected pill and the signature fill stand out from the page.
+      assert.ok(ratio(rgbOf(t.anchor), bg) >= 7, `${at}: pill on the page`);
+      assert.ok(ratio(rgbOf(t.border), bg) >= 1.1, `${at}: borders show`);
+    }
+  }
+});
+
+test("an orange brand gives warm cream paper in light and a warm near-black in dark", () => {
+  const theme = brandTheme("#F37A20")!;
+  const paper = rgbOf(theme.light.background);
+  const cream = parseHex("#fdf7ef")!;
+  for (const ch of ["r", "g", "b"] as const) assert.ok(Math.abs(paper[ch] - cream[ch]) <= 6, `paper ${ch}`);
+  const night = rgbOf(theme.dark.background);
+  assert.ok(night.r > night.b + 3, "dark canvas leans warm");
+  assert.ok(luminance(night) < 0.015, "dark canvas is near-black");
+  // Ink stays near-black / near-white.
+  assert.ok(luminance(rgbOf(theme.light.foreground)) < 0.015);
+  assert.ok(luminance(rgbOf(theme.dark.foreground)) > 0.85);
+  // The selected pill is a deep brand-hued ink with the brand as its dot.
+  assert.equal(toHex(rgbOf(theme.light["anchor-dot"])), "#f37a20");
+  const pillHue = Number(theme.light.anchor.split(" ")[0]);
+  assert.ok(Math.abs(pillHue - 26) < 4, "pill keeps the hue");
+});
+
+test("the sky's brand tint stays faint and a grey brand gets neutral surfaces", () => {
+  for (const hex of SAMPLES) {
+    const theme = brandTheme(hex)!;
+    for (const mode of ["light", "dark"] as const) {
+      for (const blob of ["blob1", "blob2", "blob3"] as const) {
+        assert.ok(parseTriplet(theme[mode][blob])!.alpha <= SKY_TINT_MAX, `${hex} ${mode} ${blob}`);
+      }
+    }
+  }
+  const grey = brandTheme("#808080")!;
+  for (const token of ["background", "card", "muted", "border", "foreground"] as const) {
+    assert.match(grey.light[token], /^\d+(\.\d)? 0% /, token);
+    assert.match(grey.dark[token], /^\d+(\.\d)? 0% /, token);
+  }
+});
+
+test("globals.css maps every theme token for the light and the dark theme", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  for (const token of THEME_TOKENS) {
+    assert.ok(css.includes(`var(--bl-${token})`), `light ${token}`);
+    assert.ok(css.includes(`var(--bd-${token})`), `dark ${token}`);
+  }
 });

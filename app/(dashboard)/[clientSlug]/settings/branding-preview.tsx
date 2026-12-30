@@ -65,14 +65,13 @@ function Sample({
   const vars = brandCssVariables(color);
   const branded = Boolean(vars);
   const light = mode === "light";
-  // The light sample can't borrow the theme tokens (the page may be dark),
-  // so it paints the light canvas with plain palette classes; the dark one
+  // A branded sample carries the whole brand theme for its mode (data-brand
+  // + data-brand-mode re-point every token, whatever the page's theme), so
+  // it paints with the real tokens. Kaleido's own light sample can't borrow
+  // them (the page may be dark): plain palette classes; its dark one
   // re-scopes the real dark tokens with the `dark` class.
-  const pill = branded
-    ? "bg-brand text-brand-foreground"
-    : light
-      ? "bg-zinc-900 text-white"
-      : "bg-anchor text-anchor-foreground";
+  const kaleidoLight = !branded && light;
+  const pill = kaleidoLight ? "bg-zinc-900 text-white" : "bg-anchor text-anchor-foreground";
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-xs text-muted-foreground">{light ? "Tryb jasny" : "Tryb ciemny"}</span>
@@ -82,19 +81,21 @@ function Sample({
         style={vars ?? undefined}
         className={cn(
           "flex min-w-0 flex-col gap-3 rounded-2xl border p-3",
-          light ? "border-black/10 bg-stone-100 text-zinc-900" : "dark border-hairline bg-background text-foreground"
+          kaleidoLight
+            ? "border-black/10 bg-stone-100 text-zinc-900"
+            : cn("border-hairline bg-background text-foreground", !light && "dark")
         )}
       >
         {/* Browser tab: favicon + title, as the client sees it. */}
-        <div className={cn("flex min-w-0 items-center gap-2 self-start rounded-t-lg px-2.5 py-1.5 text-xs", light ? "bg-white" : "bg-card")}>
+        <div className={cn("flex min-w-0 items-center gap-2 self-start rounded-t-lg px-2.5 py-1.5 text-xs", kaleidoLight ? "bg-white" : "bg-card")}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={tabIcon} alt="" referrerPolicy="no-referrer" className="h-4 w-4 shrink-0 rounded-[3px] object-cover" />
           <span className="max-w-[11rem] truncate">{clientName} · wyniki</span>
           <X className="h-3 w-3 shrink-0 opacity-50" aria-hidden />
         </div>
 
-        {/* The top bar: logo and the section pill. */}
-        <div className={cn("flex min-w-0 items-center gap-2 rounded-full p-1.5 pl-3", light ? "bg-white/90 shadow-sm" : "bg-card")}>
+        {/* The top bar: logo and the section pill (with the brand dot). */}
+        <div className={cn("flex min-w-0 items-center gap-2 rounded-full p-1.5 pl-3", kaleidoLight ? "bg-white/90 shadow-sm" : "bg-card shadow-sm")}>
           <span className="flex min-w-0 shrink items-center">
             <ClientBrandMark
               name={clientName}
@@ -104,9 +105,14 @@ function Sample({
               fallback={<span className="truncate text-xs font-semibold">{clientName}</span>}
             />
           </span>
-          <span className={cn("ml-auto flex shrink-0 items-center gap-0.5 rounded-full p-0.5 text-[11px]", light ? "bg-black/5" : "bg-chip")}>
-            <span className={cn("rounded-full px-2.5 py-1 font-medium", pill)}>Przegląd</span>
-            <span className={cn("px-2 py-1", light ? "text-zinc-600" : "text-ink-2")}>Reklamy</span>
+          <span className={cn("ml-auto flex shrink-0 items-center gap-0.5 rounded-full p-0.5 text-[11px]", kaleidoLight ? "bg-black/5" : "bg-chip")}>
+            <span className={cn("relative rounded-full px-2.5 py-1 font-medium", pill)}>
+              Przegląd
+              {branded ? (
+                <span aria-hidden className="absolute bottom-[2px] left-1/2 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-anchor-dot" />
+              ) : null}
+            </span>
+            <span className={cn("px-2 py-1", kaleidoLight ? "text-zinc-600" : "text-ink-2")}>Reklamy</span>
           </span>
         </div>
 
@@ -119,8 +125,7 @@ function Sample({
           <span
             className={cn(
               "inline-flex h-8 items-center rounded-full px-3 text-xs ring-2 ring-offset-2",
-              light ? "bg-white ring-offset-stone-100" : "bg-card ring-offset-background",
-              branded ? "ring-brand-line" : light ? "ring-lime-700" : "ring-ring"
+              kaleidoLight ? "bg-white ring-lime-700 ring-offset-stone-100" : "bg-card ring-ring ring-offset-background"
             )}
           >
             Fokus
@@ -128,13 +133,13 @@ function Sample({
           <svg viewBox="0 0 80 24" className="ml-auto h-6 w-20 shrink-0" aria-hidden fill="none" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
             <path
               d="M2 18 14 14 26 16 38 8 50 11 62 5 78 7"
-              className={branded ? "stroke-brand-line" : light ? "stroke-lime-600" : "stroke-lime-300"}
+              className={kaleidoLight ? "stroke-lime-600" : branded ? "stroke-[hsl(var(--lime-line))]" : "stroke-lime-300"}
             />
           </svg>
         </div>
 
         {!whiteLabel ? (
-          <p className={cn("text-[10.5px]", light ? "text-zinc-500" : "text-ink-3")}>Przygotowane przez pato</p>
+          <p className={cn("text-[10.5px]", kaleidoLight ? "text-zinc-500" : "text-ink-3")}>Przygotowane przez pato</p>
         ) : null}
       </div>
     </div>

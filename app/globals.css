@@ -100,6 +100,13 @@
     /* The lime chart line: one step deeper than the fill so a 2.6px line
        still reads on white glass. */
     --lime-line: 92 50% 54%;
+    /* "On track" / good: Kaleido's lime, resolved here on the root. A brand
+       theme re-points --lime to the brand, but a status green must never
+       turn into the brand colour (an orange "w planie" next to an amber
+       "poniżej tempa"): status fills, bars and dots read --ok. */
+    --ok: var(--lime);
+    --ok-line: var(--lime-line);
+    --ok-foreground: var(--lime-foreground);
     --olive: 56 35% 58%;
     --olive-soft: 56 40% 91%;
     --mint: 158 44% 74%;
@@ -905,7 +912,8 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
   }
   .ping-coral { --c: hsl(var(--coral)); }
   .ping-amber { --c: hsl(var(--amber)); }
-  .ping-lime { --c: hsl(var(--lime)); }
+  /* Status green ("w planie", "działa"): --ok, never the brand. */
+  .ping-lime { --c: hsl(var(--ok)); }
   .ping-muted { --c: hsl(var(--chart-muted)); }
 
   /* Big light-weight number with the ink gradient (hero, presentation). */
@@ -927,7 +935,14 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
   .hatch {
     background: repeating-linear-gradient(135deg, transparent 0 8px, var(--chip) 8px 9px);
   }
+  /* Status bars (campaign share by status, goals, pacing): --ok, so the
+     good / warn / bad trio stays readable under any brand. */
   .share-fill {
+    background: linear-gradient(90deg, hsl(var(--ok) / 0.35), hsl(var(--ok)));
+  }
+  /* Plain data bars (shares, meters, rankings): the signature colour -
+     Kaleido's lime, or the client's brand. */
+  .share-fill-accent {
     background: linear-gradient(90deg, hsl(var(--lime) / 0.35), hsl(var(--lime)));
   }
   .share-fill-warn {
@@ -1084,52 +1099,189 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
 }
 
 /* ===== Client brand ("Wygląd panelu") =======================================
-   clients.brand_color, turned by lib/branding/palette.ts into readable
-   shades: HSL triplets set inline next to data-brand (clientBrandStyle in
-   lib/dashboard/branding.ts) - --brand-l* for the light theme, --brand-d*
-   for the dark one. Text on the fill is >= 4.5:1, lines and focus rings
-   >= 3:1 against the light canvas and >= 4.5:1 against the dark glass. Only
-   the rules below read them, so a panel
-   without a colour keeps Kaleido's own look. */
-[data-brand] {
-  --brand: var(--brand-l);
-  --brand-foreground: var(--brand-l-fg);
-  --brand-line: var(--brand-l-line);
-  --ring: var(--brand-line);
-}
-.dark [data-brand],
-[data-brand].dark {
-  --brand: var(--brand-d);
-  --brand-foreground: var(--brand-d-fg);
-  --brand-line: var(--brand-d-line);
-}
-/* The settings preview shows both looks side by side, whatever the theme. */
-[data-brand][data-brand-mode="light"],
+   A client with a brand colour (clients.brand_color) gets a whole theme
+   derived from it - lib/branding/palette.ts brandTheme: cream / warm-black
+   surfaces tinted with the brand's hue, near-black / near-white ink, the
+   deep brand-hued "sel" pill with the brand as its dot, brand focus rings,
+   links, signature fill and chart series, a calm categorical palette.
+   Semantic colours (positive / warning / negative / --ok / AI) are not
+   touched. The values are HSL triplets set inline next to data-brand
+   (clientBrandStyle in lib/dashboard/branding.ts), --bl-* for the light
+   theme and --bd-* for the dark one; the contrast is guaranteed by the
+   maths (palette.test.ts), these rules only map. Without data-brand
+   nothing here applies: Kaleido's own look, unchanged. The settings
+   preview forces one look per sample (data-brand-mode); print always takes
+   the light mapping. */
+[data-brand],
 .dark [data-brand][data-brand-mode="light"] {
-  --brand: var(--brand-l);
-  --brand-foreground: var(--brand-l-fg);
-  --brand-line: var(--brand-l-line);
+  --background: var(--bl-background);
+  --chrome: var(--bl-background);
+  --card: var(--bl-card);
+  --popover: var(--bl-popover);
+  --secondary: var(--bl-muted);
+  --muted: var(--bl-muted);
+  --border: var(--bl-border);
+  --input: var(--bl-input);
+  --segment: var(--bl-segment);
+  --foreground: var(--bl-foreground);
+  --card-foreground: var(--bl-foreground);
+  --popover-foreground: var(--bl-foreground);
+  --secondary-foreground: var(--bl-foreground);
+  --muted-foreground: var(--bl-muted-foreground);
+  --hairline: var(--bl-hairline);
+  --primary: var(--bl-primary);
+  --primary-foreground: var(--bl-primary-foreground);
+  --accent: var(--bl-accent);
+  --accent-foreground: var(--bl-accent-foreground);
+  --ring: var(--bl-ring);
+  --anchor: var(--bl-anchor);
+  --anchor-foreground: var(--bl-anchor-foreground);
+  --anchor-dot: var(--bl-anchor-dot);
+  --anchor-muted: var(--bl-anchor-muted);
+  --anchor-border: var(--bl-anchor-border);
+  --lime: var(--bl-lime);
+  --lime-soft: var(--bl-lime-soft);
+  --lime-foreground: var(--bl-lime-foreground);
+  --lime-line: var(--bl-lime-line);
+  --olive: var(--bl-olive);
+  --olive-soft: var(--bl-olive-soft);
+  --mint: var(--bl-mint);
+  --violet: var(--bl-violet);
+  --chart-1: var(--bl-chart-1);
+  --chart-2: var(--bl-chart-2);
+  --chart-3: var(--bl-chart-3);
+  --chart-4: var(--bl-chart-4);
+  --chart-5: var(--bl-chart-5);
+  --chart-6: var(--bl-chart-6);
+  --chart-muted: var(--bl-chart-muted);
+  --tooltip: var(--bl-tooltip);
+  --tooltip-foreground: var(--bl-tooltip-foreground);
+  --bg: hsl(var(--bl-background));
+  --ink: hsl(var(--bl-foreground));
+  --ink-2: hsl(var(--bl-ink-2));
+  --ink-3: hsl(var(--bl-ink-3));
+  --prev: hsl(var(--bl-foreground) / 0.5);
+  --line: hsl(var(--bl-line));
+  --g1: hsl(var(--bl-g1));
+  --g2: hsl(var(--bl-g2));
+  --chip: hsl(var(--bl-chip));
+  --chip-hover: hsl(var(--bl-chip-hover));
+  --tip: hsl(var(--bl-tip));
+  --edge-c: hsl(var(--bl-lime-line) / 0.3);
+  --lime-hex: hsl(var(--bl-lime-line));
+  --lime-glow: hsl(var(--bl-lime-line) / 0.3);
+  --violet-hex: hsl(var(--bl-violet));
+  --blob1: hsl(var(--bl-blob1));
+  --blob2: hsl(var(--bl-blob2));
+  --blob3: hsl(var(--bl-blob3));
+  /* --shadow-card was resolved on :root: re-point it next to its source. */
+  --shadow-glass: 0 1px 2px hsl(var(--bl-shadow) / 0.04), 0 22px 50px -30px hsl(var(--bl-shadow) / 0.22);
+  --shadow-card: var(--shadow-glass);
+  --shadow-raised: 0 2px 4px hsl(var(--bl-shadow) / 0.05), 0 26px 56px -24px hsl(var(--bl-shadow) / 0.3);
+  --num-grad: linear-gradient(180deg, hsl(var(--bl-foreground)) 35%, hsl(var(--bl-foreground) / 0.62));
+  --orb-ring: conic-gradient(from 0deg, hsl(var(--bl-orb1)), hsl(var(--bl-orb2)), hsl(var(--bl-orb3)), hsl(var(--bl-orb1)));
+  --orb-core: radial-gradient(circle at 34% 28%, #FFFFFF, rgba(255, 255, 255, 0.4) 40%, transparent 62%),
+    radial-gradient(circle at 60% 80%, hsl(var(--bl-lime-line) / 0.3), transparent 55%), #FFFFFF;
 }
-[data-brand][data-brand-mode="dark"] {
-  --brand: var(--brand-d);
-  --brand-foreground: var(--brand-d-fg);
-  --brand-line: var(--brand-d-line);
+@media screen {
+  .dark [data-brand],
+  [data-brand].dark,
+  [data-brand][data-brand-mode="dark"] {
+    --background: var(--bd-background);
+    --chrome: var(--bd-background);
+    --card: var(--bd-card);
+    --popover: var(--bd-popover);
+    --secondary: var(--bd-muted);
+    --muted: var(--bd-muted);
+    --border: var(--bd-border);
+    --input: var(--bd-input);
+    --segment: var(--bd-segment);
+    --foreground: var(--bd-foreground);
+    --card-foreground: var(--bd-foreground);
+    --popover-foreground: var(--bd-foreground);
+    --secondary-foreground: var(--bd-foreground);
+    --muted-foreground: var(--bd-muted-foreground);
+    --hairline: var(--bd-hairline);
+    --primary: var(--bd-primary);
+    --primary-foreground: var(--bd-primary-foreground);
+    --accent: var(--bd-accent);
+    --accent-foreground: var(--bd-accent-foreground);
+    --ring: var(--bd-ring);
+    --anchor: var(--bd-anchor);
+    --anchor-foreground: var(--bd-anchor-foreground);
+    --anchor-dot: var(--bd-anchor-dot);
+    --anchor-muted: var(--bd-anchor-muted);
+    --anchor-border: var(--bd-anchor-border);
+    --lime: var(--bd-lime);
+    --lime-soft: var(--bd-lime-soft);
+    --lime-foreground: var(--bd-lime-foreground);
+    --lime-line: var(--bd-lime-line);
+    --olive: var(--bd-olive);
+    --olive-soft: var(--bd-olive-soft);
+    --mint: var(--bd-mint);
+    --violet: var(--bd-violet);
+    --chart-1: var(--bd-chart-1);
+    --chart-2: var(--bd-chart-2);
+    --chart-3: var(--bd-chart-3);
+    --chart-4: var(--bd-chart-4);
+    --chart-5: var(--bd-chart-5);
+    --chart-6: var(--bd-chart-6);
+    --chart-muted: var(--bd-chart-muted);
+    --tooltip: var(--bd-tooltip);
+    --tooltip-foreground: var(--bd-tooltip-foreground);
+    --bg: hsl(var(--bd-background));
+    --ink: hsl(var(--bd-foreground));
+    --ink-2: hsl(var(--bd-ink-2));
+    --ink-3: hsl(var(--bd-ink-3));
+    --prev: hsl(var(--bd-foreground) / 0.5);
+    --line: hsl(var(--bd-line));
+    --g1: hsl(var(--bd-g1));
+    --g2: hsl(var(--bd-g2));
+    --chip: hsl(var(--bd-chip));
+    --chip-hover: hsl(var(--bd-chip-hover));
+    --tip: hsl(var(--bd-tip));
+    --edge-c: hsl(var(--bd-lime-line) / 0.26);
+    --lime-hex: hsl(var(--bd-lime-line));
+    --lime-glow: hsl(var(--bd-lime-line) / 0.25);
+    --violet-hex: hsl(var(--bd-violet));
+    --blob1: hsl(var(--bd-blob1));
+    --blob2: hsl(var(--bd-blob2));
+    --blob3: hsl(var(--bd-blob3));
+    --shadow-glass: 0 30px 60px -30px hsl(var(--bd-shadow) / 0.6);
+    --shadow-card: var(--shadow-glass);
+    --shadow-raised: 0 1px 2px hsl(var(--bd-shadow) / 0.5), 0 24px 56px -18px hsl(var(--bd-shadow) / 0.75);
+    --num-grad: linear-gradient(180deg, hsl(var(--bd-foreground)) 25%, hsl(var(--bd-foreground) / 0.45));
+    --orb-ring: conic-gradient(from 0deg, hsl(var(--bd-orb1)), hsl(var(--bd-orb2)), hsl(var(--bd-orb3)), hsl(var(--bd-orb1)));
+    --orb-core: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.12) 38%, transparent 60%),
+      hsl(var(--bd-background));
+  }
 }
-/* The selected / primary pill language ("sel", --anchor) takes the brand:
-   the active nav pill and its sliding indicator, the phone tab bar
-   (data-brand-scope), primary buttons, primary chips and selected segments.
-   The focus ring on a filled pill is the text colour on it. The selected
-   KPI tile (.surface-anchor) is a surface, not a pill, and stays ink. */
-[data-brand] :is(.bg-anchor, [class*="hover:bg-anchor"], .seg-indicator, [data-brand-scope]) {
-  --anchor: var(--brand);
-  --anchor-foreground: var(--brand-foreground);
-  --anchor-dot: var(--brand-foreground);
+/* Paper stays white, whatever the brand. */
+@media print {
+  [data-brand] {
+    --background: 0 0% 100%;
+    --bg: #FFFFFF;
+  }
 }
-/* The main chart's current-period line, its glow and area fill. */
-[data-brand] [data-brand-chart] {
-  --lime-line: var(--brand-line);
-  --lime-hex: hsl(var(--brand-line));
-  --lime-glow: hsl(var(--brand-line) / 0.3);
+/* The active section's brand cue: the pill itself is the theme's deep ink
+   (cream in dark), and a small dot in the brand colour sits under its label
+   - on the gliding indicator, so it slides with it (on the active link
+   until the indicator is measured). */
+[data-brand] nav.seg-track > .seg-indicator::after,
+[data-brand] nav.seg-track:not([data-sliding="on"]) > .seg-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 9999px;
+  background: hsl(var(--anchor-dot));
+}
+/* Phone tab bar: the active tab's icon in the brand colour. */
+[data-brand] [data-tabbar] a[aria-current="page"] svg {
+  color: hsl(var(--anchor-dot));
 }
 /* White label (clients.white_label): no agency mark in the client's panel. */
 [data-white-label] [data-agency-mark] {

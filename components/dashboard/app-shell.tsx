@@ -49,7 +49,7 @@ export function AppShell({
   festive = false,
 }: {
   style?: React.CSSProperties;
-  /** `style` carries the client's brand shades (clientBrandStyle): turns on
+  /** `style` carries the client's brand theme (clientBrandStyle): turns on
    *  the globals.css "Client brand" rules for this panel. */
   branded?: boolean;
   /** clients.white_label: no "Przygotowane przez pato" mark anywhere inside. */
@@ -147,8 +147,7 @@ export function AppShell({
         </header>
       </div>
 
-      {/* data-brand-scope: the tab bar's active pill takes the client's colour. */}
-      <div data-present-hide data-brand-scope>
+      <div data-present-hide>
         <MobileNav
           clientSlug={base.replace(/^\//, "")}
           isAgency={isAgency}

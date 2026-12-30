@@ -243,23 +243,323 @@ export function brandPalette(hex: string | null | undefined): BrandPalette | nul
   };
 }
 
+// ---------------------------------------------------------------------------
+// Brand theme: the whole panel in the client's colours, not one coloured
+// button. The stored colour becomes a complete set of design tokens per
+// theme:
+// - surfaces (canvas, glass, cards, chips, borders, skeletons) faintly
+//   tinted with the brand's hue - an orange gives warm cream paper in light
+//   and a warm near-black in dark instead of Kaleido's neutral greys;
+// - ink stays near-black / near-white (a hint of the hue, no more);
+// - accents: the selected pill becomes a deep brand-hued ink with the brand
+//   itself as its dot, focus rings, links, Kaleido's signature lime (CTA
+//   circles, dots, records, the live mark), the primary chart series and a
+//   calm categorical palette around it (a deep brand ink, a muted sibling, a
+//   cool slate for separation);
+// - semantic colours (good / warning / bad, AI) are left alone, so "on
+//   track" never turns orange next to an amber "behind".
+// Every pair that carries text or a line is pushed to its contrast target;
+// palette.test.ts checks them all against the surfaces they land on.
+
+/** Design tokens the brand theme sets; globals.css maps each, per theme. */
+export const THEME_TOKENS = [
+  "background",
+  "card",
+  "popover",
+  "muted",
+  "border",
+  "input",
+  "segment",
+  "foreground",
+  "muted-foreground",
+  "hairline",
+  "ink-2",
+  "ink-3",
+  "g1",
+  "g2",
+  "chip",
+  "chip-hover",
+  "line",
+  "tip",
+  "shadow",
+  "primary",
+  "primary-foreground",
+  "accent",
+  "accent-foreground",
+  "ring",
+  "anchor",
+  "anchor-foreground",
+  "anchor-dot",
+  "anchor-muted",
+  "anchor-border",
+  "lime",
+  "lime-soft",
+  "lime-foreground",
+  "lime-line",
+  "olive",
+  "olive-soft",
+  "mint",
+  "violet",
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-6",
+  "chart-muted",
+  "tooltip",
+  "tooltip-foreground",
+  "blob1",
+  "blob2",
+  "blob3",
+  "orb1",
+  "orb2",
+  "orb3",
+] as const;
+
+export type ThemeToken = (typeof THEME_TOKENS)[number];
+/** One theme: HSL triplets ("26 78.6% 96.5%"), some with alpha ("… / 0.05"). */
+export type ThemeTokens = Record<ThemeToken, string>;
+
+export interface BrandTheme {
+  light: ThemeTokens;
+  dark: ThemeTokens;
+}
+
+/** The sky's brand glow stays this faint: a hint, not a colour wash. */
+export const SKY_TINT_MAX = 0.06;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const wrapHue = (h: number) => ((h % 360) + 360) % 360;
+
+/** Hue `h` with `chroma` (0-1 of the RGB range) at HSL lightness `l`, as whole RGB. */
+function tint(h: number, chroma: number, l: number): Rgb {
+  const light = clamp01(l);
+  const room = 1 - Math.abs(2 * light - 1);
+  const s = room <= 0 ? 0 : clamp01(chroma / room);
+  return roundRgb(hslToRgb({ h: wrapHue(h), s, l: light }));
+}
+
+/** `fg` at `alpha` over `bg`: the colour that actually lands on screen. */
+export function composite(fg: Rgb, alpha: number, bg: Rgb): Rgb {
+  const mix = (f: number, b: number) => b + (f - b) * alpha;
+  return { r: mix(fg.r, bg.r), g: mix(fg.g, bg.g), b: mix(fg.b, bg.b) };
+}
+
+/** "h s% l%" (+ " / a") for a colour - only parsed numbers ever reach CSS. */
+function triplet(rgb: Rgb, alpha?: number): string {
+  const t = hslTriplet(toHex(rgb))!;
+  return alpha === undefined || alpha >= 1 ? t : `${t} / ${Math.round(alpha * 1000) / 1000}`;
+}
+
+/** A token value back to its colour and alpha ("26 78.6% 96.5% / 0.05"). */
+export function parseTriplet(value: string): { rgb: Rgb; alpha: number } | null {
+  const m = /^(\d+(?:\.\d+)?) (\d+(?:\.\d+)?)% (\d+(?:\.\d+)?)%(?: \/ (\d*\.?\d+))?$/.exec(value);
+  if (!m) return null;
+  const rgb = hslToRgb({ h: Number(m[1]), s: Number(m[2]) / 100, l: Number(m[3]) / 100 });
+  return { rgb, alpha: m[4] === undefined ? 1 : Number(m[4]) };
+}
+
+// Margin over each target: values are rounded on the way to CSS.
+const EPS = 0.08;
+
+/**
+ * The brand's theme. Lines and text derive from the stored colour; the
+ * surfaces from its hue alone, leaning in as far as the colour is saturated
+ * (a grey brand gets a neutral, Vercel-like grey theme).
+ */
+export function brandTheme(hex: string | null | undefined): BrandTheme | null {
+  const base = hex ? parseHex(hex) : null;
+  if (!base) return null;
+  const hsl = rgbToHsl(base);
+  const H = hsl.h;
+  const achromatic = hsl.s < ACHROMATIC_SATURATION;
+  // How far the surfaces lean towards the hue (0 grey .. 1 coloured).
+  const k = achromatic ? 0 : clamp01((hsl.s - ACHROMATIC_SATURATION) / 0.3);
+  // Yellows and greens look stronger than blues at the same chroma.
+  const hf = H >= 45 && H <= 170 ? 0.75 : H >= 200 && H <= 290 ? 1.15 : 1;
+  const SLATE = H + 200;
+
+  const light = (): ThemeTokens => {
+    const canvas = tint(H, 0.055 * k * hf, 0.965);
+    const card = tint(H, 0.006 * k, 0.996);
+    const muted = tint(H, 0.042 * k * hf, 0.925);
+    const ink = tint(H, 0.035 * k, 0.11);
+    const glass = composite(tint(H, 0.01 * k, 0.997), 0.62, canvas);
+    const deep = tint(H, 0.09 * k, 0.13);
+    const accent = tint(H, 0.1 * k * hf, 0.925);
+    const primary = shiftToContrast(base, muted, TEXT_CONTRAST + EPS, "darker");
+    const line = shiftToContrast(base, muted, UI_CONTRAST + EPS, "darker");
+    const limeText = tint(H, 0.06 * k, 0.1);
+    const lime = achromatic
+      ? tint(0, 0, 0.27)
+      : shiftToContrast(roundRgb(hslToRgb({ h: H, s: Math.min(hsl.s, 0.78), l: Math.max(hsl.l, 0.6) })), limeText, TEXT_CONTRAST + EPS, "lighter");
+    const limeOn = achromatic ? parseHex(ON_FILL_LIGHT)! : limeText;
+    // Lines (focus, chart series) hold 3:1 even on the darkest light surface.
+    const series = (h: number, chroma: number, l: number) => shiftToContrast(tint(h, chroma, l), muted, UI_CONTRAST + EPS, "darker");
+    return {
+      background: triplet(canvas),
+      card: triplet(card),
+      popover: triplet(tint(H, 0.012 * k, 0.99)),
+      muted: triplet(muted),
+      border: triplet(tint(H, 0.036 * k, 0.895)),
+      input: triplet(tint(H, 0.036 * k, 0.855)),
+      segment: triplet(card),
+      foreground: triplet(ink),
+      "muted-foreground": triplet(shiftToContrast(tint(H, 0.04 * k, 0.4), muted, TEXT_CONTRAST + EPS, "darker")),
+      hairline: triplet(ink, 0.05),
+      "ink-2": triplet(ink, 0.74),
+      "ink-3": triplet(ink, inkAlpha(ink, [canvas, glass, muted], 0.66)),
+      g1: triplet(tint(H, 0.01 * k, 0.997), 0.86),
+      g2: triplet(tint(H, 0.01 * k, 0.997), 0.62),
+      chip: triplet(deep, 0.05),
+      "chip-hover": triplet(deep, 0.085),
+      line: triplet(deep, 0.075),
+      tip: triplet(tint(H, 0.01 * k, 0.995), 0.88),
+      shadow: triplet(tint(H, 0.08 * k, 0.13)),
+      primary: triplet(primary),
+      "primary-foreground": triplet(readableOn(primary)),
+      accent: triplet(accent),
+      "accent-foreground": triplet(shiftToContrast(tint(H, 0.3 * k, 0.3), accent, TEXT_CONTRAST + EPS, "darker")),
+      ring: triplet(line),
+      anchor: triplet(deep),
+      "anchor-foreground": triplet(tint(H, 0.02 * k, 0.975)),
+      "anchor-dot": triplet(achromatic ? tint(0, 0, 0.75) : shiftToContrast(base, deep, UI_CONTRAST + EPS, "lighter")),
+      "anchor-muted": triplet(tint(H, 0.03 * k, 0.72)),
+      "anchor-border": triplet(tint(H, 0.06 * k, 0.24)),
+      lime: triplet(lime),
+      "lime-soft": triplet(tint(H, 0.16 * k * hf, 0.92)),
+      "lime-foreground": triplet(limeOn),
+      "lime-line": triplet(line),
+      olive: triplet(tint(H + 18, 0.22 * k, 0.6)),
+      "olive-soft": triplet(tint(H + 18, 0.08 * k, 0.92)),
+      mint: triplet(tint(H - 4, 0.2 * k, 0.5)),
+      violet: triplet(tint(SLATE, 0.1, 0.72)),
+      "chart-1": triplet(line),
+      "chart-2": triplet(series(H, 0.25 * k, 0.3)),
+      "chart-3": triplet(series(H + 15, 0.3 * k, 0.5)),
+      "chart-4": triplet(series(SLATE, 0.14, 0.5)),
+      "chart-5": triplet(series(H + 35, 0.24 * k, 0.45)),
+      "chart-6": triplet(series(H, 0.06 * k, 0.5)),
+      "chart-muted": triplet(tint(H, 0.03 * k, 0.66)),
+      tooltip: triplet(deep),
+      "tooltip-foreground": triplet(tint(H, 0.02 * k, 0.96)),
+      blob1: triplet(base, achromatic ? 0 : SKY_TINT_MAX),
+      blob2: triplet(tint(H + 28, 0.55 * k, 0.7), 0.06 * k),
+      blob3: triplet(tint(H - 30, 0.4 * k, 0.75), 0.045 * k),
+      orb1: triplet(tint(H, 0.32 * k, 0.8)),
+      orb2: triplet(tint(H + 30, 0.24 * k, 0.85)),
+      orb3: triplet(tint(SLATE, 0.12, 0.86)),
+    };
+  };
+
+  const dark = (): ThemeTokens => {
+    const canvas = tint(H, 0.025 * k * hf, 0.095);
+    const card = tint(H, 0.022 * k, 0.145);
+    const muted = tint(H, 0.02 * k, 0.175);
+    const ink = tint(H, 0.03 * k, 0.95);
+    const glassInk = tint(H, 0.06 * k, 0.93);
+    const glass = composite(glassInk, 0.075, canvas);
+    // The lightest dark surface a line or text sits on (bg-muted, glass).
+    const lift = muted;
+    const cream = tint(H, 0.035 * k, 0.94);
+    const deepInk = tint(H, 0.07 * k, 0.1);
+    const primary = shiftToContrast(base, lift, TEXT_CONTRAST + EPS, "lighter");
+    const line = shiftToContrast(base, lift, TEXT_CONTRAST + EPS, "lighter");
+    const accent = tint(H, 0.05 * k, 0.18);
+    const limeText = tint(H, 0.06 * k, 0.09);
+    const lime = achromatic
+      ? tint(0, 0, 0.85)
+      : shiftToContrast(roundRgb(hslToRgb({ h: H, s: Math.min(hsl.s, 0.78), l: Math.max(hsl.l, 0.62) })), limeText, TEXT_CONTRAST + EPS, "lighter");
+    const series = (h: number, chroma: number, l: number) => shiftToContrast(tint(h, chroma, l), lift, UI_CONTRAST + EPS, "lighter");
+    return {
+      background: triplet(canvas),
+      card: triplet(card),
+      popover: triplet(tint(H, 0.022 * k, 0.135)),
+      muted: triplet(muted),
+      border: triplet(tint(H, 0.02 * k, 0.195)),
+      input: triplet(tint(H, 0.02 * k, 0.23)),
+      segment: triplet(tint(H, 0.02 * k, 0.26)),
+      foreground: triplet(ink),
+      "muted-foreground": triplet(shiftToContrast(tint(H, 0.03 * k, 0.68), lift, TEXT_CONTRAST + EPS, "lighter")),
+      hairline: triplet(ink, 0.07),
+      "ink-2": triplet(ink, 0.74),
+      "ink-3": triplet(ink, inkAlpha(ink, [canvas, glass, muted], 0.58)),
+      g1: triplet(glassInk, 0.075),
+      g2: triplet(glassInk, 0.022),
+      chip: triplet(glassInk, 0.07),
+      "chip-hover": triplet(glassInk, 0.12),
+      line: triplet(glassInk, 0.08),
+      tip: triplet(tint(H, 0.03 * k, 0.085), 0.8),
+      shadow: triplet(tint(H, 0.04 * k, 0.03)),
+      primary: triplet(primary),
+      "primary-foreground": triplet(deepInk),
+      accent: triplet(accent),
+      "accent-foreground": triplet(shiftToContrast(base, accent, TEXT_CONTRAST + EPS, "lighter")),
+      ring: triplet(line),
+      anchor: triplet(cream),
+      "anchor-foreground": triplet(deepInk),
+      "anchor-dot": triplet(achromatic ? tint(0, 0, 0.35) : shiftToContrast(base, cream, UI_CONTRAST + EPS, "darker")),
+      "anchor-muted": triplet(tint(H, 0.03 * k, 0.4)),
+      "anchor-border": triplet(tint(H, 0.03 * k, 0.84)),
+      lime: triplet(lime),
+      "lime-soft": triplet(tint(H, 0.06 * k, 0.18)),
+      "lime-foreground": triplet(achromatic ? parseHex(ON_FILL_DARK)! : limeText),
+      "lime-line": triplet(line),
+      olive: triplet(tint(H + 18, 0.2 * k, 0.62)),
+      "olive-soft": triplet(tint(H + 18, 0.05 * k, 0.16)),
+      mint: triplet(tint(H - 4, 0.18 * k, 0.6)),
+      violet: triplet(tint(SLATE, 0.12, 0.76)),
+      "chart-1": triplet(line),
+      "chart-2": triplet(series(H, 0.22 * k, 0.72)),
+      "chart-3": triplet(series(H + 15, 0.28 * k, 0.64)),
+      "chart-4": triplet(series(SLATE, 0.12, 0.72)),
+      "chart-5": triplet(series(H + 35, 0.24 * k, 0.64)),
+      "chart-6": triplet(series(H, 0.05 * k, 0.62)),
+      "chart-muted": triplet(tint(H, 0.03 * k, 0.48)),
+      tooltip: triplet(tint(H, 0.04 * k, 0.18)),
+      "tooltip-foreground": triplet(tint(H, 0.02 * k, 0.96)),
+      blob1: triplet(base, achromatic ? 0 : SKY_TINT_MAX),
+      blob2: triplet(tint(H + 28, 0.5 * k, 0.6), 0.05 * k),
+      blob3: triplet(tint(H - 30, 0.35 * k, 0.6), 0.04 * k),
+      orb1: triplet(tint(H, 0.32 * k, 0.78)),
+      orb2: triplet(tint(H + 30, 0.24 * k, 0.82)),
+      orb3: triplet(tint(SLATE, 0.12, 0.84)),
+    };
+  };
+
+  return { light: light(), dark: dark() };
+}
+
+/**
+ * The smallest alpha (from `start` up) at which `ink` reads at 4.5:1 on
+ * every one of `surfaces` - the quiet meta text (ink-3) stays as quiet as
+ * contrast allows.
+ */
+function inkAlpha(ink: Rgb, surfaces: Rgb[], start: number): number {
+  for (let a = start; a < 1; a += 0.01) {
+    if (surfaces.every((s) => contrast(roundRgb(composite(ink, a, s)), s) >= TEXT_CONTRAST + EPS)) {
+      return Math.round(a * 100) / 100;
+    }
+  }
+  return 1;
+}
+
 /**
  * The CSS variables the panel's brand rules read (globals.css, "Client
- * brand"): HSL triplets per theme, built only from parsed numbers, so a
- * value from the database can never smuggle anything else into a style
- * attribute. Null when there is no valid colour.
+ * brand"): `--client-accent` (the stored colour, for the few decorative
+ * spots that show it as is) and every theme token per theme, `--bl-*` for
+ * light and `--bd-*` for dark - HSL triplets built only from parsed
+ * numbers, so a value from the database can never smuggle anything else
+ * into a style attribute. Null when there is no valid colour.
  */
 export function brandCssVariables(hex: string | null | undefined): Record<string, string> | null {
-  const p = brandPalette(hex);
-  if (!p) return null;
-  const t = (v: string) => hslTriplet(v)!;
-  return {
-    "--client-accent": p.base,
-    "--brand-l": t(p.light.fill),
-    "--brand-l-fg": t(p.light.onFill),
-    "--brand-l-line": t(p.light.line),
-    "--brand-d": t(p.dark.fill),
-    "--brand-d-fg": t(p.dark.onFill),
-    "--brand-d-line": t(p.dark.line),
-  };
+  const theme = brandTheme(hex);
+  if (!theme) return null;
+  const vars: Record<string, string> = { "--client-accent": toHex(parseHex(hex!)!) };
+  for (const token of THEME_TOKENS) {
+    vars[`--bl-${token}`] = theme.light[token];
+    vars[`--bd-${token}`] = theme.dark[token];
+  }
+  return vars;
 }

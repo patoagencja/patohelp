@@ -54,13 +54,6 @@ const config: Config = {
         // The client's own accent (clients.brand_color, migration 0031), set
         // as --client-accent on the dashboard wrapper. Unset = our primary.
         "client-accent": "var(--client-accent, hsl(var(--primary)))",
-        // The client's brand shades for the current theme (globals.css
-        // "Client brand"); defined only inside a data-brand wrapper.
-        brand: {
-          DEFAULT: "hsl(var(--brand) / <alpha-value>)",
-          foreground: "hsl(var(--brand-foreground) / <alpha-value>)",
-          line: "hsl(var(--brand-line) / <alpha-value>)",
-        },
         // Card edge hairline and the selected segment of segmented controls.
         hairline: "hsl(var(--hairline))",
         segment: "hsl(var(--segment))",
@@ -79,6 +72,13 @@ const config: Config = {
           DEFAULT: "hsl(var(--lime) / <alpha-value>)",
           soft: "hsl(var(--lime-soft) / <alpha-value>)",
           foreground: "hsl(var(--lime-foreground) / <alpha-value>)",
+        },
+        // Status green ("on track", "done"): Kaleido's lime that a client's
+        // brand theme never re-points (globals.css --ok).
+        ok: {
+          DEFAULT: "hsl(var(--ok) / <alpha-value>)",
+          foreground: "hsl(var(--ok-foreground) / <alpha-value>)",
+          line: "hsl(var(--ok-line) / <alpha-value>)",
         },
         olive: {
           DEFAULT: "hsl(var(--olive) / <alpha-value>)",
