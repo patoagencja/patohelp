@@ -4,6 +4,7 @@ import { AgencyActivity } from "@/components/dashboard/agency-activity";
 import { AiSummaryCard } from "@/components/dashboard/ai-summary-card";
 import { BudgetProgress } from "@/components/dashboard/budget-progress";
 import { CampaignPositions } from "@/components/dashboard/campaign-positions";
+import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { DailyScoreCard } from "@/components/dashboard/daily-score";
 import { GoalTiles } from "@/components/dashboard/goal-tiles";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
@@ -84,7 +85,22 @@ export default async function DemoFullOverview({
       <h1 className="sr-only">Przegląd - {DEMO_BRAND}</h1>
 
       {/* "Prezentuj" opens on these story slides (hidden otherwise). */}
-      <PresentStory kpis={d.kpis} story={story} planRows={planRows} work={work.work.entries} periodLabel={d.rangeLabel} />
+      <PresentStory
+        kpis={d.kpis}
+        story={story}
+        planRows={planRows}
+        work={work.work.entries}
+        periodLabel={d.rangeLabel}
+        // Same title slide as a real client's: the logo on a white plate.
+        brand={
+          <ClientBrandMark
+            name={DEMO_BRAND}
+            logoUrl={DEMO_BRANDING.logoUrl}
+            plate="always"
+            className="h-[clamp(2.25rem,3.4vw,3.5rem)] max-w-[min(22rem,80vw)]"
+          />
+        }
+      />
 
       <OverviewSummary
         story={story}

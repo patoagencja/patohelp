@@ -74,6 +74,7 @@ export function PresentStory({
   planRows,
   work = [],
   periodLabel,
+  brand,
 }: {
   kpis: DashboardKpis;
   story: Story;
@@ -86,6 +87,8 @@ export function PresentStory({
   periodLabel?: string;
   /** "Co dla Ciebie zrobiliśmy" log (newest first). */
   work?: AgencyWorkEntry[];
+  /** The client's logo (or name) heading the title slide: whose show it is. */
+  brand?: React.ReactNode;
 }) {
   const now = new Date();
   const month = formatInTimeZone(now, "Europe/Warsaw", "LLLL", { locale: pl });
@@ -147,6 +150,11 @@ export function PresentStory({
     <>
       {/* 1 - the period in one sentence */}
       <section aria-label={`${period} w jednym zdaniu`} className={SLIDE}>
+        {brand ? (
+          <div className={cn("flex min-w-0 items-center", RISE)} style={d(0)}>
+            {brand}
+          </div>
+        ) : null}
         <p className={cn(KICK, RISE)} style={d(0.1)}>
           {period} w jednym zdaniu
         </p>

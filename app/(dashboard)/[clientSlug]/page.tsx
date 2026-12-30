@@ -5,6 +5,7 @@ import {
   AddActivityButton,
   AgencyActivity,
 } from "@/components/dashboard/agency-activity";
+import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { DailyScoreCard } from "@/components/dashboard/daily-score";
 import { DateRangePicker } from "@/components/dashboard/date-range-picker";
 import { LiveGoalTiles } from "@/components/dashboard/goal-tiles-live";
@@ -187,7 +188,25 @@ export default async function OverviewPage({
       <h1 className="sr-only">Przegląd - {client.name}</h1>
 
       {/* "Prezentuj" opens on these story slides (hidden otherwise). */}
-      <PresentStory kpis={data.kpis} story={story} planRows={planRows} work={agencyWork?.entries} periodLabel={data.rangeLabel} />
+      <PresentStory
+        kpis={data.kpis}
+        story={story}
+        planRows={planRows}
+        work={agencyWork?.entries}
+        periodLabel={data.rangeLabel}
+        brand={
+          // The title slide opens with the client's logo (white plate on
+          // the dark stage) or their name.
+          <ClientBrandMark
+            name={client.name}
+            slug={params.clientSlug}
+            logoUrl={client.logoUrl}
+            plate="always"
+            className="h-[clamp(2.25rem,3.4vw,3.5rem)] max-w-[min(22rem,80vw)] text-foreground [&:not(img)]:h-[clamp(2rem,3vw,3rem)]"
+            fallback={<span className="text-[clamp(1.25rem,2vw,2.25rem)] font-medium tracking-[-0.03em]">{client.name}</span>}
+          />
+        }
+      />
 
       {/* Seasonal clients only (one cached read for the rest): streams in. */}
       <SectionBoundary name="overview/season">
