@@ -1,19 +1,60 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 
+import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { Card, CardContent } from "@/components/ui/card";
-import { parseShareToken } from "@/lib/auth/share-link";
+import { isShareViewerEmail } from "@/lib/auth/login-policy";
+import { parseShareToken, shareMetaOf, shareSecretMatches } from "@/lib/auth/share-link";
+import { iconSizes } from "@/lib/branding/app-icon";
+import { appName } from "@/lib/branding/manifest";
+import { clientBrandStyle, toBranding, type ClientBranding } from "@/lib/dashboard/branding";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { SharePasswordForm } from "./password-form";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Kaleido",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+/**
+ * Whose panel this link opens - but only once the link's secret matches the
+ * one stored on its account. A malformed token or a wrong secret gets
+ * nothing, so trying tokens can't reveal which clients exist. The password
+ * itself is still checked only on submit (actions.ts); this read just lets
+ * the page wear the client's logo and name. React-cached: the metadata and
+ * the page share one lookup.
+ */
+const verifiedLinkBrand = cache(
+  async (token: string): Promise<(ClientBranding & { name: string }) | null> => {
+    const parsed = parseShareToken(token);
+    if (!parsed) return null;
+    try {
+      const admin = createAdminClient();
+      const { data, error } = await admin.auth.admin.getUserById(parsed.userId);
+      const account = data?.user;
+      const meta = account && isShareViewerEmail(account.email) ? shareMetaOf(account.app_metadata) : null;
+      if (error || !meta || !shareSecretMatches(parsed.secret, meta)) return null;
+      const { data: client } = await admin.from("clients").select("*").eq("id", meta.client_id).maybeSingle();
+      const row = client as Record<string, unknown> | null;
+      if (!row || typeof row.name !== "string") return null;
+      return { name: appName(row.name), ...toBranding(row) };
+    } catch {
+      // No branding is a fine answer; the password form still works.
+      return null;
+    }
+  }
+);
+
+export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
+  const brand = await verifiedLinkBrand(params.token);
+  const icon = brand?.appIcon;
+  return {
+    title: brand ? `Panel wyników ${brand.name}` : "Kaleido",
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+    ...(icon ? { icons: { icon: [{ url: icon.url, type: icon.type, sizes: iconSizes(icon) }] } } : {}),
+  };
+}
 
 /** "Link z hasłem" (lib/auth/share-link.ts): the password page. */
 export default async function ShareLinkPage({ params }: { params: { token: string } }) {
@@ -34,13 +75,45 @@ export default async function ShareLinkPage({ params }: { params: { token: strin
     }
   }
 
+  const brand = parsed ? await verifiedLinkBrand(params.token) : null;
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+    <main
+      // The client's colour on the button and focus ring (globals.css).
+      data-brand={brand?.brandColor ? "" : undefined}
+      style={clientBrandStyle(brand?.brandColor)}
+      className="flex min-h-screen items-center justify-center bg-background px-4 py-10"
+    >
       <Card className="w-full max-w-sm">
         <CardContent className="flex flex-col gap-5 pt-7">
           <div>
-            <p className="kick">Kaleido</p>
-            <h1 className="mt-2 text-[22px] font-medium tracking-[-0.03em]">Twój panel wyników</h1>
+            {brand ? (
+              <>
+                {brand.logoUrl ? (
+                  <ClientBrandMark
+                    name={brand.name}
+                    logoUrl={brand.logoUrl}
+                    plate="dark"
+                    className="h-10 max-w-[13rem]"
+                    fallback={null}
+                  />
+                ) : brand.appIcon ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={brand.appIcon.url}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-12 w-12 rounded-[14px] object-cover"
+                  />
+                ) : null}
+                <h1 className="mt-4 text-[22px] font-medium tracking-[-0.03em]">Panel wyników {brand.name}</h1>
+              </>
+            ) : (
+              <>
+                <p className="kick">Kaleido</p>
+                <h1 className="mt-2 text-[22px] font-medium tracking-[-0.03em]">Twój panel wyników</h1>
+              </>
+            )}
             <p className="mt-1.5 text-sm text-ink-2">
               {parsed
                 ? "Wpisz hasło, które dostałeś od nas razem z linkiem."
