@@ -1,22 +1,35 @@
+import type { Metadata, Viewport } from "next";
+
 import { DemoBadgeLabel, LangToggle } from "@/components/demo/lang-toggle";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { StatusChip } from "@/components/ui/primitives";
 import { Sky } from "@/components/ui/sky";
+import { clientBrandStyle, clientTitle } from "@/lib/dashboard/branding";
 import { DEMO_BRAND } from "@/lib/demo/brand";
 import { DEMO_BRANDING } from "@/lib/demo/branding";
 
 // Minimal chrome for the public one-pager demo: a top bar only, no sidebar.
-export const metadata = {
-  title: "Demo — Dashboard klienta",
+// Wears the Mediaspec brand like /demo-full (title, favicon, colour, logo);
+// the installable app lives on /demo-full, whose manifest scope it is.
+const icon = DEMO_BRANDING.appIcon;
+export const metadata: Metadata = {
+  title: clientTitle(DEMO_BRAND),
   description: "Przykładowy dashboard marketingowy (dane demonstracyjne).",
+  ...(icon ? { icons: { icon: [{ url: icon.url, type: icon.type }], apple: [{ url: icon.url }] } } : {}),
 };
+
+export const viewport: Viewport = { themeColor: DEMO_BRANDING.brandColor ?? undefined };
 
 export default function DemoLayout({ children }: { children: React.ReactNode }) {
   return (
     // relative + isolate: the pastel sky sits under the content (same
     // recipe as the dashboard shell); the bar is the floating glass pill.
-    <div className="relative isolate min-h-screen bg-background">
+    <div
+      className="relative isolate min-h-screen bg-background"
+      data-brand=""
+      style={clientBrandStyle(DEMO_BRANDING.brandColor)}
+    >
       <Sky />
       <div className="pointer-events-none sticky top-0 z-20 mx-auto w-full max-w-6xl px-3 pt-2.5 sm:px-6 md:pt-3.5">
         <header
@@ -25,7 +38,12 @@ export default function DemoLayout({ children }: { children: React.ReactNode }) 
         >
           {/* The client's own logo, as on /demo-full - a generic sparkle
               badge made the one-pager look like a different product. */}
-          <ClientBrandMark name={DEMO_BRAND} logoUrl={DEMO_BRANDING.logoUrl} className="h-7 min-w-0 max-w-[10rem]" />
+          <ClientBrandMark
+            name={DEMO_BRAND}
+            logoUrl={DEMO_BRANDING.logoUrl}
+            plate="dark"
+            className="h-7 min-w-0 max-w-[10rem]"
+          />
           <StatusChip tone="amber" className="hidden min-h-9 text-[13px] sm:inline-flex">
             <DemoBadgeLabel />
           </StatusChip>

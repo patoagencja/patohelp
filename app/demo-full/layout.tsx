@@ -1,24 +1,35 @@
+import type { Metadata, Viewport } from "next";
+
 import { DemoLangNote, LangToggle } from "@/components/demo/lang-toggle";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { LiveStamp } from "@/components/dashboard/auto-refresh";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
+import { ClientHeaderBrand } from "@/components/dashboard/client-header-brand";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { GuidedTour } from "@/components/dashboard/guided-tour";
 import { PresentationMode } from "@/components/dashboard/presentation-mode";
 import { AlertsBell, HeaderMenu, SearchButton } from "@/components/dashboard/header-menu";
-import { clientAccentStyle } from "@/lib/dashboard/branding";
+import { brandMetadata, clientBrandStyle } from "@/lib/dashboard/branding";
 import { countAttentionAlerts } from "@/lib/alerts/current";
 import { getDemoAlerts } from "@/lib/demo/alerts";
 import { DEMO_BRAND } from "@/lib/demo/brand";
-import { DEMO_BRANDING, DEMO_MARK_URL } from "@/lib/demo/branding";
+import { DEMO_BRANDING } from "@/lib/demo/branding";
 import { getDemoSource } from "@/lib/demo/profile/store";
 
 // Full showcase with working navigation and clickable tabs. Public; the
-// numbers are the demo source's (lib/demo/source.ts).
-export const metadata = {
-  title: "Demo (pełne) - panel klienta",
+// numbers are the demo source's (lib/demo/source.ts). Branded exactly the
+// way a real client's panel is (logo, colour, "Mediaspec · wyniki", favicon,
+// its own installable app), so prospects see what their panel would be.
+export const metadata: Metadata = {
+  ...brandMetadata({
+    name: DEMO_BRAND,
+    manifestPath: "/demo-full/manifest.webmanifest",
+    icon: DEMO_BRANDING.appIcon,
+  }),
   description: "Pełny przykładowy dashboard marketingowy (dane demonstracyjne).",
 };
+
+export const viewport: Viewport = { themeColor: DEMO_BRANDING.brandColor ?? undefined };
 
 const BASE = "/demo-full";
 const OMIT = [`${BASE}/raport`];
@@ -30,10 +41,11 @@ export default async function DemoFullLayout({
 }) {
   const src = await getDemoSource();
   return (
-    // Same shell and branding path as a real client (logo + --client-accent),
-    // demo data. Mirrors app/(dashboard)/[clientSlug]/layout.tsx.
+    // Same shell and branding path as a real client (logo, brand shades,
+    // app icon), demo data. Mirrors app/(dashboard)/[clientSlug]/layout.tsx.
     <AppShell
-      style={clientAccentStyle(DEMO_BRANDING.brandColor)}
+      style={clientBrandStyle(DEMO_BRANDING.brandColor)}
+      branded
       base={BASE}
       isEcommerce
       // No "Sezon" in the demo: the showcase is for every prospect, and
@@ -42,13 +54,23 @@ export default async function DemoFullLayout({
       isAgency={false}
       omit={OMIT}
       brand={
-        <ClientBrandMark
+        <ClientHeaderBrand
           name={DEMO_BRAND}
+          slug="demo-full"
           logoUrl={DEMO_BRANDING.logoUrl}
-          className="h-7 max-w-[10rem]"
+          appIcon={DEMO_BRANDING.appIcon}
+          variant="bar"
         />
       }
-      phoneBrand={<ClientBrandMark name={DEMO_BRAND} logoUrl={DEMO_MARK_URL} className="h-6" />}
+      phoneBrand={
+        <ClientHeaderBrand
+          name={DEMO_BRAND}
+          slug="demo-full"
+          logoUrl={DEMO_BRANDING.logoUrl}
+          appIcon={DEMO_BRANDING.appIcon}
+          variant="phone"
+        />
+      }
       live={<LiveStamp initialStamp={null} demo="Na żywo · dane przykładowe" textClassName="sr-only xl:not-sr-only xl:whitespace-nowrap" />}
       phoneLive={<LiveStamp initialStamp={null} demo="dane przykładowe" className="gap-1.5 text-[11.5px]" textClassName="truncate" />}
       // "Na żywo · dane przykładowe" marks the demo; no extra pill (the bar
@@ -67,7 +89,7 @@ export default async function DemoFullLayout({
         <PresentationMode
           className="max-md:w-11 max-md:px-0"
           labelClassName="hidden md:max-xl:inline xl:inline"
-          brand={<ClientBrandMark name={DEMO_BRAND} logoUrl={DEMO_BRANDING.logoUrl} className="h-8" />}
+          brand={<ClientBrandMark name={DEMO_BRAND} logoUrl={DEMO_BRANDING.logoUrl} plate="always" className="h-8" />}
         />
       }
       menu={<HeaderMenu overviewPath={BASE} isEcommerce isSeasonal={false} omit={OMIT} />}

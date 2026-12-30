@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils";
  *   client's app icon in the tile when there is one.
  *
  * The phone header has the page name next to the mark, so it shows tiles
- * without the client name.
+ * without the client name - and the app icon first when there is one: a
+ * wordmark squeezed to 88 px wide reads worse than the 28 px icon.
  */
 export function ClientHeaderBrand({
   name,
@@ -61,6 +62,8 @@ export function ClientHeaderBrand({
       {label}
     </span>
   );
+
+  if (!bar && appIcon) return tile;
 
   if (squareLogo) {
     return (
