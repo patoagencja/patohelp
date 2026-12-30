@@ -8,7 +8,10 @@ import { z } from "zod";
 import { escapeLikePattern, isAgencyEmail } from "@/lib/agency/domains";
 import { buildLoginEmail } from "@/lib/auth/login-email";
 import { clientLoginEnabled } from "@/lib/auth/login-policy";
+import { brandPalette } from "@/lib/branding/palette";
+import { toBranding } from "@/lib/dashboard/branding";
 import { requireAgencyClientAccess } from "@/lib/integrations/guard";
+import { emailBrand } from "@/lib/notify/email-brand";
 import { sendEmail } from "@/lib/notify/send";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -196,17 +199,21 @@ async function sendInvitation(
       console.error("[access] invite link failed", generated.error?.message);
       return false;
     }
+    // select("*"): the name plus the client's logo and colour, so the
+    // invitation wears their brand (older schemas: none, the Kaleido mail).
     const { data: client } = await admin
       .from("clients")
-      .select("name")
+      .select("*")
       .eq("id", clientId)
       .maybeSingle();
+    const branding = toBranding(client);
     const mail = buildLoginEmail({
       link: `${base}/auth/callback?token_hash=${encodeURIComponent(hashed)}&type=invite`,
       email,
       invite: {
         clientName: (client?.name as string | undefined) ?? "Twojej firmy",
         loginUrl: `${base}/login`,
+        brand: emailBrand(branding.logoUrl, brandPalette(branding.brandColor)?.light),
       },
     });
     const sent = await sendEmail([email], mail.subject, mail.html, mail.text);

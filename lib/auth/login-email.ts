@@ -5,6 +5,28 @@
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const hex = (v: unknown): string | null => (typeof v === "string" && HEX_RE.test(v) ? v.toLowerCase() : null);
+
+/** https and not SVG (mail clients don't show SVG), else null. */
+function mailLogo(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 500 || /\s/.test(v)) return null;
+  try {
+    const url = new URL(v);
+    return url.protocol === "https:" && url.hostname && !/\.svgz?$/i.test(url.pathname) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The client's look on an invitation (lib/notify/email-brand.ts EmailBrand). */
+export interface InviteBrand {
+  logoUrl: string | null;
+  accent: string | null;
+  onAccent: string | null;
+  link: string | null;
+}
+
 export function buildLoginEmail({
   link,
   email,
@@ -14,13 +36,26 @@ export function buildLoginEmail({
   link: string;
   email: string;
   minutesValid?: number;
-  /** The agency's invitation ("Dostęp do panelu") instead of a requested link. */
-  invite?: { clientName: string; loginUrl: string };
+  /**
+   * The agency's invitation ("Dostęp do panelu") instead of a requested
+   * link. With `brand` it wears the client's logo and colour: the panel is
+   * theirs, the mail about it should look it.
+   */
+  invite?: { clientName: string; loginUrl: string; brand?: InviteBrand | null };
 }): { subject: string; html: string; text: string } {
   const href = esc(link);
   const valid = minutesValid >= 60 && minutesValid % 60 === 0 ? `${minutesValid / 60} godz.` : `${minutesValid} min`;
+  // Re-validated here: the values land in attributes and styles.
+  const logo = mailLogo(invite?.brand?.logoUrl);
+  const accent = hex(invite?.brand?.accent);
+  const onAccent = accent ? hex(invite?.brand?.onAccent) : null;
+  const linkColor = hex(invite?.brand?.link) ?? "#4d7a22";
+  const branded = Boolean(invite && (logo || (accent && onAccent)));
+  const button = accent && onAccent ? { bg: accent, fg: onAccent } : { bg: "#16171a", fg: "#ffffff" };
   const subject = invite
-    ? `Zaproszenie do panelu Kaleido - ${invite.clientName}`
+    ? branded
+      ? `Zaproszenie do panelu wyników ${invite.clientName}`
+      : `Zaproszenie do panelu Kaleido - ${invite.clientName}`
     : "Twój link do panelu Kaleido";
   const heading = invite ? "Masz dostęp do swojego panelu" : "Zaloguj się jednym kliknięciem";
   const intro = invite
@@ -54,13 +89,24 @@ export function buildLoginEmail({
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e6e4dd;border-radius:24px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
         <tr>
-          <td style="background:#16171a;padding:28px 32px 26px">
+          ${
+            branded && invite
+              ? `<td style="background:#ffffff;padding:26px 32px 22px;border-bottom:1px solid #eeece6">
+            ${
+              logo
+                ? `<img src="${esc(logo)}" alt="${esc(invite.clientName)}" width="160" height="40" style="display:block;width:auto;max-width:200px;height:40px;border:0;outline:none;text-decoration:none">`
+                : `<div style="font-size:20px;font-weight:700;letter-spacing:-0.3px;color:#16171a">${esc(invite.clientName)}</div>`
+            }
+            <div style="height:3px;width:56px;margin-top:18px;border-radius:3px;background:${accent ?? "#a9d97a"}"></div>
+          </td>`
+              : `<td style="background:#16171a;padding:28px 32px 26px">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
               <td style="font-size:20px;font-weight:700;letter-spacing:-0.3px;color:#ffffff">Kaleido</td>
               <td align="right" style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#a9d97a">panel klienta</td>
             </tr></table>
             <div style="height:3px;width:56px;margin-top:18px;border-radius:3px;background:#a9d97a"></div>
-          </td>
+          </td>`
+          }
         </tr>
         <tr>
           <td style="padding:34px 32px 8px">
@@ -71,8 +117,8 @@ export function buildLoginEmail({
         <tr>
           <td style="padding:26px 32px 8px">
             <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-              <td style="border-radius:999px;background:#16171a">
-                <a href="${href}" style="display:inline-block;padding:15px 30px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px">Otwórz panel &rarr;</a>
+              <td style="border-radius:999px;background:${button.bg}">
+                <a href="${href}" style="display:inline-block;padding:15px 30px;font-size:15px;font-weight:600;color:${button.fg};text-decoration:none;border-radius:999px">Otwórz panel &rarr;</a>
               </td>
             </tr></table>
           </td>
@@ -89,7 +135,7 @@ export function buildLoginEmail({
         <tr>
           <td style="padding:20px 32px 30px">
             <p style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#8a8b90">Przycisk nie działa? Skopiuj ten adres do przeglądarki:</p>
-            <p style="margin:0;font-size:12px;line-height:1.5;word-break:break-all"><a href="${href}" style="color:#4d7a22;text-decoration:underline">${href}</a></p>
+            <p style="margin:0;font-size:12px;line-height:1.5;word-break:break-all"><a href="${href}" style="color:${linkColor};text-decoration:underline">${href}</a></p>
           </td>
         </tr>
         <tr>
