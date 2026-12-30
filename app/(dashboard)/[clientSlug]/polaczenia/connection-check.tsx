@@ -74,6 +74,102 @@ function explain(a: CheckedAsset, agency: boolean, identityName: string | null):
   return null;
 }
 
+type CheckOk = Extract<CheckResponse, { ok: true }>;
+
+/**
+ * The "Sprawdź" answer as a list: what is in the panel, what can be added
+ * (a checkbox), what needs someone's step. Presentational; the state lives
+ * in ConnectionCheck.
+ */
+export function CheckResults({
+  provider,
+  agency,
+  result,
+  picked,
+  onToggle,
+}: {
+  provider: ConnectionProvider;
+  agency: boolean;
+  result: CheckOk;
+  picked: ReadonlySet<string>;
+  onToggle: (id: string, checked: boolean) => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return result.assets;
+    return result.assets.filter((a) => `${a.name ?? ""} ${a.id}`.toLowerCase().includes(q));
+  }, [result, filter]);
+
+  return (
+    <div className="space-y-3" aria-live="polite">
+      {result.assets.length > 12 ? (
+        <input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filtruj po nazwie lub ID"
+          aria-label="Filtruj konta"
+          className={cn(FIELD, "w-full")}
+        />
+      ) : null}
+      {result.assets.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nie ma tu jeszcze żadnych kont.</p>
+      ) : (
+        <ul className="max-h-80 space-y-1 overflow-y-auto rounded-[20px] bg-chip p-2">
+          {shown.map((a) => {
+            const selectable = a.state === "available" || (agency && a.state === "taken");
+            const note = explain(a, agency, result.identityName);
+            return (
+              <li key={`${a.state}:${a.id}`}>
+                <label
+                  className={cn(
+                    "flex items-start gap-2.5 rounded-[14px] px-2.5 py-2 text-sm",
+                    selectable && "cursor-pointer hover:bg-[var(--chip-hover)]"
+                  )}
+                >
+                  {selectable ? (
+                    <input
+                      type="checkbox"
+                      className={cn("mt-px", CHECKBOX_CLASS)}
+                      checked={picked.has(a.id)}
+                      onChange={(e) => onToggle(a.id, e.target.checked)}
+                    />
+                  ) : (
+                    <StateIcon state={a.state} />
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words font-medium">{a.name ?? displayAssetId(provider, a.id)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {a.name ? `${displayAssetId(provider, a.id)} · ` : ""}
+                      {STATE_TEXT[a.state]}
+                      {a.status ? ` · ${a.status}` : ""}
+                    </span>
+                    {note ? <span className="mt-0.5 block text-xs text-ink-2">{note}</span> : null}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {result.identityChanges ? (
+        result.switchBlockedBy.length ? (
+          <p className="rounded-[16px] bg-chip px-3 py-2.5 text-xs text-ink-2">
+            Połączenie korzysta jeszcze z logowania osoby z agencji. Żeby było stałe, nasza tożsamość musi widzieć
+            wszystkie konta w panelu - brakuje: {result.switchBlockedBy.join(", ")}.
+          </p>
+        ) : (
+          <p className="rounded-[16px] bg-positive-soft px-3 py-2.5 text-xs text-foreground">
+            Widzimy wszystkie konta w panelu. „Zapisz” przełączy połączenie na stałe - przez konto agencji, bez
+            wygasania.
+          </p>
+        )
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * "Sprawdź" + "Zapisz" for one platform. A client types the ids they shared
  * with us (they never see our identity's list - it holds every client's
@@ -95,7 +191,6 @@ export function ConnectionCheck({
   const inputId = useId();
   const hintId = useId();
   const [ids, setIds] = useState("");
-  const [filter, setFilter] = useState("");
   const [result, setResult] = useState<CheckResponse | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [checking, startCheck] = useTransition();
@@ -133,12 +228,6 @@ export function ConnectionCheck({
   }
 
   const ok = result?.ok ? result : null;
-  const shown = useMemo(() => {
-    if (!ok) return [];
-    const q = filter.trim().toLowerCase();
-    if (!q) return ok.assets;
-    return ok.assets.filter((a) => `${a.name ?? ""} ${a.id}`.toLowerCase().includes(q));
-  }, [ok, filter]);
   const canSwitch = !!ok?.identityChanges && ok.switchBlockedBy.length === 0;
   const canSave = picked.size > 0 || canSwitch;
 
@@ -192,77 +281,21 @@ export function ConnectionCheck({
       ) : null}
 
       {ok ? (
-        <div className="space-y-3" aria-live="polite">
-          {ok.assets.length > 12 ? (
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Filtruj po nazwie lub ID"
-              aria-label="Filtruj konta"
-              className={cn(FIELD, "w-full")}
-            />
-          ) : null}
-          {ok.assets.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nie ma tu jeszcze żadnych kont.</p>
-          ) : (
-            <ul className="max-h-80 space-y-1 overflow-y-auto rounded-[20px] bg-chip p-2">
-              {shown.map((a) => {
-                const selectable = a.state === "available" || (agency && a.state === "taken");
-                const note = explain(a, agency, ok.identityName);
-                return (
-                  <li key={`${a.state}:${a.id}`}>
-                    <label
-                      className={cn(
-                        "flex items-start gap-2.5 rounded-[14px] px-2.5 py-2 text-sm",
-                        selectable && "cursor-pointer hover:bg-[var(--chip-hover)]"
-                      )}
-                    >
-                      {selectable ? (
-                        <input
-                          type="checkbox"
-                          className={cn("mt-px", CHECKBOX_CLASS)}
-                          checked={picked.has(a.id)}
-                          onChange={(e) =>
-                            setPicked((prev) => {
-                              const next = new Set(prev);
-                              if (e.target.checked) next.add(a.id);
-                              else next.delete(a.id);
-                              return next;
-                            })
-                          }
-                        />
-                      ) : (
-                        <StateIcon state={a.state} />
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span className="block break-words font-medium">{a.name ?? displayAssetId(provider, a.id)}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {a.name ? `${displayAssetId(provider, a.id)} · ` : ""}
-                          {STATE_TEXT[a.state]}
-                          {a.status ? ` · ${a.status}` : ""}
-                        </span>
-                        {note ? <span className="mt-0.5 block text-xs text-ink-2">{note}</span> : null}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {ok.identityChanges ? (
-            ok.switchBlockedBy.length ? (
-              <p className="rounded-[16px] bg-chip px-3 py-2.5 text-xs text-ink-2">
-                Połączenie korzysta jeszcze z logowania osoby z agencji. Żeby było stałe, nasza tożsamość musi widzieć
-                wszystkie konta w panelu - brakuje: {ok.switchBlockedBy.join(", ")}.
-              </p>
-            ) : (
-              <p className="rounded-[16px] bg-positive-soft px-3 py-2.5 text-xs text-foreground">
-                Widzimy wszystkie konta w panelu. „Zapisz” przełączy połączenie na stałe - przez konto agencji, bez
-                wygasania.
-              </p>
-            )
-          ) : null}
+        <div className="space-y-3">
+          <CheckResults
+            provider={provider}
+            agency={agency}
+            result={ok}
+            picked={picked}
+            onToggle={(id, checked) =>
+              setPicked((prev) => {
+                const next = new Set(prev);
+                if (checked) next.add(id);
+                else next.delete(id);
+                return next;
+              })
+            }
+          />
 
           <Button type="button" size="pill" onClick={save} disabled={!canSave || saving} className="gap-1.5">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
