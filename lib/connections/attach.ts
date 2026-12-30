@@ -75,11 +75,15 @@ export type AttachPlan =
  *
  * - Every pick must be readable by the agency identity right now.
  * - A client may not pick an asset another client already syncs; the
- *   agency may (a parent brand sharing an account is its call).
+ *   agency may (a parent brand sharing an account is its call) - except
+ *   with `strictTaken` (GA4: one property belongs to one client, as the
+ *   service-account flow in Ustawienia has always required).
  * - Switching a connection to the agency identity must not break what it
  *   syncs today: every currently selected asset has to be readable by the
  *   identity first (a client with 46 accounts, 40 of them shared with us,
  *   would otherwise lose 6 without a word).
+ * - A save that would leave nothing selected is refused: no empty
+ *   integration is ever stored.
  */
 export function planAttach(input: {
   viewer: Viewer;
@@ -88,6 +92,7 @@ export function planAttach(input: {
   visible: ReadonlyMap<string, VisibleAsset>;
   takenElsewhere: ReadonlySet<string>;
   identityChanges: boolean;
+  strictTaken?: boolean;
 }): AttachPlan {
   const selectedKeys = new Set(input.selected.map(key));
   const seen = new Set<string>();
@@ -102,7 +107,7 @@ export function planAttach(input: {
   if (invisible.length) return { ok: false, reason: "not_visible", ids: invisible };
 
   const newPicks = picks.filter((id) => !selectedKeys.has(key(id)));
-  if (input.viewer === "client") {
+  if (input.viewer === "client" || input.strictTaken) {
     const taken = newPicks.filter((id) => input.takenElsewhere.has(key(id)));
     if (taken.length) return { ok: false, reason: "taken", ids: taken };
   }
@@ -113,7 +118,9 @@ export function planAttach(input: {
   }
 
   const add = newPicks.map((id) => input.visible.get(key(id))!).filter(Boolean);
-  if (!add.length && !input.identityChanges) return { ok: false, reason: "nothing", ids: [] };
+  if (!add.length && (!input.identityChanges || selectedKeys.size === 0)) {
+    return { ok: false, reason: "nothing", ids: [] };
+  }
   return { ok: true, add, switchIdentity: input.identityChanges };
 }
 

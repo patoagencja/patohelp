@@ -96,6 +96,46 @@ test("switching to the agency identity needs every selected account readable", (
   assert.deepEqual(allowed, { ok: true, add: [], switchIdentity: true });
 });
 
+test("GA4's strict rule refuses another client's property even for the agency", () => {
+  const plan = planAttach({
+    viewer: "agency",
+    picks: ["act_999"],
+    selected: [],
+    visible: META,
+    takenElsewhere: new Set([k("act_999")]),
+    identityChanges: false,
+    strictTaken: true,
+  });
+  assert.deepEqual(plan, { ok: false, reason: "taken", ids: ["act_999"] });
+});
+
+test("no save ever stores an integration with nothing selected", () => {
+  // A brand-new connection with nothing picked.
+  assert.deepEqual(
+    planAttach({
+      viewer: "client",
+      picks: [],
+      selected: [],
+      visible: META,
+      takenElsewhere: new Set(),
+      identityChanges: true,
+    }),
+    { ok: false, reason: "nothing", ids: [] }
+  );
+  // A new connection with a pick is fine.
+  assert.equal(
+    planAttach({
+      viewer: "client",
+      picks: ["act_111"],
+      selected: [],
+      visible: META,
+      takenElsewhere: new Set(),
+      identityChanges: true,
+    }).ok,
+    true
+  );
+});
+
 test("re-picking what is already selected changes nothing", () => {
   const plan = planAttach({
     viewer: "client",
