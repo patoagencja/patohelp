@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { agencyBusinessId, saveAgencyIdentity } from "@/lib/connections/identities";
 import {
   loadIntegration,
   type MetaCredentials,
 } from "@/lib/integrations/credentials";
 import { requireAgencyClientAccess } from "@/lib/integrations/guard";
 import {
+  canReadBusiness,
   getMetaIdentity,
   inspectMetaToken,
   listAdAccounts,
@@ -68,6 +70,14 @@ export async function saveMetaSystemToken(formData: FormData) {
     credentials,
     accounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency }))
   );
+
+  // A system user of OUR business becomes the agency identity every client
+  // connects through (Połączenia). One generated in a client's own Business
+  // Manager can't read our business and stays this client's alone.
+  const business = agencyBusinessId();
+  if (business && (await canReadBusiness(token, business))) {
+    await saveAgencyIdentity(admin, "meta_ads", credentials, identity?.id ?? null, access.user.id);
+  }
 
   const propagation = await propagateCredentials(admin, {
     providers: ["meta_ads"],

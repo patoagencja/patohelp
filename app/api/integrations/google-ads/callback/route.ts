@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { agencyMccId, saveAgencyIdentity } from "@/lib/connections/identities";
 import { requireAgencyUser } from "@/lib/integrations/guard";
 import {
   exchangeCodeForTokens,
@@ -112,6 +113,14 @@ export async function GET(request: Request) {
         ...(a.login_customer_id ? { login_customer_id: a.login_customer_id } : {}),
       }))
     );
+
+    // A Google account that reaches our MCC directly is the agency identity
+    // every client connects through (Połączenia: the client links their Ads
+    // account under the MCC and never authorises anything themselves).
+    const mcc = agencyMccId();
+    if (mcc && accounts.some((a) => a.id === mcc && !a.login_customer_id)) {
+      await saveAgencyIdentity(admin, "google_ads", credentials, credentials.account_email ?? null, agency.user.id);
+    }
 
     const propagation = await propagateCredentials(admin, {
       providers,
