@@ -31,7 +31,7 @@ const PL: Record<string, string> = { ł: "l", Ł: "l" };
 
 /**
  * A typed slug (or a pasted website address) as a URL-safe slug:
- * "https://www.olx.pl/oferty" -> "olx", "Łódź Okna" -> "lodz-okna",
+ * "https://www.client-a.pl/oferty" -> "client-a", "Łódź Okna" -> "lodz-okna",
  * "Żółta Kawa" -> "zolta-kawa". Polish letters are transliterated instead of
  * dropped ("łódź" used to become "d").
  */
@@ -41,8 +41,9 @@ export function normalizeClientSlug(raw: string): string {
     .replace(/^https?:\/\//i, "")
     .replace(/^www\./i, "")
     .split("/")[0]
-    // Only a pasted domain loses its suffix ("olx.pl" -> "olx"); a name
-    // with a dot in it ("Kowalski i S.A.") must not be cut down to "kowalski-i-s".
+    // Only a pasted domain loses its suffix ("client-a.pl" -> "client-a"); a
+    // name with a dot in it ("Kowalski i S.A.") must not be cut down to
+    // "kowalski-i-s".
     .replace(/\.[a-z]{2,}(\.[a-z]{2,})?$/i, (m) => (/\s/.test(raw.trim()) ? m : ""));
   return host
     .replace(/[łŁ]/g, (c) => PL[c] ?? c)

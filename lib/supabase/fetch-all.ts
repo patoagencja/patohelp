@@ -7,7 +7,7 @@ import { createLimiter, type FetchLane, type Limiter } from "@/lib/supabase/limi
 // or the tail of the result vanishes without an error.
 //
 // Pages used to be read strictly one after another: a 60-day ads_daily read
-// of an OLX-size account (hundreds of campaigns -> ~24 000 rows) was 24
+// of a large account (hundreds of campaigns -> ~24 000 rows) was 24
 // sequential round trips before the page could render. Now the first page
 // also asks PostgREST for the exact total (Prefer: count=exact), and the
 // remaining pages are fetched concurrently (a few at a time), then stitched

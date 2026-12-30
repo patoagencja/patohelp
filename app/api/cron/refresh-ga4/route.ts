@@ -113,7 +113,8 @@ export async function GET(request: Request) {
 
   let fullBackfillsThisRun = 0;
   for (const integration of integrations ?? []) {
-    // One or several properties (Elfi: a site per country); summed below.
+    // One or several properties (e.g. a shop with a site per country);
+    // summed below.
     const propertyIds = selectedGa4Properties(integration.account_ids);
     if (!propertyIds.length) {
       // GA4 is connected but no property was picked (the reconnect flow sends
@@ -158,7 +159,7 @@ export async function GET(request: Request) {
         "yyyy-MM-dd"
       );
       // What the stored history was built from: the property set, the window
-      // and the złoty conversion. Elfi went from one property (.uk) to seven:
+      // and the złoty conversion. A shop went from one property (.uk) to seven:
       // keyed on "is there any row" alone, the six new countries were only
       // ever pulled for the last two days and last season showed one
       // country, in pounds booked as złoty.

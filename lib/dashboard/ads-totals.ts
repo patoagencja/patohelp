@@ -7,7 +7,7 @@ import { fetchAll, fetchAllByDateChunks } from "@/lib/supabase/fetch-all";
 // Most of the dashboard only needs per-day sums - the budget card (month to
 // date), the daily score (8 weeks), YoY (last year's window), goals, records
 // (25 months), shop spend - yet each of them read every campaign row and
-// summed in JS. For an OLX-size account that is ~400 rows a day: 22 000 rows
+// summed in JS. For a large account that is ~400 rows a day: 22 000 rows
 // for the score alone, ~300 000 for a cold records scan. The ads_daily_totals
 // view (migration 0036) groups in Postgres and returns at most one row per
 // day and platform (~100x fewer rows, one or two pages).

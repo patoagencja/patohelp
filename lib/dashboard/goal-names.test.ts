@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { daysLeftText, distinctAdsetName } from "./goal-names.ts";
 
-const CAMPAIGN = "OLX-PL | BRAND | SERVICES | LIST | TRAFF | Ogloszenia | v1 | 10.2026 | FB | PATO";
+const CAMPAIGN = "CLIENT-A | BRAND | SERVICES | LIST | TRAFF | Oferta | v1 | 10.2026 | FB | PATO";
 
 test("ad set names drop the campaign name they repeat", () => {
   assert.equal(
@@ -15,7 +15,7 @@ test("ad set names drop the campaign name they repeat", () => {
 test("unrelated or identical names stay as they are", () => {
   assert.equal(distinctAdsetName("Remarketing 30 dni", CAMPAIGN), "Remarketing 30 dni");
   assert.equal(distinctAdsetName(CAMPAIGN, CAMPAIGN), CAMPAIGN);
-  assert.equal(distinctAdsetName("OLX-PL | Inne", CAMPAIGN), "OLX-PL | Inne");
+  assert.equal(distinctAdsetName("CLIENT-A | Inne", CAMPAIGN), "CLIENT-A | Inne");
 });
 
 test("days left: the verb agrees with the number (a goal's last day is \"został 1 dzień\")", () => {

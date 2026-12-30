@@ -1,5 +1,6 @@
-// Christmas touches for seasons that run through Christmas Eve (Elfi:
-// 1 October - 24 December). Import-free so it can be unit tested directly.
+// Christmas touches for seasons that run through Christmas Eve (a seasonal
+// shop: 1 October - 24 December). Import-free so it can be unit tested
+// directly.
 
 const WIGILIA = "12-24";
 

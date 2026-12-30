@@ -21,8 +21,9 @@ export type CampaignAdsetsResult = { options: AdsetOption[]; error?: string };
  * One campaign's ad sets / ad groups for the goal form, fetched when the
  * campaign is picked. The list comes from the platform's structure, so ad
  * sets that never delivered (new, scheduled, paused early) show up too - the
- * picker used to know only ad sets with delivery rows, and a fresh OLX
- * campaign showed a handful of its ad sets. Spend comes from our own table.
+ * picker used to know only ad sets with delivery rows, and a fresh campaign
+ * on a large account showed a handful of its ad sets. Spend comes from our
+ * own table.
  * Agency only.
  */
 export async function fetchCampaignAdsets(raw: unknown): Promise<CampaignAdsetsResult> {

@@ -1303,8 +1303,8 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
   }
 }
 
-/* Christmas theme (clients whose season runs through Wigilia, e.g. Elfi,
-   while it runs): the signature green turns pine-mint, the page sky and the
+/* Christmas theme (clients whose season runs through Wigilia, while it
+   runs): the signature green turns pine-mint, the page sky and the
    header glow go red and gold. Set on the dashboard shell, so it reaches
    everything inside it; only tokens change, no component knows about it. */
 [data-festive] {

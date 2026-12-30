@@ -24,8 +24,8 @@ interface GoalCampaign {
 /**
  * Campaigns with a running ad set goal, each from its earliest goal start.
  * They go first in every run: the bulk pass walks every account in turn
- * (DRE has 46) and a time cut or a Meta limit used to leave an OLX ad set
- * goal at "0 kliknięć" while Ads Manager counted hundreds.
+ * (DRE has 46) and a time cut or a Meta limit used to leave a large
+ * account's ad set goal at "0 kliknięć" while Ads Manager counted hundreds.
  */
 async function goalCampaigns(admin: Admin, today: string, onlyClient: string | null): Promise<GoalCampaign[]> {
   let q = admin

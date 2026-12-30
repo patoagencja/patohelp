@@ -51,7 +51,7 @@ test("secret is compared by hash, the stored meta must be complete", () => {
 });
 
 test("link account: a session only for the one client it was made for, never an e-mail link", () => {
-  const email = "elf-1a2b3c4d@link.patoagencja.com";
+  const email = "client-a-1a2b3c4d@link.patoagencja.com";
   assert.equal(isShareViewerEmail(email), true);
   assert.equal(isShareViewerEmail("daniel@patoagencja.com"), false);
   const user = { email, app_metadata: { share: { client_id: "c1" } } };

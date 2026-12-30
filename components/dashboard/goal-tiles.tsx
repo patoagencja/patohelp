@@ -287,7 +287,8 @@ export function GoalTiles({
       </div>
       {/* Phones: a swipeable carousel (like the KPI tiles); sm+: a grid.
           The most urgent goals first; past one row the rest folds away -
-          OLX runs a goal per ad set and a dozen tiles pushed the page down. */}
+          a large account with a goal per ad set had a dozen tiles pushing
+          the page down. */}
       <TileList goals={shown} baseHref={baseHref} offset={0} />
       {rest.length ? (
         <details className="group">

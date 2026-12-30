@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   for (const client of clients ?? []) {
     try {
       // Skip clients with no ad data at all (one row is enough to know; an
-      // exact count walked OLX's whole table every half hour).
+      // exact count walked a large account's whole table every half hour).
       const { data: anyAd } = await admin
         .from("ads_daily")
         .select("id")

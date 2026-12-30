@@ -46,7 +46,7 @@ export function SeasonPageView({
   resultHref,
 }: {
   view: SeasonView;
-  /** "/elfi/sezon": shows the Sezon | Budżet | Rynki switch. */
+  /** "/client-a/sezon": shows the Sezon | Budżet | Rynki switch. */
   tabsBase?: string;
   /** Shops: the switch's "Wynik" tab (the season day by day, under Sprzedaż). */
   resultHref?: string;

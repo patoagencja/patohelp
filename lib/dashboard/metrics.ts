@@ -537,7 +537,7 @@ let rpcMissingUntil = 0;
  * Long ranges: per-campaign totals summed in Postgres (0043), per-day totals
  * from ads_daily_totals, and day-by-day rows only where something needs the
  * days: the lead-in days of the chart annotations and the campaigns that can
- * become one (eventCandidates). "Ostatni rok" of an OLX-size account was
+ * become one (eventCandidates). "Ostatni rok" of a large account was
  * ~285 000 rows; this is a few thousand.
  */
 async function loadAdsFromTotals(a: AdsLoad): Promise<AdsInputs> {

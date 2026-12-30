@@ -420,7 +420,7 @@ export function pickBestAd(ads: AdMonth[], shop: boolean): { ad: AdMonth; by: Be
 }
 
 /**
- * Campaign and ad names are often dimension-stuffed ("OLX-PL | BRAND | GOODS
+ * Campaign and ad names are often dimension-stuffed ("CLIENT-A | BRAND | GOODS
  * | ..."): separators become " · " and the tail is cut so the e-mail card
  * stays two lines at most.
  */

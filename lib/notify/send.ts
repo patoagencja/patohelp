@@ -16,7 +16,7 @@ export interface AlertItem {
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// The dimension-stuffed campaign names ("OLX-PL | BRAND | GOODS | ...") are long;
+// The dimension-stuffed campaign names ("CLIENT-A | BRAND | GOODS | ...") are long;
 // keep them readable by collapsing runs of separators and trimming length.
 const tidyScope = (s: string) => {
   const clean = s.replace(/\s*\|\s*/g, " · ").trim();

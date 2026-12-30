@@ -324,7 +324,7 @@ test("shop: the best ad sold the most, falls back to CTR", () => {
 });
 
 test("long dimension-stuffed names are tidied", () => {
-  assert.equal(tidyName("OLX-PL | BRAND | GOODS"), "OLX-PL · BRAND · GOODS");
+  assert.equal(tidyName("CLIENT-A | BRAND | GOODS"), "CLIENT-A · BRAND · GOODS");
   const long = tidyName("x".repeat(100), 20);
   assert.equal(long.length, 20);
   assert.ok(long.endsWith("…"));

@@ -47,7 +47,7 @@ export function BudgetPageView({
   /** null = no budget set (or before the season). */
   budget: SeasonBudget | null;
   seasonLabel: string;
-  /** "/elfi/sezon" - the season tabs' base. */
+  /** "/client-a/sezon" - the season tabs' base. */
   base: string;
   isAgency: boolean;
   settingsHref?: string;

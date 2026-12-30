@@ -80,7 +80,7 @@ export default async function ClientDashboardLayout({
   const isAgency = viewer.isAgency;
   const isEcommerce = client?.clientType === "ecommerce";
   const isSeasonal = season !== null;
-  // Christmas-season clients (Elfi) get falling snow while their season runs.
+  // Christmas-season shops get falling snow while their season runs.
   const seasonNow = season
     ? seasonState(season, formatInTimeZone(new Date(), "Europe/Warsaw", "yyyy-MM-dd"))
     : null;

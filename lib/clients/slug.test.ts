@@ -6,15 +6,15 @@ import { clientSlugProblem, MAX_SLUG_LENGTH, normalizeClientSlug } from "./slug.
 test("plain slugs pass through", () => {
   assert.equal(normalizeClientSlug("dre"), "dre");
   assert.equal(normalizeClientSlug("  DRE 2025 "), "dre-2025");
-  assert.equal(normalizeClientSlug("olx-sm"), "olx-sm");
+  assert.equal(normalizeClientSlug("client-a-sm"), "client-a-sm");
 });
 
 test("a pasted website becomes its name", () => {
-  assert.equal(normalizeClientSlug("https://www.olx.pl"), "olx");
-  assert.equal(normalizeClientSlug("https://www.olx.pl/oferty?x=1"), "olx");
+  assert.equal(normalizeClientSlug("https://www.client-a.pl"), "client-a");
+  assert.equal(normalizeClientSlug("https://www.client-a.pl/oferty?x=1"), "client-a");
   assert.equal(normalizeClientSlug("dre.pl"), "dre");
   assert.equal(normalizeClientSlug("firma.com.pl"), "firma");
-  assert.equal(normalizeClientSlug("http://sklep.elfi.de/"), "sklep");
+  assert.equal(normalizeClientSlug("http://sklep.sezonowy.de/"), "sklep");
 });
 
 test("Polish letters are transliterated, not dropped", () => {

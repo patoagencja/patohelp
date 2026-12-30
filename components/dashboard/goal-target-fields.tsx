@@ -8,7 +8,7 @@ import { SearchCombobox, type ComboOption } from "@/components/dashboard/search-
 
 /**
  * Campaign + optional ad set (Meta) / ad group (Google) pickers for the
- * "Nowy cel kampanii" form - both searchable (accounts like OLX have
+ * "Nowy cel kampanii" form - both searchable (a large account has
  * hundreds of long campaign names). Once a campaign is picked, the second
  * picker offers only its ad sets - fetched from Meta/Google the moment the
  * campaign is picked, so ad sets that haven't delivered yet are there too

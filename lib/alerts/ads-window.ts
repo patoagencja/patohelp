@@ -7,7 +7,7 @@ import { fetchAllByDateChunks, type FetchLane } from "@/lib/supabase/fetch-all";
 
 // The budget-spike detector reads the last 22 days of every campaign, the
 // anomaly detector (with its weekday streaks) the 35 days before today -
-// side by side, an OLX-size account fetched the overlap twice. Callers that
+// side by side, a large account fetched the overlap twice. Callers that
 // run both (getCurrentAlerts, the agency client picker) read the wider
 // window once and hand it to each; a detector without it reads its own
 // window as before.

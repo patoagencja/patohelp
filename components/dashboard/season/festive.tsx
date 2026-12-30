@@ -4,10 +4,10 @@ import { snowflakes } from "@/lib/season/festive";
 const PAGE_FLAKES = snowflakes(34);
 
 /**
- * Snow falling across the whole dashboard of a Christmas-season client
- * (Elfi), in a fixed layer IN FRONT of the content: animation under the
- * frosted cards would make every one of them re-blur its backdrop each frame
- * (see .sky-blob in globals.css) and scrolling stutters. Small, translucent,
+ * Snow falling across the whole dashboard of a Christmas-season shop, in a
+ * fixed layer IN FRONT of the content: animation under the frosted cards
+ * would make every one of them re-blur its backdrop each frame (see
+ * .sky-blob in globals.css) and scrolling stutters. Small, translucent,
  * never catches a click; transform-only. Off for reduced motion, in print
  * and on the TV (presentation mode).
  */

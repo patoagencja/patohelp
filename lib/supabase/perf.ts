@@ -7,7 +7,7 @@ import { headers } from "next/headers";
 // time per server request and prints one summary line when the request's
 // queries go quiet:
 //
-//   [perf] /olx?range=90d  41 queries  38 512 rows  wall 1 840 ms  (summed 6 210 ms)
+//   [perf] /client-a?range=90d  41 queries  38 512 rows  wall 1 840 ms  (summed 6 210 ms)
 //          ads_daily 30q/36 400r · ga4_daily 6q/240r · ... · dashboard MISS · alerts hit
 //
 // "wall" = first query start to last query end; "summed" = all query times

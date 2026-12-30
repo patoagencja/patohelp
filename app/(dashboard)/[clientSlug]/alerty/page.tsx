@@ -194,7 +194,8 @@ export default async function AlertyPage({
   // detector found what. Spend spikes go first within their severity. Shared
   // (per request) with the header bell's count.
   // The goal form's dropdowns (60 days of campaigns and ad sets - tens of
-  // thousands of rows on OLX) no longer hold the page: they stream in below.
+  // thousands of rows on a large account) no longer hold the page: they
+  // stream in below.
   const [alerts, pacing, viewer] = await Promise.all([
     // A scan that could say nothing at all (it already keeps whatever any
     // source found) shows "couldn't check" - the goals below still render.

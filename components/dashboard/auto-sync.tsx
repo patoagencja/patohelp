@@ -7,8 +7,8 @@ import { SYNC_CHECK_EVENT } from "@/components/dashboard/auto-refresh";
 // Fires the SAME per-client sync as the "Odśwież" button, automatically: once
 // when the dashboard is opened (if it hasn't run in the last hour) and then
 // hourly while the tab stays open. This is what keeps data current without the
-// user clicking anything - the collective cron can under-serve a big account
-// like OLX, so each client also pulls itself on open. Agency users only.
+// user clicking anything - the collective cron can under-serve a big account,
+// so each client also pulls itself on open. Agency users only.
 export function AutoSync({
   clientSlug,
   intervalMinutes = 60,

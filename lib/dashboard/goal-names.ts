@@ -1,9 +1,9 @@
 // Import-free: the unit tests run it directly under Node's type stripping.
 
 /**
- * The part of an ad set name that tells it apart. OLX-style names repeat the
- * whole campaign name first ("OLX-PL | BRAND | ... | PATO | STATICS | B -
- * Auto / Motoryzacja | EPA"), so a truncated tile showed the same "OLX-PL |
+ * The part of an ad set name that tells it apart. Some naming schemes repeat
+ * the whole campaign name first ("CLIENT-A | BRAND | ... | PATO | STATICS | B -
+ * Auto / Motoryzacja | EPA"), so a truncated tile showed the same "CLIENT-A |
  * BRAND | SERVICES | LIST ..." on every tile. Drop the leading segments it
  * shares with its campaign; the full name stays in the tooltip.
  */

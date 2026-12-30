@@ -6,8 +6,8 @@ import { ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
- * Searchable picker for long option lists (OLX has hundreds of campaigns
- * named like "[FP] / luty / 2026 / OLX Goods / TV Goods / FB / ..."). ARIA
+ * Searchable picker for long option lists (a large account has hundreds of
+ * campaigns named like "[FP] / luty / 2026 / Goods / TV Goods / FB / ..."). ARIA
  * 1.2 combobox + listbox: type to filter (case- and Polish-accent-
  * insensitive, every typed word must appear somewhere in the name), ↑/↓ to
  * move, Enter to pick, Esc to close. Submits through a hidden input under
