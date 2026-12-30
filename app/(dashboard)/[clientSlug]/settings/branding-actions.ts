@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { appIconFrom, appIconProblem, type AppIcon } from "@/lib/branding/app-icon";
+import { appIconFrom, appIconProblem, parseAppIcon, type AppIcon } from "@/lib/branding/app-icon";
 import { BrandingFetchError, fetchBrandingFromWebsite, fetchImageInfo } from "@/lib/branding/fetch";
 import type { ColorCandidate, LogoCandidate } from "@/lib/branding/parse";
 import { URL_PROBLEM_MESSAGE, WEBSITE_URL_MAX, parseWebsiteUrl } from "@/lib/branding/website";
@@ -79,15 +79,29 @@ export async function saveClientBranding(input: {
   const access = await requireAgencyClientAccess(clientSlug);
   if (!access.ok) return { ok: false, error: "Brak uprawnień do tego klienta." };
 
+  // clients only has a SELECT policy (0002), so writes go through the
+  // service role - and only after the agency guard above.
+  const admin = createAdminClient();
+
+  // An icon already checked for this very URL is kept as it is: changing
+  // only the colour must not fail because the icon's host now blocks bots.
+  const { data: current } = await admin.from("clients").select("*").eq("id", access.clientId).maybeSingle();
+  const stored = parseAppIcon((current as { app_icon?: unknown } | null)?.app_icon);
   const notes: string[] = [];
   let appIcon: AppIcon | null = null;
   if (iconUrl) {
-    const info = await fetchImageInfo(iconUrl);
-    const problem = appIconProblem(info);
-    if (problem) return { ok: false, error: `Ikona: ${problem}` };
-    appIcon = appIconFrom(iconUrl, info, "icon");
+    if (stored?.from === "icon" && stored.url === iconUrl) appIcon = stored;
+    else {
+      const info = await fetchImageInfo(iconUrl);
+      const problem = appIconProblem(info);
+      if (problem) return { ok: false, error: `Ikona: ${problem}` };
+      appIcon = appIconFrom(iconUrl, info, "icon");
+    }
   } else if (logoUrl) {
-    appIcon = appIconFrom(logoUrl, await fetchImageInfo(logoUrl), "logo");
+    appIcon =
+      stored?.from === "logo" && stored.url === logoUrl
+        ? stored
+        : appIconFrom(logoUrl, await fetchImageInfo(logoUrl), "logo");
     if (!appIcon) {
       notes.push(
         "Logo nie nadaje się na ikonę karty i aplikacji na telefonie (potrzebny kwadrat PNG, WebP albo SVG, min. 144 px) - zostaje ikona Kaleido. Możesz wkleić osobną ikonę."
@@ -95,9 +109,6 @@ export async function saveClientBranding(input: {
     }
   }
 
-  // clients only has a SELECT policy (0002), so writes go through the
-  // service role - and only after the agency guard above.
-  const admin = createAdminClient();
   let { error } = await admin
     .from("clients")
     .update({
