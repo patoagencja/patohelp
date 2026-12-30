@@ -4,6 +4,9 @@ import { NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { loadAbView } from "@/lib/ab/load";
 import { describeError } from "@/lib/integrations/errors";
+import { brandPalette } from "@/lib/branding/palette";
+import { safeBrandColor, safeLogoUrl } from "@/lib/dashboard/branding";
+import { emailBrand } from "@/lib/notify/email-brand";
 import { buildSeasonPulse, buildSeasonPulseEmail } from "@/lib/notify/season-pulse";
 import { sendEmail } from "@/lib/notify/send";
 import { parseSeason, seasonState } from "@/lib/season/config";
@@ -50,7 +53,8 @@ export async function GET(request: Request) {
 
   const admin = createAdminClient();
   // Before migration 0037 there is no season column: nobody is seasonal.
-  const clientsRes = await admin.from("clients").select("id, slug, name, client_type, season");
+  // (Branding, 0031, is older than the season column.)
+  const clientsRes = await admin.from("clients").select("id, slug, name, client_type, season, logo_url, brand_color");
   if (clientsRes.error) {
     return NextResponse.json({ ok: true, skipped: "season column missing (run ALL_RECENT_7.sql)" });
   }
@@ -60,6 +64,8 @@ export async function GET(request: Request) {
     name: string;
     client_type: string | null;
     season: unknown;
+    logo_url: string | null;
+    brand_color: string | null;
   }>;
   if (onlySlug) clients = clients.filter((c) => c.slug === onlySlug);
 
@@ -131,7 +137,10 @@ export async function GET(request: Request) {
         skipped.push(`${client.slug}: brak danych`);
         continue;
       }
-      const email = buildSeasonPulseEmail(pulse);
+      const email = buildSeasonPulseEmail(
+        pulse,
+        emailBrand(safeLogoUrl(client.logo_url), brandPalette(safeBrandColor(client.brand_color))?.light)
+      );
       if (dry) {
         return new NextResponse(email.html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
       }

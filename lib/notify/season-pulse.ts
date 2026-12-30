@@ -7,6 +7,7 @@
 // so the e-mail can never disagree with the dashboard.
 
 import type { AbView } from "@/lib/ab/types";
+import { KALEIDO_FOOTER, NO_EMAIL_BRAND, brandHeaderRows, type EmailBrand } from "@/lib/notify/email-brand";
 import { addDaysIso, dayMonthLong, diffDaysIso } from "@/lib/season/config";
 import { compactPln } from "@/lib/season/format";
 import type { SeasonView } from "@/lib/season/load";
@@ -20,6 +21,8 @@ export interface PulseLine {
 }
 
 export interface SeasonPulse {
+  /** Whose season (the logo's alt text). */
+  clientName: string;
   subject: string;
   /** "Sezon 2026 · dzień 71 z 85". */
   kicker: string;
@@ -148,6 +151,7 @@ export function buildSeasonPulse(input: {
     }));
 
   return {
+    clientName,
     subject: `Puls sezonu · ${clientName} · ${dayMonthLong(yDate)}`,
     kicker: `Sezon ${cur.year} · dzień ${state.day} z ${state.totalDays}`,
     headline,
@@ -185,7 +189,9 @@ function sectionTitle(text: string): string {
   return `<div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin:0 0 6px">${esc(text)}</div>`;
 }
 
-export function buildSeasonPulseEmail(p: SeasonPulse): { subject: string; html: string } {
+/** `brand`: the client's logo strip, accent line and button colour. */
+export function buildSeasonPulseEmail(p: SeasonPulse, brand: EmailBrand = NO_EMAIL_BRAND): { subject: string; html: string } {
+  const button = brand.accent && brand.onAccent ? { bg: brand.accent, fg: brand.onAccent } : { bg: "#0f172a", fg: "#ffffff" };
   const section = (inner: string, top = 24) =>
     `<tr><td style="padding:${top}px 28px 0">${inner}</td></tr>`;
   const actions = p.actions.length
@@ -208,6 +214,7 @@ export function buildSeasonPulseEmail(p: SeasonPulse): { subject: string; html: 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9">
 <tr><td align="center" style="padding:24px 10px;font-family:${FONT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden">
+  ${brandHeaderRows(brand, p.clientName, 28)}
   <tr><td style="background:#0f172a;padding:24px 28px;color:#ffffff">
     <div style="font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#a3e635">Puls sezonu</div>
     <div style="margin-top:6px;font-size:13px;color:#cbd5e1">${esc(p.kicker)}</div>
@@ -218,8 +225,8 @@ export function buildSeasonPulseEmail(p: SeasonPulse): { subject: string; html: 
     p.forecast ? `<div style="margin-top:12px;font-size:14px;line-height:1.5;color:#334155">${esc(p.forecast)}</div>` : ""
   }`)}
   ${actions}
-  ${section(`<a href="${esc(p.dashboardUrl)}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:999px">Otwórz sezon w panelu</a>`)}
-  <tr><td style="padding:22px 28px 26px;font-size:12px;line-height:1.5;color:#94a3b8">Wysyłamy codziennie rano w trakcie sezonu. Liczby z wczoraj mogą jeszcze lekko urosnąć (zamówienia opłacane później, opóźnione konwersje w Meta i Google).</td></tr>
+  ${section(`<a href="${esc(p.dashboardUrl)}" style="display:inline-block;background:${button.bg};color:${button.fg};text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:999px">Otwórz sezon w panelu</a>`)}
+  <tr><td style="padding:22px 28px 26px;font-size:12px;line-height:1.5;color:#94a3b8">Wysyłamy codziennie rano w trakcie sezonu. Liczby z wczoraj mogą jeszcze lekko urosnąć (zamówienia opłacane później, opóźnione konwersje w Meta i Google).<br><span style="color:#b6bfcc">${esc(KALEIDO_FOOTER)}</span></td></tr>
 </table>
 </td></tr></table>
 </body></html>`;

@@ -2,6 +2,8 @@
 // vars are missing the send is skipped (returns false) so the cron degrades
 // gracefully until credentials are configured.
 
+import { KALEIDO_FOOTER, NO_EMAIL_BRAND, brandHeaderRows, type EmailBrand } from "@/lib/notify/email-brand";
+
 export interface AlertItem {
   key: string;
   title: string;
@@ -28,8 +30,13 @@ const tidyScope = (s: string) => {
 const stripLeadEmoji = (s: string) =>
   s.replace(/^(?:🚨|📈|📊|🔴|🟡|🟢|⬆️|⬇️|🔻|▲|▼)\s*/u, "").trim();
 
-/** Build plaintext + email HTML + Telegram HTML digests (critical first). */
-export function buildDigest(clientName: string, items: AlertItem[]) {
+/**
+ * Build plaintext + email HTML + Telegram HTML digests (critical first).
+ * `brand`: the client's logo strip and accent line on top of the e-mail; the
+ * coloured header band stays the severity colour (a red brand must not read
+ * as "PILNE").
+ */
+export function buildDigest(clientName: string, items: AlertItem[], brand: EmailBrand = NO_EMAIL_BRAND) {
   // Critical first, good news last.
   const rank = (i: AlertItem) => (i.critical ? 0 : i.success ? 2 : 1);
   const sorted = [...items].sort((a, b) => rank(a) - rank(b));
@@ -82,6 +89,7 @@ export function buildDigest(clientName: string, items: AlertItem[]) {
   const html = `
   <div style="background:#f1f5f9;padding:24px 12px;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif">
     <table role="presentation" width="100%" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;border-collapse:separate;overflow:hidden">
+      ${brandHeaderRows(brand, clientName, 24)}
       <tr>
         <td style="background:${headerBg};padding:22px 24px;color:#ffffff">
           <div style="font-size:19px;font-weight:800;letter-spacing:-0.2px">${hasCritical ? "🚨 PILNE · " : allSuccess ? "🎯 " : "📊 "}${allSuccess ? "Cel osiągnięty" : "Alerty"} - ${esc(clientName)}</div>
@@ -94,8 +102,9 @@ export function buildDigest(clientName: string, items: AlertItem[]) {
       </tr>
       ${rowsHtml}
       <tr>
-        <td style="padding:16px 24px;text-align:center;color:#94a3b8;font-size:12px;border-top:1px solid #f1f5f9">
-          Wysłane automatycznie przez panel · patoagencja
+        <td style="padding:16px 24px;text-align:center;color:#94a3b8;font-size:12px;line-height:1.6;border-top:1px solid #f1f5f9">
+          Wysłane automatycznie.<br>
+          <span style="color:#b6bfcc">${KALEIDO_FOOTER}</span>
         </td>
       </tr>
     </table>

@@ -24,6 +24,9 @@ import {
   sendWhatsApp,
   type AlertItem,
 } from "@/lib/notify/send";
+import { brandPalette } from "@/lib/branding/palette";
+import { toBranding } from "@/lib/dashboard/branding";
+import { emailBrand } from "@/lib/notify/email-brand";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Vercel Cron: detect anomalies + pacing shortfalls and notify each client's
@@ -113,12 +116,15 @@ export async function GET(request: Request) {
       // is caught the moment fresh data lands, day or night.
       const inWindow = hour >= s.hour_start && hour < s.hour_end;
 
+      // select("*"): the name plus the client's logo and colour for the
+      // e-mail (absent columns on an older schema just mean no branding).
       const { data: client } = await admin
         .from("clients")
-        .select("name")
+        .select("*")
         .eq("id", s.client_id)
         .single();
       const clientName = (client?.name as string) ?? "Klient";
+      const branding = toBranding(client);
 
       const budgetConfig: BudgetConfig = {
         campaignCap: s.daily_spend_cap_minor_units ?? null,
@@ -363,7 +369,11 @@ export async function GET(request: Request) {
 
       if (fresh.length === 0) continue;
 
-      const digest = buildDigest(clientName, fresh);
+      const digest = buildDigest(
+        clientName,
+        fresh,
+        emailBrand(branding.logoUrl, brandPalette(branding.brandColor)?.light)
+      );
       const reached = fresh.filter((i) => i.success).length;
       const subject =
         reached === fresh.length

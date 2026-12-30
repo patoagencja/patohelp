@@ -11,6 +11,9 @@ import {
   sendWhatsApp,
   type AlertItem,
 } from "@/lib/notify/send";
+import { brandPalette } from "@/lib/branding/palette";
+import { toBranding } from "@/lib/dashboard/branding";
+import { emailBrand } from "@/lib/notify/email-brand";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // On-demand test notification (agency only). Sends the current alerts (or a
@@ -47,12 +50,14 @@ export async function POST(request: Request) {
     );
   }
 
+  // select("*"): the name plus the logo and colour the real e-mail carries.
   const { data: client } = await admin
     .from("clients")
-    .select("name")
+    .select("*")
     .eq("id", access.clientId)
     .single();
   const clientName = (client?.name as string) ?? "Klient";
+  const branding = toBranding(client);
 
   const budgetConfig: BudgetConfig = {
     campaignCap: (s.daily_spend_cap_minor_units as number | null) ?? null,
@@ -101,7 +106,11 @@ export async function POST(request: Request) {
     });
   }
 
-  const digest = buildDigest(clientName, items);
+  const digest = buildDigest(
+    clientName,
+    items,
+    emailBrand(branding.logoUrl, brandPalette(branding.brandColor)?.light)
+  );
   const subject = `[TEST] Alerty — ${clientName}`;
 
   const results: Record<string, boolean> = {};
