@@ -48,6 +48,15 @@ function isIos(): boolean {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
+/**
+ * The name the phone gives the app: a client's panel names itself after the
+ * client (application-name from the layout's metadata), so "Sunew" lands
+ * on the home screen, not "Kaleido".
+ */
+function installedName(): string {
+  return document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content.trim() || "Kaleido";
+}
+
 /** null = nothing to offer (already installed, or the browser can't install). */
 export function useInstallApp(): { mode: InstallMode; install: () => void } {
   const [mode, setMode] = useState<InstallMode>(null);
@@ -69,13 +78,13 @@ export function useInstallApp(): { mode: InstallMode; install: () => void } {
         .prompt()
         .then(() => ev.userChoice)
         .then(({ outcome }) => {
-          if (outcome === "accepted") toast.success("Kaleido jest na ekranie głównym.");
+          if (outcome === "accepted") toast.success(`${installedName()} jest na ekranie głównym.`);
         })
         .catch(() => undefined)
         .finally(notify);
       return;
     }
-    toast("Dodaj Kaleido do ekranu głównego", {
+    toast(`Dodaj ${installedName()} do ekranu głównego`, {
       description: "Stuknij „Udostępnij” (kwadrat ze strzałką w górę) na dole ekranu, a potem „Do ekranu początkowego”.",
       duration: 9000,
     });
