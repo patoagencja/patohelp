@@ -91,7 +91,7 @@ export function ClientHeaderBrand({
       // more room since they often carry padding or a symbol.
       className={
         bar
-          ? "h-6 max-w-[11rem] text-foreground [&:is(img)]:h-8"
+          ? "h-6 max-w-[11rem] text-foreground [&:is(img)]:h-9"
           : "h-5 max-w-[5.5rem] text-foreground [&:is(img)]:h-6"
       }
       fallback={fallback}
