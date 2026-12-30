@@ -319,6 +319,83 @@ export async function listAccessibleCustomers(
   return accounts;
 }
 
+/** customer_client.status: 2 (or "ENABLED") is a working account. */
+const enabledStatus = (v: unknown) => v === 2 || v === "2" || v === "ENABLED";
+
+/** Direct (non-MCC) customers named one query each at most this many. */
+const DESCRIBE_DIRECT_MAX = 25;
+
+/**
+ * What the agency's Google token reaches for the Połączenia page and the
+ * lost-access check: every client account linked under the agency MCC (one
+ * customer_client query - any status, so a cancelled account reads as still
+ * linked, not as lost access), with the MCC as its login, plus the
+ * customers the token reaches directly. Managers are left out (no
+ * campaigns). `status` is set for a linked account that is not enabled.
+ */
+export async function listAgencyCustomers(
+  refreshToken: string,
+  mccId: string | null
+): Promise<{ accounts: Array<GoogleAdsAccount & { status?: string | null }>; mccReachable: boolean }> {
+  const client = apiClient();
+  const { resource_names } = await client.listAccessibleCustomers(refreshToken);
+  const direct = resource_names.map((r) => r.split("/")[1]).filter(Boolean);
+  const mcc = mccId ? digitsOnly(mccId) : "";
+  const mccReachable = !!mcc && direct.includes(mcc);
+  const accounts = new Map<string, GoogleAdsAccount & { status?: string | null }>();
+
+  if (mccReachable) {
+    const rows = await queryWithFallback(
+      client,
+      refreshToken,
+      mcc,
+      "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status FROM customer_client WHERE customer_client.level >= 1"
+    );
+    for (const row of rows) {
+      const c = (row as { customer_client?: Record<string, unknown> }).customer_client;
+      const id = digitsOnly(c?.id);
+      if (!id || id === mcc || c?.manager === true) continue;
+      accounts.set(id, {
+        id,
+        name: String(c?.descriptive_name || id),
+        currency: String(c?.currency_code ?? ""),
+        timezone: String(c?.time_zone ?? ""),
+        login_customer_id: mcc,
+        status: enabledStatus(c?.status) ? null : String(c?.status ?? ""),
+      });
+    }
+  }
+
+  const others = direct.filter((id) => id !== mcc && !accounts.has(id));
+  for (const [i, customerId] of others.entries()) {
+    if (i >= DESCRIBE_DIRECT_MAX) {
+      accounts.set(customerId, { id: customerId, name: customerId, currency: "", timezone: "" });
+      continue;
+    }
+    try {
+      const rows = await queryWithFallback(
+        client,
+        refreshToken,
+        customerId,
+        "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer LIMIT 1"
+      );
+      const c = (rows[0] as { customer?: Record<string, unknown> })?.customer;
+      if (c?.manager === true) continue;
+      accounts.set(customerId, {
+        id: customerId,
+        name: String(c?.descriptive_name || customerId),
+        currency: String(c?.currency_code ?? ""),
+        timezone: String(c?.time_zone ?? ""),
+      });
+    } catch {
+      // Listed as directly reachable; a cancelled one can't be described.
+      accounts.set(customerId, { id: customerId, name: customerId, currency: "", timezone: "" });
+    }
+  }
+  rememberManagerLogins([...accounts.values()]);
+  return { accounts: [...accounts.values()], mccReachable };
+}
+
 /**
  * Daily campaign metrics for [since, until]. `segments.date` yields one row per
  * day, so a single query covers the whole range.

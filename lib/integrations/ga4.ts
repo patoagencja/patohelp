@@ -222,6 +222,41 @@ export async function listAccessibleProperties(
   return properties;
 }
 
+/**
+ * Every property the credentials read, following nextPageToken - the agency
+ * service account is a Viewer on every client's property, more than one
+ * page of 200 account summaries in time. `complete` is false when the
+ * listing stopped at `maxPages`: then a missing property proves nothing.
+ */
+export async function listAccessiblePropertiesPaged(
+  auth: Ga4Auth,
+  maxPages = 10
+): Promise<{ properties: Ga4Property[]; complete: boolean }> {
+  const admin = google.analyticsadmin({
+    version: "v1beta",
+    auth: authedClient(auth),
+  });
+  const properties: Ga4Property[] = [];
+  let pageToken: string | undefined;
+  for (let page = 0; page < maxPages; page += 1) {
+    const res = await admin.accountSummaries.list({ pageSize: 200, pageToken });
+    for (const account of res.data.accountSummaries ?? []) {
+      for (const prop of account.propertySummaries ?? []) {
+        const propertyId = (prop.property ?? "").split("/")[1];
+        if (!propertyId) continue;
+        properties.push({
+          propertyId,
+          displayName: prop.displayName ?? propertyId,
+          accountName: account.displayName ?? "",
+        });
+      }
+    }
+    pageToken = res.data.nextPageToken ?? undefined;
+    if (!pageToken) return { properties, complete: true };
+  }
+  return { properties, complete: false };
+}
+
 // Row helper: GA4 returns dimensionValues[] / metricValues[] parallel arrays.
 // googleapis' generated types are loose here, so we index defensively.
 function rows(data: { rows?: unknown }): any[] {

@@ -404,6 +404,96 @@ export async function listAdAccounts(
   return body.data ?? [];
 }
 
+/** Pages of ad accounts read at most per listing (x200 = 5000 accounts). */
+const AD_ACCOUNT_LIST_PAGES = 25;
+
+/**
+ * Every ad account the token reads, following paging - an agency system
+ * user can hold far more than listAdAccounts' single page of 200.
+ * `complete` is false when the listing stopped at the cap: then an account
+ * missing from it proves nothing.
+ */
+export async function listAllAdAccounts(
+  accessToken: string
+): Promise<{ accounts: MetaAdAccount[]; complete: boolean }> {
+  const { rows, complete } = await graphGetAll(
+    "/me/adaccounts",
+    { fields: "id,name,account_status,currency", access_token: accessToken, limit: "200" },
+    { maxPages: AD_ACCOUNT_LIST_PAGES, onCap: "stop" }
+  );
+  return {
+    accounts: rows
+      .filter((r) => r.id)
+      .map((r) => ({
+        id: String(r.id),
+        name: String(r.name ?? r.id),
+        account_status: Number(r.account_status ?? 0),
+        currency: String(r.currency ?? ""),
+      })),
+    complete,
+  };
+}
+
+/**
+ * Ad accounts other businesses shared with `businessId` as a partner
+ * (needs business_management). Shared is not yet readable: the agency still
+ * assigns each one to its system user - this tells the two apart.
+ */
+export async function listBusinessClientAdAccounts(
+  accessToken: string,
+  businessId: string
+): Promise<{ accounts: Array<{ id: string; name: string | null }>; complete: boolean }> {
+  const { rows, complete } = await graphGetAll(
+    `/${businessId}/client_ad_accounts`,
+    { fields: "id,name", access_token: accessToken, limit: "200" },
+    { maxPages: AD_ACCOUNT_LIST_PAGES, onCap: "stop" }
+  );
+  return {
+    accounts: rows
+      .filter((r) => r.id)
+      .map((r) => ({ id: String(r.id), name: r.name != null ? String(r.name) : null })),
+    complete,
+  };
+}
+
+/**
+ * One ad account if the token can read it; null when Meta says it can't
+ * (no permission / no such account). Throttles, a dead token and network
+ * errors still throw - "can't tell right now" must not read as "no access".
+ */
+export async function getAdAccountIfReadable(
+  accessToken: string,
+  adAccountId: string
+): Promise<MetaAdAccount | null> {
+  const id = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+  try {
+    const body = await graphGet<{ id?: unknown; name?: unknown; account_status?: unknown; currency?: unknown }>(
+      `/${id}`,
+      { fields: "id,name,account_status,currency", access_token: accessToken }
+    );
+    if (!body.id) return null;
+    return {
+      id: String(body.id),
+      name: String(body.name ?? body.id),
+      account_status: Number(body.account_status ?? 0),
+      currency: String(body.currency ?? ""),
+    };
+  } catch (err) {
+    if (err instanceof MetaAccessError) return null;
+    throw err;
+  }
+}
+
+/** Whether the token can read the business node (true for that business's own system users). */
+export async function canReadBusiness(accessToken: string, businessId: string): Promise<boolean> {
+  try {
+    const body = await graphGet<{ id?: unknown }>(`/${businessId}`, { fields: "id", access_token: accessToken });
+    return String(body.id ?? "") === businessId;
+  } catch {
+    return false;
+  }
+}
+
 /** Who a token belongs to (a person, or a Business Manager system user). */
 export interface MetaIdentity {
   id: string;
