@@ -417,7 +417,14 @@ export async function IntegrationHealthBanner({
             ? "Połączenie wkrótce wygaśnie"
             : "Połączenia wkrótce wygasną"
       }
-      chip={isAgency ? "Widzi tylko agencja" : undefined}
+      // Inside the last week the client gets the same note (with their way out).
+      chip={
+        isAgency
+          ? upcoming.some((e) => e.daysLeft <= EXPIRING_SOON_DAYS)
+            ? "Widzi też klient"
+            : "Widzi tylko agencja"
+          : undefined
+      }
     >
       {upcoming.map((e) => (
         <p key={e.provider}>
