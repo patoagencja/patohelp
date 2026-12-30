@@ -1,12 +1,13 @@
 import { formatInTimeZone } from "date-fns-tz";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { LayoutDashboard } from "lucide-react";
 
 import { AppShell } from "@/components/dashboard/app-shell";
 import { AutoRefresh, LiveStamp } from "@/components/dashboard/auto-refresh";
 import { AutoSync } from "@/components/dashboard/auto-sync";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
+import { ClientHeaderBrand } from "@/components/dashboard/client-header-brand";
 import {
   IntegrationHealthBanner,
   preloadIntegrationHealth,
@@ -21,7 +22,8 @@ import { RefreshButton } from "@/components/dashboard/refresh-button";
 import { Snowfall } from "@/components/dashboard/season/festive";
 import { Toaster } from "@/components/ui/toaster";
 import { isShareViewerEmail } from "@/lib/auth/login-policy";
-import { clientAccentStyle } from "@/lib/dashboard/branding";
+import { clientManifestPath } from "@/lib/branding/manifest";
+import { brandMetadata, clientBrandStyle } from "@/lib/dashboard/branding";
 import {
   getClientBySlug,
   getLastSyncAt,
@@ -33,6 +35,25 @@ import { getClientSeason } from "@/lib/season/load";
 import { createClient } from "@/lib/supabase/server";
 
 import { getSyncStamp } from "./live-actions";
+
+// The client's own tab title, favicon, home-screen name and app manifest
+// ("Sunew · wyniki", their icon, "Zainstaluj aplikację" installs "Sunew").
+// Shares the React-cached client read with the layout below.
+export async function generateMetadata({ params }: { params: { clientSlug: string } }): Promise<Metadata> {
+  const client = await getClientBySlug(params.clientSlug);
+  if (!client) return {};
+  return brandMetadata({
+    name: client.name,
+    manifestPath: clientManifestPath(params.clientSlug),
+    icon: client.appIcon,
+  });
+}
+
+// The phone's browser bar / installed app's status bar in the brand colour.
+export async function generateViewport({ params }: { params: { clientSlug: string } }): Promise<Viewport> {
+  const client = await getClientBySlug(params.clientSlug);
+  return client?.brandColor ? { themeColor: client.brandColor } : {};
+}
 
 // Server Action: sign out and return to the login screen.
 async function signOut() {
@@ -91,19 +112,23 @@ export default async function ClientDashboardLayout({
 
   const clientName = client?.name ?? "Pato";
   const base = `/${params.clientSlug}`;
-  const fallbackMark = (
-    <span className="flex items-center gap-2.5">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-anchor text-anchor-foreground">
-        <LayoutDashboard className="h-4 w-4" />
-      </span>
-      <span className="text-[15px] font-semibold tracking-[-0.02em]">{clientName}</span>
-    </span>
+  const brandMark = (variant: "bar" | "phone") => (
+    <ClientHeaderBrand
+      name={clientName}
+      slug={params.clientSlug}
+      logoUrl={client?.logoUrl ?? null}
+      appIcon={client?.appIcon ?? null}
+      variant={variant}
+    />
   );
 
   return (
-    // --client-accent scopes the client's brand colour to their dashboard.
+    // The client's brand colour (shades for light and dark) and the
+    // white-label switch are scoped to their panel.
     <AppShell
-      style={clientAccentStyle(client?.brandColor)}
+      style={clientBrandStyle(client?.brandColor)}
+      branded={Boolean(client?.brandColor)}
+      whiteLabel={client?.whiteLabel ?? false}
       base={base}
       isEcommerce={isEcommerce}
       isSeasonal={isSeasonal}
@@ -112,30 +137,8 @@ export default async function ClientDashboardLayout({
       // still gets its name in the phone header instead of a blank.
       unlistedPages={isEcommerce ? undefined : [{ href: `${base}/dzis`, label: "Dziś" }]}
       festive={snowing}
-      brand={
-        <ClientBrandMark
-          name={clientName}
-          slug={params.clientSlug}
-          logoUrl={client?.logoUrl}
-          // Built-in SVG wordmarks keep their h-6; uploaded logos get a bit
-          // more room since they often carry padding or a symbol.
-          className="h-6 max-w-[10rem] text-foreground [&:is(img)]:h-8"
-          fallback={fallbackMark}
-        />
-      }
-      phoneBrand={
-        <ClientBrandMark
-          name={clientName}
-          slug={params.clientSlug}
-          logoUrl={client?.logoUrl}
-          className="h-5 max-w-[5.5rem] text-foreground [&:is(img)]:h-6"
-          fallback={
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-anchor text-anchor-foreground">
-              <LayoutDashboard className="h-3.5 w-3.5" />
-            </span>
-          }
-        />
-      }
+      brand={brandMark("bar")}
+      phoneBrand={brandMark("phone")}
       live={
         <LiveStamp
           initialStamp={lastSyncAt}
@@ -174,12 +177,15 @@ export default async function ClientDashboardLayout({
             // the word only fits next to them on the widest screens.
             isAgency ? "hidden md:max-xl:inline" : "hidden md:max-xl:inline xl:inline"
           }
+          agencyMark={!client?.whiteLabel}
           brand={
             client ? (
               <ClientBrandMark
                 name={client.name}
                 slug={params.clientSlug}
                 logoUrl={client.logoUrl}
+                // The show runs on the dark stage.
+                plate="always"
                 className="h-8"
                 fallback={<span className="text-sm font-semibold">{client.name}</span>}
               />

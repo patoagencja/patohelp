@@ -182,12 +182,15 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 export function PresentationMode({
   brand,
+  agencyMark = true,
   className,
   labelClassName = "hidden sm:inline",
 }: {
   /** The client's mark, shown top-left while presenting so the TV shows
    *  whose report this is once the sidebar and header are gone. */
   brand?: React.ReactNode;
+  /** The agency's small mark in the header; off for a white-label panel. */
+  agencyMark?: boolean;
   /** Trigger styling (the 2026 chrome sizes it per breakpoint). */
   className?: string;
   /** Where the "Prezentuj" word shows; the icon always does. */
@@ -445,9 +448,11 @@ export function PresentationMode({
                   · Raport · {month}
                 </span>
                 <span className="flex-1" />
-                <span className="hidden text-[clamp(.9rem,1vw,1.15rem)] text-ink-3 lg:inline">
-                  <AgencyMark />
-                </span>
+                {agencyMark ? (
+                  <span className="hidden text-[clamp(.9rem,1vw,1.15rem)] text-ink-3 lg:inline">
+                    <AgencyMark />
+                  </span>
+                ) : null}
                 <span className="font-mono text-[clamp(.8rem,.95vw,1.1rem)] tabular-nums text-ink-3" aria-live="polite">
                   <span className="sr-only">Slajd </span>
                   <b className="font-medium text-foreground">{position.total > 0 ? pad(position.index + 1) : "–"}</b>
