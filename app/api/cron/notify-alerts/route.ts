@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { NextResponse } from "next/server";
 
+import { runAccessReminders, type ReminderRunResult } from "@/lib/connections/remind";
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { alertDetail, detectAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
 import { isSiteDownSymptom } from "@/lib/alerts/data-flow";
@@ -28,11 +29,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Vercel Cron: detect anomalies + pacing shortfalls and notify each client's
 // configured recipients (email / WhatsApp), respecting their allowed hours and
 // deduplicating so each alert is sent at most once per day (a streak alert
-// once per streak).
+// once per streak). Alongside: the lost-access reminders (an agency identity
+// stopped reading a client's account - lib/connections/remind.ts).
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const WARSAW_TZ = "Europe/Warsaw";
+/** No reminder e-mail starts after this; the response waits for the pass until REMINDERS_WAIT_MS. */
+const REMINDERS_DEADLINE_MS = 80_000;
+const REMINDERS_WAIT_MS = 105_000;
 
 interface Settings {
   client_id: string;
@@ -79,6 +84,14 @@ export async function GET(request: Request) {
   const now = new Date();
   const today = formatInTimeZone(now, WARSAW_TZ, "yyyy-MM-dd");
   const hour = Number(formatInTimeZone(now, WARSAW_TZ, "H"));
+  const startedAt = Date.now();
+
+  // Runs side by side with the alerts below, with its own deadline for
+  // starting new e-mails; never fails the alerts run.
+  const remindersRun: Promise<ReminderRunResult | { error: string }> = runAccessReminders(admin, {
+    now,
+    deadlineMs: startedAt + REMINDERS_DEADLINE_MS,
+  }).catch((err) => ({ error: describeError(err) }));
 
   const { data: settingsRows } = await admin
     .from("notification_settings")
@@ -390,5 +403,16 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, clients_notified: notified, send_failures: sendFailures, errors });
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  const reminders = await Promise.race([
+    remindersRun,
+    new Promise<{ error: string }>((resolve) => {
+      waitTimer = setTimeout(
+        () => resolve({ error: "still running at the response deadline" }),
+        Math.max(0, startedAt + REMINDERS_WAIT_MS - Date.now())
+      );
+    }),
+  ]).finally(() => clearTimeout(waitTimer));
+
+  return NextResponse.json({ ok: true, clients_notified: notified, send_failures: sendFailures, errors, access_reminders: reminders });
 }
