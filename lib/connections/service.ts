@@ -11,8 +11,11 @@ import {
   usesIdentity,
   type CheckedAsset,
   type Viewer,
+  type VisibleAsset,
 } from "@/lib/connections/attach";
-import { assetKey, displayAssetId, type ConnectionProvider } from "@/lib/connections/ids";
+import { assetKey, CONNECTION_LABEL, displayAssetId, type ConnectionProvider } from "@/lib/connections/ids";
+import { clientAttachedEmail } from "@/lib/connections/reminders";
+import { agencyRecipientsFor } from "@/lib/connections/remind";
 import { clearRecoveredLosses, logConnection, takeCheckSlot } from "@/lib/connections/state";
 import {
   IdentityMissingError,
@@ -22,6 +25,7 @@ import {
 } from "@/lib/connections/visibility";
 import { decrypt, encrypt } from "@/lib/integrations/encryption";
 import { selectedGa4Properties } from "@/lib/integrations/ga4-merge";
+import { sendEmail } from "@/lib/notify/send";
 
 // "Sprawdź" and "Zapisz" on the Połączenia page, after the caller's guard
 // (agency user, or a client user of exactly `clientId`). Everything a client
@@ -198,6 +202,37 @@ async function kickSync(provider: ConnectionProvider, clientId: string): Promise
 }
 
 /**
+ * Every account a client adds themselves goes in front of a person at the
+ * agency: the identities read every client's accounts, so the rules can only
+ * prove the client knew the id and nobody else syncs it. Best effort.
+ */
+async function tellAgency(
+  admin: SupabaseClient,
+  clientId: string,
+  provider: ConnectionProvider,
+  added: VisibleAsset[]
+): Promise<void> {
+  if (!added.length || !process.env.RESEND_API_KEY || !process.env.NOTIFY_FROM_EMAIL) return;
+  try {
+    const [to, { data: client }] = await Promise.all([
+      agencyRecipientsFor(admin, clientId),
+      admin.from("clients").select("name, slug").eq("id", clientId).maybeSingle(),
+    ]);
+    if (!to.length || !client) return;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
+    const mail = clientAttachedEmail({
+      clientName: String(client.name),
+      providerLabel: CONNECTION_LABEL[provider],
+      assets: added.map((a) => ({ name: a.name, id: displayAssetId(provider, a.id) })),
+      panelUrl: appUrl ? `${appUrl}/${encodeURIComponent(String(client.slug))}/polaczenia` : null,
+    });
+    await sendEmail(to, mail.subject, mail.html, mail.text);
+  } catch (err) {
+    console.warn("[connections] agency FYI not sent", err instanceof Error ? err.message : "error");
+  }
+}
+
+/**
  * "Zapisz": add the picked assets to the client's integration through the
  * agency identity (re-verified here - the picks come from the browser).
  * Add-only; switching to the identity only when it reads everything the
@@ -286,8 +321,11 @@ export async function runAttach(
     return { ok: false, error: "Nie udało się zapisać - spróbuj ponownie." };
   }
 
+  // Ids, never tokens: who added what is the audit trail.
   console.info(
-    `[connections] ${input.provider} for client ${input.clientId}: +${plan.add.length} by ${input.viewer}${plan.switchIdentity ? ", moved to the agency identity" : ""}`
+    `[connections] ${input.provider} for client ${input.clientId}: +${plan.add.length} by ${input.viewer}` +
+      `${plan.add.length ? ` (${plan.add.map((a) => a.id).join(", ")})` : ""}` +
+      `${plan.switchIdentity ? ", moved to the agency identity" : ""}`
   );
   const readable = new Set(
     [...stored.selected.map((s) => s.id), ...plan.add.map((a) => a.id)].map(assetKey).filter((k) => vis.visible.has(k))
@@ -300,6 +338,7 @@ export async function runAttach(
     }),
     clearRecoveredLosses(admin, input.clientId, input.provider, readable),
     kickSync(input.provider, input.clientId),
+    input.viewer === "client" ? tellAgency(admin, input.clientId, input.provider, plan.add) : Promise.resolve(),
   ]);
   return { ok: true, added: plan.add.length, switched: plan.switchIdentity };
 }

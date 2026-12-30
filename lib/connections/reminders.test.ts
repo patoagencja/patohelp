@@ -6,6 +6,7 @@ import {
   agencyAssignEmail,
   agencyFyiEmail,
   agencyRecipients,
+  clientAttachedEmail,
   clientRecipients,
   confirmedLosses,
   LOSS_CONFIRM_MS,
@@ -187,6 +188,19 @@ test("the agency's assign e-mail carries the steps", () => {
   assert.match(mail.subject, /^Do przypisania: DRE/);
   assert.match(mail.text, /1\. Przypisz zasoby/);
   assert.match(mail.text, /Klient nie musi nic robić/);
+});
+
+test("the agency hears about every account a client added themselves", () => {
+  const mail = clientAttachedEmail({
+    clientName: "DRE",
+    providerLabel: "Google Ads",
+    assets: [{ name: "DRE 2025", id: "123-456-7890" }],
+    panelUrl: "https://dashboard.example.com/dre/polaczenia",
+  });
+  assert.equal(mail.subject, "FYI: DRE sam podłączył Google Ads");
+  assert.match(mail.text, /„DRE 2025” \(123-456-7890\)/);
+  assert.match(mail.text, /usuń je w Ustawieniach/);
+  assert.match(mail.html, /dashboard\.example\.com\/dre\/polaczenia/);
 });
 
 test("Polish address counts", () => {

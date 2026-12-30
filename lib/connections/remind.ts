@@ -90,13 +90,33 @@ function readCreds(encrypted: unknown): Record<string, unknown> | null {
   }
 }
 
-function agencyDomains(): string[] {
+/** Agency mailboxes: the auto-provisioned agency domains plus the login allow-list. */
+export function agencyDomains(): string[] {
   const login = allowedLoginDomains();
   return [...new Set([...AGENCY_DOMAINS, ...(login === "*" ? [] : login)])];
 }
 
 const listOf = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+
+/** Who at the agency gets a client's FYIs (AGENCY_NOTIFY_EMAIL, else agency addresses on its lists). */
+export async function agencyRecipientsFor(admin: SupabaseClient, clientId: string): Promise<string[]> {
+  const [settings, digest] = await Promise.all([
+    admin.from("notification_settings").select("email_enabled, emails").eq("client_id", clientId).maybeSingle(),
+    admin
+      .from("notification_settings")
+      .select("weekly_digest_enabled, weekly_digest_emails")
+      .eq("client_id", clientId)
+      .maybeSingle(),
+  ]);
+  const s = settings.data as { email_enabled?: boolean; emails?: unknown } | null;
+  const d = (digest.error ? null : digest.data) as { weekly_digest_enabled?: boolean; weekly_digest_emails?: unknown } | null;
+  return agencyRecipients({
+    configured: (process.env.AGENCY_NOTIFY_EMAIL ?? "").split(","),
+    lists: [s?.email_enabled ? listOf(s.emails) : [], d?.weekly_digest_enabled ? listOf(d.weekly_digest_emails) : []],
+    agencyDomains: agencyDomains(),
+  });
+}
 
 export async function runAccessReminders(
   admin: SupabaseClient,

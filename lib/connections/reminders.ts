@@ -297,6 +297,32 @@ export function agencyFyiEmail(input: {
   return { subject: title, text, html };
 }
 
+/**
+ * To the agency when a client user added accounts themselves. Our
+ * identities read every client's accounts, so the attach rules can prove
+ * only that the client knew the id and that no other client syncs it; this
+ * puts every client-made addition in front of a person.
+ */
+export function clientAttachedEmail(input: {
+  clientName: string;
+  providerLabel: string;
+  assets: Array<{ name: string | null; id: string }>;
+  panelUrl: string | null;
+}): EmailContent {
+  const list = input.assets.map(assetPhrase).join(", ");
+  const title = `FYI: ${input.clientName} sam podłączył ${input.providerLabel}`;
+  const { text, html } = render({
+    title,
+    paragraphs: [
+      `Osoba z ${input.clientName} dodała w Połączeniach: ${list}. Dane pobierzemy przez dostęp agencji.`,
+      "Jeśli to nie jest konto tego klienta, usuń je w Ustawieniach klienta (Integracje).",
+    ],
+    link: input.panelUrl ? { href: input.panelUrl, label: "Zobacz połączenia klienta" } : null,
+    footer: "Wysłane automatycznie przez Kaleido.",
+  });
+  return { subject: title, text, html };
+}
+
 /** To the agency, Meta only: the account is still shared with us, the system user just lacks the assignment. */
 export function agencyAssignEmail(input: {
   clientName: string;
