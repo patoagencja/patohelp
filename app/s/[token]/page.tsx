@@ -30,7 +30,7 @@ import {
   type TrendPoint,
 } from "@/lib/dashboard/metrics";
 import type { AiSummary, ClientEvent } from "@/lib/dashboard/overview";
-import { clientAccentStyle, getClientBranding } from "@/lib/dashboard/branding";
+import { clientBrandStyle, getClientBranding } from "@/lib/dashboard/branding";
 import { buildStory } from "@/lib/dashboard/story";
 import { getEngagementYoY } from "@/lib/dashboard/yoy";
 import { getMonthPacing } from "@/lib/ecom/insights";
@@ -249,7 +249,10 @@ export default async function SharedOverviewPage({
     // under the content, above this wrapper's own background.
     <div
       className="relative isolate min-h-screen bg-background"
-      style={clientAccentStyle(branding.brandColor)}
+      // The client's brand shades and white-label switch, as in their panel.
+      style={clientBrandStyle(branding.brandColor)}
+      data-brand={branding.brandColor ? "" : undefined}
+      data-white-label={branding.whiteLabel ? "" : undefined}
     >
       <Sky />
       <AgencyWatermark />
@@ -267,6 +270,7 @@ export default async function SharedOverviewPage({
           name={client.name}
           slug={client.slug}
           logoUrl={branding.logoUrl}
+          plate="dark"
           className="h-9 max-w-[10rem] shrink-0 text-foreground [&:not(img)]:h-6"
           fallback={null}
         />
@@ -274,16 +278,19 @@ export default async function SharedOverviewPage({
           <p className="truncate text-[15px] font-semibold tracking-[-0.015em]">{client.name}</p>
           <p className="flex items-center gap-1.5 text-xs text-ink-3">
             <span className="ping ping-still" aria-hidden />
-            Podgląd tylko do odczytu · przygotowane przez Pato
+            Podgląd tylko do odczytu
+            {branding.whiteLabel ? null : <span data-agency-mark> · przygotowane przez Pato</span>}
           </p>
         </div>
         <span className="flex-1" />
         <PresentationMode
+          agencyMark={!branding.whiteLabel}
           brand={
             <ClientBrandMark
               name={client.name}
               slug={client.slug}
               logoUrl={branding.logoUrl}
+              plate="always"
               className="h-8"
               fallback={<span className="text-sm font-semibold">{client.name}</span>}
             />
