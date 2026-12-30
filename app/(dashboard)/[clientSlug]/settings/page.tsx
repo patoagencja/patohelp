@@ -473,7 +473,19 @@ export default async function SettingsPage({
         <SettingsHeading
           kicker="Ustawienia · Integracje"
           title="Integracje"
-          description="Połącz konta reklamowe i zaznacz, które należą do tego klienta."
+          description={
+            <>
+              Połącz konta reklamowe i zaznacz, które należą do tego klienta. Klient może też sam
+              dodać dostęp naszej agencji (bez logowania, nie wygasa) w{" "}
+              <Link
+                href={`/${params.clientSlug}/polaczenia`}
+                className="font-medium text-foreground underline underline-offset-2"
+              >
+                Połączeniach
+              </Link>
+              .
+            </>
+          }
         />
         <div className="grid gap-4 md:grid-cols-2">
           {PROVIDERS.map((provider) => {
