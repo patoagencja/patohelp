@@ -3,22 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { BrandingFetchError, fetchBrandingFromWebsite } from "@/lib/branding/fetch";
+import { appIconFrom, appIconProblem, type AppIcon } from "@/lib/branding/app-icon";
+import { BrandingFetchError, fetchBrandingFromWebsite, fetchImageInfo } from "@/lib/branding/fetch";
 import type { ColorCandidate, LogoCandidate } from "@/lib/branding/parse";
 import { URL_PROBLEM_MESSAGE, WEBSITE_URL_MAX, parseWebsiteUrl } from "@/lib/branding/website";
 import { BRAND_COLOR_RE, LOGO_URL_MAX, safeLogoUrl } from "@/lib/dashboard/branding";
 import { requireAgencyClientAccess } from "@/lib/integrations/guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Empty string = "no custom value" (reset to the default look).
-const LogoUrl = z
-  .string()
-  .trim()
-  .max(LOGO_URL_MAX, `Link może mieć maksymalnie ${LOGO_URL_MAX} znaków.`)
-  .refine((v) => v === "" || safeLogoUrl(v) !== null, {
-    message: "Wklej pełny link zaczynający się od https://",
-  })
-  .transform((v) => (v === "" ? null : safeLogoUrl(v)));
+// Empty string = "no custom value" (reset to the default look). https only:
+// the value lands in <img src>, <link href> and the public manifest.
+const HttpsUrl = (what: string) =>
+  z
+    .string()
+    .trim()
+    .max(LOGO_URL_MAX, `${what}: link może mieć maksymalnie ${LOGO_URL_MAX} znaków.`)
+    .refine((v) => v === "" || safeLogoUrl(v) !== null, {
+      message: `${what}: wklej pełny link zaczynający się od https://`,
+    })
+    .transform((v) => (v === "" ? null : safeLogoUrl(v)));
 
 const BrandColor = z
   .string()
@@ -30,36 +33,91 @@ const BrandColor = z
 
 const Input = z.object({
   clientSlug: z.string().min(1).max(100),
-  logoUrl: LogoUrl,
+  logoUrl: HttpsUrl("Logo"),
+  iconUrl: HttpsUrl("Ikona"),
   brandColor: BrandColor,
+  // Omitted = leave the switch as it is (the website fetch's quick save).
+  whiteLabel: z.boolean().optional(),
 });
 
-export type BrandingResult = { ok: true } | { ok: false; error: string };
+export type BrandingResult =
+  | {
+      ok: true;
+      /** Polish, for a second toast (e.g. "the logo can't be the app icon"). */
+      notes: string[];
+      /** What the tab and the phone show now; null = Kaleido's icons. */
+      appIcon: AppIcon | null;
+    }
+  | { ok: false; error: string };
+
+const isMissingColumn = (code: string | undefined) => code === "42703" || code === "PGRST204";
 
 /**
- * Save the client's logo and accent colour (agency only). Both fields are
- * always sent together, so a reset is just saving an empty value.
+ * Save the client's look (agency only): logo, optional separate app icon,
+ * brand colour and the white-label switch, always together, so a reset is
+ * just saving empty values.
+ *
+ * The app icon is checked here, once: the image is fetched (SSRF-safe, like
+ * the website fetch) and its real format and size read, because a manifest
+ * that promises a square PNG and serves a wide wordmark makes Chrome refuse
+ * to install the app. A separate icon must pass; a logo that happens to be
+ * square becomes the icon too; anything else keeps Kaleido's icons.
  */
 export async function saveClientBranding(input: {
   clientSlug: string;
   logoUrl: string;
+  iconUrl?: string;
   brandColor: string;
+  whiteLabel?: boolean;
 }): Promise<BrandingResult> {
-  const parsed = Input.safeParse(input);
+  const parsed = Input.safeParse({ ...input, iconUrl: input.iconUrl ?? "" });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Nieprawidłowe dane." };
   }
-  const { clientSlug, logoUrl, brandColor } = parsed.data;
+  const { clientSlug, logoUrl, iconUrl, brandColor, whiteLabel } = parsed.data;
 
   const access = await requireAgencyClientAccess(clientSlug);
   if (!access.ok) return { ok: false, error: "Brak uprawnień do tego klienta." };
 
+  const notes: string[] = [];
+  let appIcon: AppIcon | null = null;
+  if (iconUrl) {
+    const info = await fetchImageInfo(iconUrl);
+    const problem = appIconProblem(info);
+    if (problem) return { ok: false, error: `Ikona: ${problem}` };
+    appIcon = appIconFrom(iconUrl, info, "icon");
+  } else if (logoUrl) {
+    appIcon = appIconFrom(logoUrl, await fetchImageInfo(logoUrl), "logo");
+    if (!appIcon) {
+      notes.push(
+        "Logo nie nadaje się na ikonę karty i aplikacji na telefonie (potrzebny kwadrat PNG, WebP albo SVG, min. 144 px) - zostaje ikona Kaleido. Możesz wkleić osobną ikonę."
+      );
+    }
+  }
+
   // clients only has a SELECT policy (0002), so writes go through the
   // service role - and only after the agency guard above.
-  const { error } = await createAdminClient()
+  const admin = createAdminClient();
+  let { error } = await admin
     .from("clients")
-    .update({ logo_url: logoUrl, brand_color: brandColor })
+    .update({
+      logo_url: logoUrl,
+      brand_color: brandColor,
+      app_icon: appIcon,
+      ...(whiteLabel === undefined ? {} : { white_label: whiteLabel }),
+    })
     .eq("id", access.clientId);
+  if (error && isMissingColumn(error.code)) {
+    // Migration 0048 not run yet: the logo and the colour still save.
+    ({ error } = await admin
+      .from("clients")
+      .update({ logo_url: logoUrl, brand_color: brandColor })
+      .eq("id", access.clientId));
+    if (!error) {
+      appIcon = null;
+      notes.push("Ikona i white label zapiszą się po uruchomieniu w Supabase migracji 0048_client_app_icon_white_label.sql.");
+    }
+  }
   if (error) {
     // Missing column (Postgres 42703 / PostgREST schema cache PGRST204):
     // migration 0031 hasn't been run yet.
@@ -74,8 +132,32 @@ export async function saveClientBranding(input: {
     };
   }
 
-  // The logo sits in the shared layout (sidebar) of every client page.
+  // The logo, colour and icon sit in the shared layout of every client page.
   revalidatePath(`/${clientSlug}`, "layout");
+  return { ok: true, notes, appIcon };
+}
+
+/**
+ * "Przywróć wygląd Kaleido": no logo, no colour, Kaleido's icons and the
+ * agency mark back (agency only). The website address stays - the site
+ * guard watches it.
+ */
+export async function resetClientBranding(input: { clientSlug: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  const slug = z.string().min(1).max(100).safeParse(input.clientSlug);
+  if (!slug.success) return { ok: false, error: "Nieprawidłowe dane." };
+  const access = await requireAgencyClientAccess(slug.data);
+  if (!access.ok) return { ok: false, error: "Brak uprawnień do tego klienta." };
+
+  const admin = createAdminClient();
+  let { error } = await admin
+    .from("clients")
+    .update({ logo_url: null, brand_color: null, app_icon: null, white_label: false })
+    .eq("id", access.clientId);
+  if (error && isMissingColumn(error.code)) {
+    ({ error } = await admin.from("clients").update({ logo_url: null, brand_color: null }).eq("id", access.clientId));
+  }
+  if (error) return { ok: false, error: "Nie udało się przywrócić wyglądu. Spróbuj ponownie." };
+  revalidatePath(`/${access.clientSlug}`, "layout");
   return { ok: true };
 }
 
@@ -101,7 +183,7 @@ export interface BrandingPreview {
   siteName: string | null;
   finalUrl: string;
   notes: string[];
-  logoCandidates: Array<Pick<LogoCandidate, "url" | "kind" | "confidence" | "label">>;
+  logoCandidates: Array<Pick<LogoCandidate, "url" | "kind" | "confidence" | "label" | "size">>;
   colorCandidates: Array<Pick<ColorCandidate, "color" | "source" | "label">>;
 }
 
@@ -144,7 +226,13 @@ export async function fetchBrandingPreview(input: {
         siteName: result.siteName,
         finalUrl: result.finalUrl,
         notes: result.notes,
-        logoCandidates: result.logoCandidates.map(({ url, kind, confidence, label }) => ({ url, kind, confidence, label })),
+        logoCandidates: result.logoCandidates.map(({ url, kind, confidence, label, size }) => ({
+          url,
+          kind,
+          confidence,
+          label,
+          size,
+        })),
         colorCandidates: result.colorCandidates.map(({ color, source, label }) => ({ color, source, label })),
       },
     };

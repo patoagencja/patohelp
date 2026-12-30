@@ -7,6 +7,7 @@ import zlib from "node:zlib";
 
 import { safeLogoUrl } from "@/lib/dashboard/branding";
 
+import { sniffImage, type ImageInfo } from "./app-icon";
 import {
   COLOR_RANK,
   RANK,
@@ -458,6 +459,35 @@ async function verifyLogos(candidates: LogoCandidate[], notes: string[]): Promis
     notes.push("Nie udało się sprawdzić części grafik (strona blokuje boty) - obejrzyj podgląd przed zapisem.");
   }
   return ok.slice(0, MAX_PREVIEW_LOGOS);
+}
+
+// Enough for any raster header and an SVG's root tag; JPEG frame headers can
+// sit behind a large EXIF block, hence not just the first few bytes.
+const MAX_IMAGE_PROBE_BYTES = 256 * 1024;
+
+/**
+ * The real format and pixel size of an image URL (app icon check on save),
+ * through the same SSRF-safe GET as the page fetch. Null when the URL
+ * doesn't answer with an image we can read.
+ */
+export async function fetchImageInfo(rawUrl: string): Promise<ImageInfo | null> {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  try {
+    const res = await safeGet(url, {
+      accept: "image/avif,image/webp,image/svg+xml,image/png,image/*;q=0.8,*/*;q=0.5",
+      maxBytes: MAX_IMAGE_PROBE_BYTES,
+    });
+    // Soft-404s come back as 200 text/html: the sniffer refuses those.
+    if (res.status !== 200) return null;
+    return sniffImage(new Uint8Array(res.body.buffer, res.body.byteOffset, res.body.byteLength));
+  } catch {
+    return null;
+  }
 }
 
 async function fetchManifest(manifestUrl: string) {
