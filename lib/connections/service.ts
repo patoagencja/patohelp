@@ -85,17 +85,22 @@ async function readIntegration(
   return { exists: !!data, accountIds, credentials, selected };
 }
 
-/** Assets other clients sync (by asset key), with the client's name. */
+/**
+ * Assets other clients sync (by asset key), with the client's name. Throws
+ * when it can't be read: an empty answer would let a client attach another
+ * client's account, so a failed read must stop the save, not pass it.
+ */
 async function takenElsewhere(
   admin: SupabaseClient,
   clientId: string,
   provider: ConnectionProvider
 ): Promise<Map<string, string>> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("integrations")
     .select("client_id, account_ids")
     .eq("provider", provider)
     .neq("client_id", clientId);
+  if (error) throw new Error(error.message);
   const byKey = new Map<string, string>();
   const owners = new Map<string, string[]>();
   for (const row of data ?? []) {
@@ -155,7 +160,12 @@ export async function runCheck(
     return { ok: false, error: identityError(err) };
   }
 
-  const taken = await takenElsewhere(admin, input.clientId, input.provider);
+  let taken: Map<string, string>;
+  try {
+    taken = await takenElsewhere(admin, input.clientId, input.provider);
+  } catch {
+    return { ok: false, error: "Nie udało się teraz sprawdzić - spróbuj ponownie za chwilę." };
+  }
   const assets = classifyCheck({
     viewer: input.viewer,
     typed: input.typed,
@@ -263,7 +273,12 @@ export async function runAttach(
     return { ok: false, error: identityError(err) };
   }
 
-  const taken = await takenElsewhere(admin, input.clientId, input.provider);
+  let taken: Map<string, string>;
+  try {
+    taken = await takenElsewhere(admin, input.clientId, input.provider);
+  } catch {
+    return { ok: false, error: "Nie udało się zapisać - spróbuj ponownie za chwilę." };
+  }
   const identityChanges = !usesIdentity(input.provider, stored.credentials, vis.credentials);
   const plan = planAttach({
     viewer: input.viewer,
