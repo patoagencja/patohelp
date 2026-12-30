@@ -1,30 +1,22 @@
-import { cache, Fragment } from "react";
+import { cache } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  CircleAlert,
-  PauseCircle,
-  RefreshCw,
-  type LucideIcon,
-} from "lucide-react";
 
+import { HealthNotice } from "@/components/dashboard/health-notice";
 import { CONNECTION_PROVIDERS } from "@/lib/connections/ids";
 import { confirmedLosses, type LossState } from "@/lib/connections/reminders";
 import { readLossState } from "@/lib/connections/state";
 import { EXPIRING_SOON_DAYS } from "@/lib/connections/status";
+import { healthNotices } from "@/lib/dashboard/health-notice";
 import {
   getExpiringTokens,
   getIdleAdSources,
   getPartialSyncFailures,
   getUnhealthyIntegrations,
   PROVIDER_LABEL,
-  type IdleAdSource,
-  type PartialSyncFailure,
   type ProviderHealth,
 } from "@/lib/dashboard/integration-health";
 import { isMetaSessionInvalidated } from "@/lib/integrations/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cn } from "@/lib/utils";
 
 // Per-request memo: the layout starts the health read as soon as it knows the
 // client (preloadIntegrationHealth), and the banner - which only renders after
@@ -64,7 +56,7 @@ export const RECONNECT_PATH: Partial<Record<ProviderHealth["provider"], string>>
   tiktok_ads: "/api/integrations/tiktok/connect",
 };
 
-const LINK = "font-medium text-foreground underline underline-offset-2";
+const LINK = "font-medium text-foreground underline underline-offset-2 transition-colors hover:text-primary";
 
 function advice(h: ProviderHealth, clientSlug: string): React.ReactNode {
   const reconnect = RECONNECT_PATH[h.provider];
@@ -205,106 +197,30 @@ function advice(h: ProviderHealth, clientSlug: string): React.ReactNode {
   );
 }
 
-/**
- * One health note (Stany board): a soft rounded strip inside the page
- * gutters with an icon tile, an optional bold title + "Widzi tylko
- * agencja" chip, and the details. Presentational; exported so states can be
- * previewed without a database.
- */
-export function HealthNote({
-  tone,
-  icon: Icon,
-  title,
-  chip,
-  role,
-  children,
-}: {
-  tone: "warning" | "neutral";
-  icon: LucideIcon;
-  title?: React.ReactNode;
-  chip?: string;
-  role?: "status";
-  children: React.ReactNode;
-}) {
+/** Provider errors can be long (five accounts joined); for the list, 300 characters. */
+function shortError(message: string, max = 300): string {
+  return message.length > max ? `${message.slice(0, max)}…` : message;
+}
+
+/** One entry of the agency's technical list. */
+function DetailRow({ label, chip, children }: { label: string; chip?: string; children: React.ReactNode }) {
   return (
-    <div
-      role={role}
-      className={cn(
-        "mx-4 mt-4 flex items-start gap-3.5 rounded-[22px] py-3.5 pl-3.5 pr-4 sm:mx-6 sm:pl-[18px] print:hidden",
-        tone === "warning" ? "bg-warning-soft" : "bg-chip"
-      )}
-    >
-      <span
-        className={cn(
-          "grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-card shadow-card dark:bg-chip dark:shadow-none",
-          tone === "warning" ? "text-warning" : "text-ink-2"
-        )}
-      >
-        <Icon className="h-[18px] w-[18px]" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1 space-y-1 pt-0.5 text-sm leading-relaxed text-ink-2">
-        {title || chip ? (
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            {title ? <p className="text-[15px] font-semibold text-foreground">{title}</p> : null}
-            {chip ? (
-              <span className="inline-flex h-6 items-center rounded-full bg-card px-2.5 text-xs font-semibold text-ink-2 dark:bg-chip">
-                {chip}
-              </span>
-            ) : null}
-          </div>
+    <li className="space-y-1 py-2.5 first:pt-0 last:pb-0">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-medium text-foreground">{label}</span>
+        {chip ? (
+          <span className="inline-flex h-5 items-center rounded-full bg-chip px-2 text-[11px] font-medium text-ink-2">{chip}</span>
         ) : null}
-        {children}
-      </div>
-    </div>
+      </p>
+      <div className="leading-relaxed">{children}</div>
+    </li>
   );
 }
 
-/** Provider errors can be long (five accounts joined); one line is enough. */
-function shortError(message: string): string {
-  return message.length > 160 ? `${message.slice(0, 160)}…` : message;
-}
-
-/**
- * The calm notes about WORKING sources: an ad platform with nothing running
- * (so an empty chart doesn't read as a broken sync) and, for us, accounts that
- * error inside an otherwise fine sync.
- */
-function QuietNotes({
-  idle,
-  partial,
-}: {
-  idle: IdleAdSource[];
-  partial: PartialSyncFailure[];
-}) {
-  return (
-    <>
-      {idle.length ? (
-        // One strip however many sources are quiet: reassurance, not an alarm.
-        <HealthNote tone="neutral" icon={PauseCircle}>
-          <p>
-            {idle.map((s, i) => (
-              <Fragment key={s.provider}>
-                {i > 0 ? "; " : null}
-                <span className="font-medium text-foreground">{s.label}</span>: od {s.daysIdle}{" "}
-                dni żadna reklama się nie wyświetla
-              </Fragment>
-            ))}{" "}
-            - dane spływają normalnie, kampanie są po prostu wstrzymane.
-          </p>
-        </HealthNote>
-      ) : null}
-      {partial.length ? (
-        <HealthNote tone="neutral" icon={CircleAlert} chip="Widzi tylko agencja">
-          {partial.map((p) => (
-            <p key={p.provider} className="break-words">
-              <span className="font-medium text-foreground">{p.label}</span>: część
-              kont zwraca błąd: {shortError(p.error)}
-            </p>
-          ))}
-        </HealthNote>
-      ) : null}
-    </>
-  );
+/** The raw provider message: what tells an expired token from a key / env / limit problem. */
+function ErrorLine({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p className="break-words font-mono text-[11.5px] leading-relaxed text-muted-foreground">{shortError(message)}</p>;
 }
 
 /** Lost-access entries the reminder cron confirmed (report_cache; never throws). */
@@ -336,7 +252,9 @@ function clientLosses(state: LossState): Map<ProviderHealth["provider"], string[
 /**
  * Warns when a configured integration has stopped delivering data. The header's
  * "Zaktualizowano X temu" shows the newest success across ALL providers, so one
- * dead source stays invisible there - this names it explicitly instead.
+ * dead source stays invisible there - this names it instead, as one compact
+ * line (lib/dashboard/health-notice.ts): a count and "Szczegóły" with the
+ * technical list for the agency, a calm sentence for the client.
  */
 export async function IntegrationHealthBanner({
   clientId,
@@ -369,151 +287,99 @@ export async function IntegrationHealthBanner({
       (isAgency || e.daysLeft <= EXPIRING_SOON_DAYS)
   );
   // A provider already named as broken or catching up gets just that message.
-  const quietNotes = (
-    <QuietNotes
-      idle={idleSources.filter((s) => !health.some((u) => u.provider === s.provider))}
-      partial={partialFailures.filter((p) => !health.some((u) => u.provider === p.provider))}
-    />
-  );
-
-  const catchingUpNote = catchingUp.length ? (
-    <HealthNote tone="neutral" icon={RefreshCw}>
-      {catchingUp.map((h) => (
-        <p key={h.provider}>
-          <span className="font-medium text-foreground">{h.label}</span>: połączone
-          ponownie - brakujące dane dociągniemy przy najbliższej synchronizacji
-          (zwykle do 30 min).
-        </p>
-      ))}
-    </HealthNote>
-  ) : null;
-
+  const idle = idleSources.filter((s) => !health.some((u) => u.provider === s.provider));
+  const partial = partialFailures.filter((p) => !health.some((u) => u.provider === p.provider));
   // Lost access to some accounts of a source that otherwise still syncs.
   const partialLosses = [...losses].filter(([provider]) => !unhealthy.some((u) => u.provider === provider));
-  const lossNote = partialLosses.length ? (
-    <HealthNote tone="warning" icon={AlertTriangle} title="Kaleido stracił dostęp do części kont">
-      {partialLosses.map(([provider, names]) => (
-        <p key={provider}>
-          <span className="font-medium text-foreground">{PROVIDER_LABEL[provider]}</span>: {names.join(", ")} -{" "}
-          <Link href={connections} className={LINK}>
-            dodajcie dostęp ponownie w Połączeniach
-          </Link>
-          .
-        </p>
-      ))}
-    </HealthNote>
-  ) : null;
 
-  const upcomingNote = upcoming.length ? (
-    <HealthNote
-      tone="warning"
-      icon={AlertTriangle}
-      title={
-        isAgency
-          ? upcoming.length === 1
-            ? "Token wkrótce wygaśnie"
-            : "Tokeny wkrótce wygasną"
-          : upcoming.length === 1
-            ? "Połączenie wkrótce wygaśnie"
-            : "Połączenia wkrótce wygasną"
-      }
-      // Inside the last week the client gets the same note (with their way out).
-      chip={
-        isAgency
-          ? upcoming.some((e) => e.daysLeft <= EXPIRING_SOON_DAYS)
-            ? "Widzi też klient"
-            : "Widzi tylko agencja"
-          : undefined
-      }
-    >
+  const lines = healthNotices({
+    agency: isAgency,
+    connectionsHref: connections,
+    broken: unhealthy.map((h) => ({
+      label: h.label,
+      // The client can fix their side themselves: what to grant and a
+      // "Sprawdź" live on the Połączenia page.
+      clientFixable: (CONNECTION_PROVIDERS as readonly string[]).includes(h.provider),
+      lostByClient: losses.has(h.provider),
+    })),
+    catchingUp: catchingUp.map((h) => h.label),
+    lost: partialLosses.map(([provider]) => PROVIDER_LABEL[provider]),
+    expiring: upcoming.map((e) => ({ label: e.label, daysLeft: e.daysLeft })),
+    idle: idle.map((s) => ({ label: s.label, daysIdle: s.daysIdle })),
+    partial: partial.map((p) => p.label),
+  });
+  if (!lines.length) return null;
+
+  // The agency's technical list, behind "Szczegóły": every source with what
+  // is wrong, how long, the way to fix it and the raw provider error.
+  const details = isAgency ? (
+    <ul className="divide-y divide-[var(--line)]">
+      {unhealthy.map((h) => (
+        <DetailRow key={h.provider} label={h.label} chip={losses.has(h.provider) ? "Widzi też klient" : undefined}>
+          <p>
+            {since(h)}
+            {attempt(h) ? ` (${attempt(h)})` : ""}, {advice(h, clientSlug)}
+          </p>
+          {losses.has(h.provider) ? (
+            <p>
+              Klient zabrał dostęp do: {losses.get(h.provider)!.join(", ")} - dostał instrukcję w Połączeniach.
+            </p>
+          ) : null}
+          <ErrorLine message={h.lastError} />
+        </DetailRow>
+      ))}
+      {partialLosses.map(([provider, names]) => (
+        <DetailRow key={`loss-${provider}`} label={PROVIDER_LABEL[provider]} chip="Widzi też klient">
+          <p>
+            Kaleido stracił dostęp do: {names.join(", ")} - klient musi dodać go ponownie (
+            <Link href={connections} className={LINK}>
+              instrukcja w Połączeniach
+            </Link>
+            ).
+          </p>
+        </DetailRow>
+      ))}
       {upcoming.map((e) => (
-        <p key={e.provider}>
-          <span className="font-medium text-foreground">{e.label}</span>:{" "}
-          {isAgency ? "token wygaśnie" : "połączenie wygaśnie"} za {e.daysLeft}{" "}
-          {e.daysLeft === 1 ? "dzień" : "dni"} -{" "}
-          {isAgency ? (
+        <DetailRow
+          key={`exp-${e.provider}`}
+          label={e.label}
+          chip={e.daysLeft <= EXPIRING_SOON_DAYS ? "Widzi też klient" : "Widzi tylko agencja"}
+        >
+          <p>
+            token wygaśnie za {e.daysLeft} {e.daysLeft === 1 ? "dzień" : "dni"} -{" "}
             <Link href={`/${clientSlug}/settings#meta-system-token`} className={LINK}>
               wklej token, który nie wygasa
             </Link>
-          ) : (
-            <Link href={connections} className={LINK}>
-              zobacz w Połączeniach, jak ustawić je na stałe
-            </Link>
-          )}
-          , żeby dane się nie urwały.
-        </p>
+            , żeby dane się nie urwały.
+          </p>
+        </DetailRow>
       ))}
-    </HealthNote>
+      {catchingUp.map((h) => (
+        <DetailRow key={`up-${h.provider}`} label={h.label}>
+          <p>połączone ponownie - brakujące dane dociągniemy przy najbliższej synchronizacji (zwykle do 30 min).</p>
+        </DetailRow>
+      ))}
+      {partial.map((p) => (
+        <DetailRow key={`part-${p.provider}`} label={p.label} chip="Widzi tylko agencja">
+          <p>część kont zwraca błąd, reszta synchronizuje się normalnie.</p>
+          <ErrorLine message={p.error} />
+        </DetailRow>
+      ))}
+      {idle.map((s) => (
+        <DetailRow key={`idle-${s.provider}`} label={s.label}>
+          <p>od {s.daysIdle} dni żadna reklama się nie wyświetla - dane spływają normalnie, kampanie są po prostu wstrzymane.</p>
+        </DetailRow>
+      ))}
+    </ul>
   ) : null;
 
-  if (!unhealthy.length) {
-    return (
-      <>
-        {catchingUpNote}
-        {lossNote}
-        {upcomingNote}
-        {quietNotes}
-      </>
-    );
-  }
-
   return (
-    <>
-      {catchingUpNote}
-      <HealthNote
-        role="status"
-        tone="warning"
-        icon={AlertTriangle}
-        title={
-          <>
-            {unhealthy.length === 1
-              ? "Jedno źródło danych nie działa"
-              : "Kilka źródeł danych nie działa"}{" "}
-            - liczby poniżej są niepełne.
-          </>
-        }
-      >
-        <ul className="space-y-0.5">
-          {unhealthy.map((h) => (
-            <li key={h.provider}>
-              <span className="font-medium text-foreground">{h.label}</span>: {since(h)}
-              {attempt(h) ? ` (${attempt(h)})` : ""}, {isAgency ? (
-                advice(h, clientSlug)
-              ) : losses.has(h.provider) ? (
-                <>
-                  Kaleido stracił dostęp do {losses.get(h.provider)!.join(", ")} -{" "}
-                  <Link href={connections} className={LINK}>
-                    dodajcie go ponownie (instrukcja w Połączeniach)
-                  </Link>
-                  .
-                </>
-              ) : (CONNECTION_PROVIDERS as readonly string[]).includes(h.provider) ? (
-                // The client can fix their side themselves: what to grant
-                // and a "Sprawdź" live on the Połączenia page.
-                <>
-                  <Link href={connections} className={LINK}>
-                    zobacz, co zrobić, w Połączeniach
-                  </Link>
-                  .
-                </>
-              ) : (
-                <>agencja widzi ten problem w swoim panelu.</>
-              )}
-              {/* The raw provider error, for us only: "token wygasł" is a
-                  guess from keywords, and the actual message is what tells
-                  an expired token apart from a key/env/rate-limit problem. */}
-              {isAgency && h.lastError ? (
-                <span className="mt-0.5 block break-words text-xs text-muted-foreground">
-                  Błąd: {h.lastError.length > 300 ? `${h.lastError.slice(0, 300)}…` : h.lastError}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </HealthNote>
-      {lossNote}
-      {upcomingNote}
-      {quietNotes}
-    </>
+    <div className="mx-4 mt-4 space-y-2 sm:mx-6 print:hidden">
+      {lines.map((line, i) => (
+        <HealthNotice key={i} line={line}>
+          {line.details ? details : null}
+        </HealthNotice>
+      ))}
+    </div>
   );
 }
