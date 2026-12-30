@@ -8,16 +8,22 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { CONNECTION_PROVIDERS } from "@/lib/connections/ids";
+import { confirmedLosses, type LossState } from "@/lib/connections/reminders";
+import { readLossState } from "@/lib/connections/state";
+import { EXPIRING_SOON_DAYS } from "@/lib/connections/status";
 import {
   getExpiringTokens,
   getIdleAdSources,
   getPartialSyncFailures,
   getUnhealthyIntegrations,
+  PROVIDER_LABEL,
   type IdleAdSource,
   type PartialSyncFailure,
   type ProviderHealth,
 } from "@/lib/dashboard/integration-health";
 import { isMetaSessionInvalidated } from "@/lib/integrations/errors";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
 
 // Per-request memo: the layout starts the health read as soon as it knows the
@@ -301,6 +307,32 @@ function QuietNotes({
   );
 }
 
+/** Lost-access entries the reminder cron confirmed (report_cache; never throws). */
+const getLossesForRequest = cache(async (clientId: string): Promise<LossState> => {
+  try {
+    return await readLossState(createAdminClient(), clientId);
+  } catch {
+    return {};
+  }
+});
+
+/**
+ * Accounts our agency identity confirmedly lost access to because the client
+ * removed it - theirs to add back. (Meta accounts merely unassigned on our
+ * side are the agency's job and stay off the client's screen.)
+ */
+function clientLosses(state: LossState): Map<ProviderHealth["provider"], string[]> {
+  const out = new Map<ProviderHealth["provider"], string[]>();
+  const now = Date.now();
+  for (const provider of CONNECTION_PROVIDERS) {
+    const names = confirmedLosses(state[provider], now)
+      .filter((l) => l.cause === "client")
+      .map((l) => (l.name ? `„${l.name}”` : l.key));
+    if (names.length) out.set(provider, names);
+  }
+  return out;
+}
+
 /**
  * Warns when a configured integration has stopped delivering data. The header's
  * "Zaktualizowano X temu" shows the newest success across ALL providers, so one
@@ -315,20 +347,26 @@ export async function IntegrationHealthBanner({
   clientSlug: string;
   isAgency?: boolean;
 }) {
-  const [health, expiring, idleSources, partialFailures] = await Promise.all([
+  const [health, expiring, idleSources, partialFailures, lossState] = await Promise.all([
     getUnhealthyForRequest(clientId),
-    // Upcoming expiry is our housekeeping - clients don't need to see it.
-    isAgency ? getExpiringTokens(clientId) : Promise.resolve([]),
+    // The agency plans 14 days ahead; the client hears about an end date in
+    // the last week, with the way to make the connection permanent.
+    getExpiringTokens(clientId),
     getIdleForRequest(clientId),
     // Which of the client's accounts error is ours to chase, not theirs.
     isAgency ? getPartialSyncFailures(clientId) : Promise.resolve([]),
+    getLossesForRequest(clientId),
   ]);
+  const connections = `/${clientSlug}/polaczenia`;
+  const losses = clientLosses(lossState);
   // Just reconnected: the failure is fixed, the data just hasn't arrived yet.
   // Say that calmly instead of repeating the old "token wygasł".
   const unhealthy = health.filter((h) => !h.reconnected);
   const catchingUp = health.filter((h) => h.reconnected);
   const upcoming = expiring.filter(
-    (e) => !health.some((u) => u.provider === e.provider)
+    (e) =>
+      !health.some((u) => u.provider === e.provider) &&
+      (isAgency || e.daysLeft <= EXPIRING_SOON_DAYS)
   );
   // A provider already named as broken or catching up gets just that message.
   const quietNotes = (
@@ -350,38 +388,63 @@ export async function IntegrationHealthBanner({
     </HealthNote>
   ) : null;
 
+  // Lost access to some accounts of a source that otherwise still syncs.
+  const partialLosses = [...losses].filter(([provider]) => !unhealthy.some((u) => u.provider === provider));
+  const lossNote = partialLosses.length ? (
+    <HealthNote tone="warning" icon={AlertTriangle} title="Kaleido stracił dostęp do części kont">
+      {partialLosses.map(([provider, names]) => (
+        <p key={provider}>
+          <span className="font-medium text-foreground">{PROVIDER_LABEL[provider]}</span>: {names.join(", ")} -{" "}
+          <Link href={connections} className={LINK}>
+            dodajcie dostęp ponownie w Połączeniach
+          </Link>
+          .
+        </p>
+      ))}
+    </HealthNote>
+  ) : null;
+
+  const upcomingNote = upcoming.length ? (
+    <HealthNote
+      tone="warning"
+      icon={AlertTriangle}
+      title={
+        isAgency
+          ? upcoming.length === 1
+            ? "Token wkrótce wygaśnie"
+            : "Tokeny wkrótce wygasną"
+          : upcoming.length === 1
+            ? "Połączenie wkrótce wygaśnie"
+            : "Połączenia wkrótce wygasną"
+      }
+      chip={isAgency ? "Widzi tylko agencja" : undefined}
+    >
+      {upcoming.map((e) => (
+        <p key={e.provider}>
+          <span className="font-medium text-foreground">{e.label}</span>:{" "}
+          {isAgency ? "token wygaśnie" : "połączenie wygaśnie"} za {e.daysLeft}{" "}
+          {e.daysLeft === 1 ? "dzień" : "dni"} -{" "}
+          {isAgency ? (
+            <Link href={`/${clientSlug}/settings#meta-system-token`} className={LINK}>
+              wklej token, który nie wygasa
+            </Link>
+          ) : (
+            <Link href={connections} className={LINK}>
+              zobacz w Połączeniach, jak ustawić je na stałe
+            </Link>
+          )}
+          , żeby dane się nie urwały.
+        </p>
+      ))}
+    </HealthNote>
+  ) : null;
+
   if (!unhealthy.length) {
-    if (!upcoming.length) {
-      return (
-        <>
-          {catchingUpNote}
-          {quietNotes}
-        </>
-      );
-    }
     return (
       <>
         {catchingUpNote}
-        <HealthNote
-          tone="warning"
-          icon={AlertTriangle}
-          title={upcoming.length === 1 ? "Token wkrótce wygaśnie" : "Tokeny wkrótce wygasną"}
-          chip="Widzi tylko agencja"
-        >
-          {upcoming.map((e) => (
-            <p key={e.provider}>
-              <span className="font-medium text-foreground">{e.label}</span>: token wygaśnie za{" "}
-              {e.daysLeft} {e.daysLeft === 1 ? "dzień" : "dni"} -{" "}
-              <Link
-                href={`/${clientSlug}/settings#meta-system-token`}
-                className="font-medium text-foreground underline underline-offset-2"
-              >
-                wklej token, który nie wygasa
-              </Link>
-              , żeby dane się nie urwały.
-            </p>
-          ))}
-        </HealthNote>
+        {lossNote}
+        {upcomingNote}
         {quietNotes}
       </>
     );
@@ -409,9 +472,24 @@ export async function IntegrationHealthBanner({
               <span className="font-medium text-foreground">{h.label}</span>: {since(h)}
               {attempt(h) ? ` (${attempt(h)})` : ""}, {isAgency ? (
                 advice(h, clientSlug)
+              ) : losses.has(h.provider) ? (
+                <>
+                  Kaleido stracił dostęp do {losses.get(h.provider)!.join(", ")} -{" "}
+                  <Link href={connections} className={LINK}>
+                    dodajcie go ponownie (instrukcja w Połączeniach)
+                  </Link>
+                  .
+                </>
+              ) : (CONNECTION_PROVIDERS as readonly string[]).includes(h.provider) ? (
+                // The client can fix their side themselves: what to grant
+                // and a "Sprawdź" live on the Połączenia page.
+                <>
+                  <Link href={connections} className={LINK}>
+                    zobacz, co zrobić, w Połączeniach
+                  </Link>
+                  .
+                </>
               ) : (
-                // Clients can't reconnect integrations (agency-only routes);
-                // tell them it's handled instead of showing dead links.
                 <>agencja widzi ten problem w swoim panelu.</>
               )}
               {/* The raw provider error, for us only: "token wygasł" is a
@@ -426,6 +504,8 @@ export async function IntegrationHealthBanner({
           ))}
         </ul>
       </HealthNote>
+      {lossNote}
+      {upcomingNote}
       {quietNotes}
     </>
   );

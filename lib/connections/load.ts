@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ga4PropertyNames, selectedAdAccounts } from "@/lib/connections/attach";
 import { assetKey, CONNECTION_LABEL, CONNECTION_PROVIDERS, displayAssetId, type ConnectionProvider } from "@/lib/connections/ids";
 import { grantValues, readIdentityPresence, storedIsAgencyIdentity } from "@/lib/connections/identities";
-import type { LossCause } from "@/lib/connections/reminders";
+import { confirmedLosses, type LossCause } from "@/lib/connections/reminders";
 import { readConnectionLog, readLossState } from "@/lib/connections/state";
 import { classifyConnection, type ConnectionStatus } from "@/lib/connections/status";
 import { getUnhealthyIntegrations } from "@/lib/dashboard/integration-health";
@@ -100,9 +100,10 @@ export async function loadConnectionCards(
               return selectedGa4Properties(accountIds).map((id) => ({ id, name: names.get(id) ?? null }));
             })()
           : selectedAdAccounts(accountIds);
-      const lost = losses[provider] ?? {};
+      // Only losses seen across checks an hour apart (as in the e-mails).
+      const lost = new Map(confirmedLosses(losses[provider], now).map((l) => [l.key, l]));
       const selected = picked.map((a) => {
-        const entry = lost[assetKey(a.id)];
+        const entry = lost.get(assetKey(a.id));
         return {
           id: a.id,
           label: displayAssetId(provider, a.id),
