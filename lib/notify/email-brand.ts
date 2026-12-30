@@ -1,6 +1,8 @@
 // The client's brand in e-mails that are about one client (weekly / monthly
 // digest, alerts, the invitation, the season pulse): their logo in a white
-// header strip and their colour on the accent line and the main button.
+// header strip, their colour on the thin accent line and the main button,
+// and the hero band in the theme's deep brand-hued ink - never a big
+// saturated block.
 //
 // Pure and import-free (unit tests run it under Node's type stripping, and
 // lib/auth/login-email.ts must stay import-free too): the caller turns
@@ -17,9 +19,12 @@ export interface EmailBrand {
   onAccent: string | null;
   /** Brand-coloured text (links) on white (>= 4.5:1). */
   link: string | null;
+  /** The hero band: deep brand-hued ink, and the cream text on it (>= 7:1). */
+  hero: string | null;
+  onHero: string | null;
 }
 
-export const NO_EMAIL_BRAND: EmailBrand = { logoUrl: null, accent: null, onAccent: null, link: null };
+export const NO_EMAIL_BRAND: EmailBrand = { logoUrl: null, accent: null, onAccent: null, link: null, hero: null, onHero: null };
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const URL_MAX = 500;
@@ -48,21 +53,26 @@ export function emailLogoUrl(value: unknown): string | null {
 }
 
 /**
- * An EmailBrand from the stored logo and the palette's light tone
- * (brandPalette(color)?.light). Missing or malformed parts fall back to the
- * mail's own look; a colour only counts with its readable text colour.
+ * An EmailBrand from the stored logo and the brand's e-mail tone
+ * (brandEmailTone(color) in lib/branding/palette.ts). Missing or malformed
+ * parts fall back to the mail's own look; a colour only counts with its
+ * readable text colour.
  */
 export function emailBrand(
   logoUrl: unknown,
-  tone: { fill: string; onFill: string; text: string } | null | undefined
+  tone: { fill: string; onFill: string; text: string; deep?: string; onDeep?: string } | null | undefined
 ): EmailBrand {
   const accent = hex(tone?.fill);
   const onAccent = hex(tone?.onFill);
+  const hero = hex(tone?.deep);
+  const onHero = hex(tone?.onDeep);
   return {
     logoUrl: emailLogoUrl(logoUrl),
     accent: accent && onAccent ? accent : null,
     onAccent: accent && onAccent ? onAccent : null,
     link: hex(tone?.text),
+    hero: hero && onHero ? hero : null,
+    onHero: hero && onHero ? onHero : null,
   };
 }
 

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { escapeLikePattern, isAgencyEmail } from "@/lib/agency/domains";
 import { buildLoginEmail } from "@/lib/auth/login-email";
 import { clientLoginEnabled } from "@/lib/auth/login-policy";
-import { brandPalette } from "@/lib/branding/palette";
+import { brandEmailTone } from "@/lib/branding/palette";
 import { toBranding } from "@/lib/dashboard/branding";
 import { requireAgencyClientAccess } from "@/lib/integrations/guard";
 import { emailBrand } from "@/lib/notify/email-brand";
@@ -213,7 +213,7 @@ async function sendInvitation(
       invite: {
         clientName: (client?.name as string | undefined) ?? "Twojej firmy",
         loginUrl: `${base}/login`,
-        brand: emailBrand(branding.logoUrl, brandPalette(branding.brandColor)?.light),
+        brand: emailBrand(branding.logoUrl, brandEmailTone(branding.brandColor)),
       },
     });
     const sent = await sendEmail([email], mail.subject, mail.html, mail.text);

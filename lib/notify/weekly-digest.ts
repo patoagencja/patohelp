@@ -1,7 +1,7 @@
 import { getISOWeek, getISOWeekYear } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { brandPalette } from "@/lib/branding/palette";
+import { brandEmailTone } from "@/lib/branding/palette";
 import { getClientBranding } from "@/lib/dashboard/branding";
 import { getDashboardData } from "@/lib/dashboard/metrics";
 import {
@@ -179,7 +179,7 @@ export async function loadWeeklyDigest(
 
   // Pre-0031 databases (or a failed read) just send the name-only header.
   const branding = await getClientBranding(admin, client.id).catch(() => null);
-  const brand = emailBrand(branding?.logoUrl, brandPalette(branding?.brandColor)?.light);
+  const brand = emailBrand(branding?.logoUrl, brandEmailTone(branding?.brandColor));
 
   return {
     clientName: client.name,
@@ -211,13 +211,14 @@ export function emailLogoUrl(value: string | null | undefined): string | null {
 }
 
 /**
- * The hero band and the main button: the client's colour with its readable
- * text colour when there is one, else the indigo of the digest family.
- * Exported for the monthly digest.
+ * The hero band: the client's deep brand-hued ink with cream text when they
+ * have a colour (the brand itself is on the accent line above and on the
+ * button - a full band of a saturated brand colour shouted), else the indigo
+ * of the digest family. Exported for the monthly digest.
  */
 export function heroStyle(brand: EmailBrand): { band: string; text: string; soft: string } {
-  return brand.accent && brand.onAccent
-    ? { band: `background:${brand.accent}`, text: brand.onAccent, soft: brand.onAccent }
+  return brand.hero && brand.onHero
+    ? { band: `background:${brand.hero}`, text: brand.onHero, soft: brand.onHero }
     : { band: "background:#4f46e5;background-image:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%)", text: "#ffffff", soft: "#e0e7ff" };
 }
 

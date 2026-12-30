@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { brandPalette } from "@/lib/branding/palette";
+import { brandEmailTone } from "@/lib/branding/palette";
 import { getAdsDayTotals } from "@/lib/dashboard/ads-totals";
 import { getClientBranding } from "@/lib/dashboard/branding";
 import { plPlural, type StoryFact } from "@/lib/dashboard/story";
@@ -476,7 +476,7 @@ export async function loadMonthlyDigest(
     // like the weekly digest's link.
     dashboardUrl: `${base}?${range}`,
     reportUrl: `${base}/raport?${range}`,
-    brand: emailBrand(branding?.logoUrl, brandPalette(branding?.brandColor)?.light),
+    brand: emailBrand(branding?.logoUrl, brandEmailTone(branding?.brandColor)),
   };
 }
 

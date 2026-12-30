@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { NO_EMAIL_BRAND, brandHeaderRows, emailBrand, emailLogoUrl } from "./email-brand.ts";
 
-const tone = { fill: "#0E7490", onFill: "#ffffff", text: "#0e7490" };
+const tone = { fill: "#0E7490", onFill: "#ffffff", text: "#0e7490", deep: "#16282D", onDeep: "#f6fafb" };
 
 test("an e-mail logo is https and not SVG", () => {
   assert.equal(emailLogoUrl("https://cdn.example.pl/logo.png"), "https://cdn.example.pl/logo.png");
@@ -15,17 +15,25 @@ test("an e-mail logo is https and not SVG", () => {
   assert.equal(emailLogoUrl(null), null);
 });
 
-test("emailBrand takes the palette's light tone and drops anything malformed", () => {
+test("emailBrand takes the brand's e-mail tone and drops anything malformed", () => {
   assert.deepEqual(emailBrand("https://x.pl/logo.png", tone), {
     logoUrl: "https://x.pl/logo.png",
     accent: "#0e7490",
     onAccent: "#ffffff",
     link: "#0e7490",
+    hero: "#16282d",
+    onHero: "#f6fafb",
   });
   assert.deepEqual(emailBrand(null, null), NO_EMAIL_BRAND);
   // A fill without a readable text colour is not used at all.
   assert.equal(emailBrand(null, { ...tone, onFill: "white" }).accent, null);
   assert.equal(emailBrand(null, { ...tone, fill: "red;background:url(x)" }).accent, null);
+  // The deep hero band needs both of its colours; the rest still applies.
+  const noHero = emailBrand(null, { ...tone, onDeep: "cream" });
+  assert.equal(noHero.hero, null);
+  assert.equal(noHero.onHero, null);
+  assert.equal(noHero.accent, "#0e7490");
+  assert.equal(emailBrand(null, { fill: "#0e7490", onFill: "#ffffff", text: "#0e7490" }).hero, null);
 });
 
 test("the header rows escape the logo URL and the client name", () => {

@@ -24,7 +24,7 @@ import {
   sendWhatsApp,
   type AlertItem,
 } from "@/lib/notify/send";
-import { brandPalette } from "@/lib/branding/palette";
+import { brandEmailTone } from "@/lib/branding/palette";
 import { toBranding } from "@/lib/dashboard/branding";
 import { emailBrand } from "@/lib/notify/email-brand";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -372,7 +372,7 @@ export async function GET(request: Request) {
       const digest = buildDigest(
         clientName,
         fresh,
-        emailBrand(branding.logoUrl, brandPalette(branding.brandColor)?.light)
+        emailBrand(branding.logoUrl, brandEmailTone(branding.brandColor))
       );
       const reached = fresh.filter((i) => i.success).length;
       const subject =

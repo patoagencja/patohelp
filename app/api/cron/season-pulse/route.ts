@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { loadAbView } from "@/lib/ab/load";
 import { describeError } from "@/lib/integrations/errors";
-import { brandPalette } from "@/lib/branding/palette";
+import { brandEmailTone } from "@/lib/branding/palette";
 import { safeBrandColor, safeLogoUrl } from "@/lib/dashboard/branding";
 import { emailBrand } from "@/lib/notify/email-brand";
 import { buildSeasonPulse, buildSeasonPulseEmail } from "@/lib/notify/season-pulse";
@@ -139,7 +139,7 @@ export async function GET(request: Request) {
       }
       const email = buildSeasonPulseEmail(
         pulse,
-        emailBrand(safeLogoUrl(client.logo_url), brandPalette(safeBrandColor(client.brand_color))?.light)
+        emailBrand(safeLogoUrl(client.logo_url), brandEmailTone(safeBrandColor(client.brand_color)))
       );
       if (dry) {
         return new NextResponse(email.html, { headers: { "Content-Type": "text/html; charset=utf-8" } });

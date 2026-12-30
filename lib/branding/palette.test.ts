@@ -10,6 +10,7 @@ import {
   SKY_TINT_MAX,
   THEME_TOKENS,
   brandCssVariables,
+  brandEmailTone,
   brandPalette,
   brandTheme,
   composite,
@@ -227,4 +228,17 @@ test("globals.css maps every theme token for the light and the dark theme", () =
     assert.ok(css.includes(`var(--bl-${token})`), `light ${token}`);
     assert.ok(css.includes(`var(--bd-${token})`), `dark ${token}`);
   }
+});
+
+test("the e-mail tone: a readable button, links on white and a calm deep hero band", () => {
+  for (const hex of SAMPLES) {
+    const t = brandEmailTone(hex)!;
+    assert.ok(contrastHex(t.fill, t.onFill) >= 4.5, `${hex}: button`);
+    assert.ok(contrastHex(t.text, "#ffffff") >= 4.5, `${hex}: link on white`);
+    assert.ok(contrastHex(t.deep, t.onDeep) >= 7, `${hex}: hero text`);
+    // The hero is a deep ink, not the saturated brand.
+    assert.ok(luminance(parseHex(t.deep)!) < 0.03, `${hex}: hero is deep`);
+  }
+  assert.equal(brandEmailTone(null), null);
+  assert.equal(brandEmailTone("#12345"), null);
 });

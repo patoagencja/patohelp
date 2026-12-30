@@ -546,6 +546,28 @@ function inkAlpha(ink: Rgb, surfaces: Rgb[], start: number): number {
 }
 
 /**
+ * The brand for an e-mail (white page, light theme): the button fill with
+ * its text colour, link text, and the deep brand-hued ink + cream for the
+ * hero band - a mail gets the panel's calm theme, never a big saturated
+ * block (the brand itself stays on the thin accent line and the button).
+ */
+export function brandEmailTone(
+  hex: string | null | undefined
+): { fill: string; onFill: string; text: string; deep: string; onDeep: string } | null {
+  const palette = brandPalette(hex);
+  const theme = brandTheme(hex);
+  if (!palette || !theme) return null;
+  const hexOf = (v: string) => toHex(parseTriplet(v)!.rgb);
+  return {
+    fill: palette.light.fill,
+    onFill: palette.light.onFill,
+    text: palette.light.text,
+    deep: hexOf(theme.light.anchor),
+    onDeep: hexOf(theme.light["anchor-foreground"]),
+  };
+}
+
+/**
  * The CSS variables the panel's brand rules read (globals.css, "Client
  * brand"): `--client-accent` (the stored colour, for the few decorative
  * spots that show it as is) and every theme token per theme, `--bl-*` for
