@@ -19,7 +19,7 @@ import { listAgencyCustomers } from "@/lib/integrations/google-ads";
 import {
   getAdAccountIfReadable,
   listAllAdAccounts,
-  listBusinessClientAdAccounts,
+  listBusinessAdAccounts,
   MetaThrottledError,
 } from "@/lib/integrations/meta-ads";
 
@@ -128,12 +128,12 @@ async function metaVisibility(
       const found = await pool(opts.ids, 4, (id) => getAdAccountIfReadable(token, id));
       for (const a of found) if (a) visible.set(assetKey(a.id), asAsset(a));
     }
-    // Shared with our business but not readable = the agency must assign it
-    // to the system user. Asked only when it can matter.
+    // Our business has it (shared with us, or our own) but the system user
+    // can't read it = the agency must assign it. Asked only when it can matter.
     let unassigned: Map<string, string | null> | null = null;
     const needShares = opts.listAll || opts.ids.some((id) => !visible.has(assetKey(id)));
     if (needShares) {
-      const shared = await listBusinessClientAdAccounts(token, business).catch(() => null);
+      const shared = await listBusinessAdAccounts(token, business).catch(() => null);
       if (shared) {
         unassigned = new Map();
         for (const a of shared.accounts) {

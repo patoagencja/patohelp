@@ -435,25 +435,30 @@ export async function listAllAdAccounts(
 }
 
 /**
- * Ad accounts other businesses shared with `businessId` as a partner
- * (needs business_management). Shared is not yet readable: the agency still
- * assigns each one to its system user - this tells the two apart.
+ * Ad accounts `businessId` has, whether other businesses shared them as a
+ * partner (client_ad_accounts) or it owns them (owned_ad_accounts); needs
+ * business_management. Having one is not yet reading it: the agency still
+ * assigns each account to its system user - this tells the two apart.
  */
-export async function listBusinessClientAdAccounts(
+export async function listBusinessAdAccounts(
   accessToken: string,
   businessId: string
 ): Promise<{ accounts: Array<{ id: string; name: string | null }>; complete: boolean }> {
-  const { rows, complete } = await graphGetAll(
-    `/${businessId}/client_ad_accounts`,
-    { fields: "id,name", access_token: accessToken, limit: "200" },
-    { maxPages: AD_ACCOUNT_LIST_PAGES, onCap: "stop" }
-  );
-  return {
-    accounts: rows
-      .filter((r) => r.id)
-      .map((r) => ({ id: String(r.id), name: r.name != null ? String(r.name) : null })),
-    complete,
-  };
+  const edge = (name: "client_ad_accounts" | "owned_ad_accounts") =>
+    graphGetAll(
+      `/${businessId}/${name}`,
+      { fields: "id,name", access_token: accessToken, limit: "200" },
+      { maxPages: AD_ACCOUNT_LIST_PAGES, onCap: "stop" }
+    );
+  const [shared, owned] = await Promise.all([edge("client_ad_accounts"), edge("owned_ad_accounts")]);
+  const seen = new Set<string>();
+  const accounts: Array<{ id: string; name: string | null }> = [];
+  for (const r of [...shared.rows, ...owned.rows]) {
+    if (!r.id || seen.has(String(r.id))) continue;
+    seen.add(String(r.id));
+    accounts.push({ id: String(r.id), name: r.name != null ? String(r.name) : null });
+  }
+  return { accounts, complete: shared.complete && owned.complete };
 }
 
 /**

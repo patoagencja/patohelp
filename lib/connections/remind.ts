@@ -33,7 +33,7 @@ import { describeError } from "@/lib/integrations/errors";
 import { getServiceAccountEmail, listAccessiblePropertiesPaged } from "@/lib/integrations/ga4";
 import { selectedGa4Properties } from "@/lib/integrations/ga4-merge";
 import { listAgencyCustomers } from "@/lib/integrations/google-ads";
-import { listAllAdAccounts, listBusinessClientAdAccounts } from "@/lib/integrations/meta-ads";
+import { listAllAdAccounts, listBusinessAdAccounts } from "@/lib/integrations/meta-ads";
 import { sendEmail } from "@/lib/notify/send";
 
 // The lost-access pass of the notify-alerts cron. Once per run each agency
@@ -187,7 +187,7 @@ export async function runAccessReminders(
           const token = meta.access_token;
           const [listed, shared] = await Promise.all([
             withTimeout(listAllAdAccounts(token), LISTING_TIMEOUT_MS),
-            withTimeout(listBusinessClientAdAccounts(token, business), LISTING_TIMEOUT_MS).catch(() => null),
+            withTimeout(listBusinessAdAccounts(token, business), LISTING_TIMEOUT_MS).catch(() => null),
           ]);
           if (!listed.complete) throw new Error("listing incomplete");
           listings.set(g, {
