@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { brandPortalHost } from "@/components/dashboard/portal-host";
 import { Button } from "@/components/ui/button";
 import { Pill } from "@/components/ui/pill";
 import { cn } from "@/lib/utils";
@@ -572,7 +573,7 @@ export function GuidedTour({
               </div>
             </div>
           </div>,
-          document.body
+          brandPortalHost()
         )
       : null;
 

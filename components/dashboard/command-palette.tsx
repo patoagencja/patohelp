@@ -38,6 +38,7 @@ import {
   SunMoon,
 } from "lucide-react";
 
+import { brandPortalHost } from "@/components/dashboard/portal-host";
 import { Button } from "@/components/ui/button";
 import { RANGE_KEYS, RANGE_LABELS } from "@/lib/dashboard/ranges";
 import { cn } from "@/lib/utils";
@@ -783,7 +784,7 @@ export function CommandPalette({
               </div>
             </div>
           </div>,
-          document.body
+          brandPortalHost()
         )
       : null;
 
