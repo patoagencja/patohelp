@@ -14,7 +14,7 @@ import { canReadBusiness } from "@/lib/integrations/meta-ads";
 //  - Meta: a Business Manager system user token (never expires).
 //  - Google Ads: the agency's own Google refresh token that reaches the MCC.
 //  - GA4: the service account in GOOGLE_SERVICE_ACCOUNT_JSON (env, no token).
-// Tokens live encrypted in agency_credentials (migration 0048, service role
+// Tokens live encrypted in agency_credentials (migration 0049, service role
 // only). Before that migration they are found among stored integrations,
 // so nothing here needs the table to work.
 
@@ -221,7 +221,7 @@ export async function followAgencyGoogleIdentity(
 
 /**
  * Remember a token as the agency identity. Best effort: before migration
- * 0048 there is no table and the fallback above keeps working.
+ * 0049 there is no table and the fallback above keeps working.
  */
 export async function saveAgencyIdentity(
   admin: SupabaseClient,

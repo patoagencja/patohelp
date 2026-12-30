@@ -237,7 +237,7 @@ export interface IdentityRow {
 }
 
 /**
- * Without the agency_credentials table (migration 0048 not run yet), the
+ * Without the agency_credentials table (migration 0049 not run yet), the
  * agency identity is found among stored integrations: Meta system user
  * tokens (only the agency pastes those) newest first; Google refresh tokens
  * newest consent first (the caller confirms which one reaches the MCC).
