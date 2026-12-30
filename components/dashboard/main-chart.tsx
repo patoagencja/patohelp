@@ -736,7 +736,9 @@ export function MainChart({
   const move = { transition: `left .25s ${EASE}, top .25s ${EASE}` };
 
   return (
-    <Card className={cn("rounded-glass p-6 sm:p-[28px_30px]", className)}>
+    // data-brand-chart: inside a client's panel with a brand colour, the
+    // current-period line takes that colour (globals.css "Client brand").
+    <Card data-brand-chart className={cn("rounded-glass p-6 sm:p-[28px_30px]", className)}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-10">
         <div className="min-w-0">
           <p className="kick">

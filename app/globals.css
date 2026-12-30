@@ -1083,6 +1083,58 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
     height 0.3s ease;
 }
 
+/* ===== Client brand ("Wygląd panelu") =======================================
+   clients.brand_color, turned by lib/branding/palette.ts into readable
+   shades: HSL triplets set inline next to data-brand (clientBrandStyle in
+   lib/dashboard/branding.ts) - --brand-l* for the light theme, --brand-d*
+   for the dark one. Text on the fill is >= 4.5:1, lines and focus rings are
+   >= 3:1 against the canvas. Only the rules below read them, so a panel
+   without a colour keeps Kaleido's own look. */
+[data-brand] {
+  --brand: var(--brand-l);
+  --brand-foreground: var(--brand-l-fg);
+  --brand-line: var(--brand-l-line);
+  --ring: var(--brand-line);
+}
+.dark [data-brand],
+[data-brand].dark {
+  --brand: var(--brand-d);
+  --brand-foreground: var(--brand-d-fg);
+  --brand-line: var(--brand-d-line);
+}
+/* The settings preview shows both looks side by side, whatever the theme. */
+[data-brand][data-brand-mode="light"],
+.dark [data-brand][data-brand-mode="light"] {
+  --brand: var(--brand-l);
+  --brand-foreground: var(--brand-l-fg);
+  --brand-line: var(--brand-l-line);
+}
+[data-brand][data-brand-mode="dark"] {
+  --brand: var(--brand-d);
+  --brand-foreground: var(--brand-d-fg);
+  --brand-line: var(--brand-d-line);
+}
+/* The selected / primary pill language ("sel", --anchor) takes the brand:
+   the active nav pill and its sliding indicator, the phone tab bar
+   (data-brand-scope), primary buttons, primary chips and selected segments.
+   The focus ring on a filled pill is the text colour on it. The selected
+   KPI tile (.surface-anchor) is a surface, not a pill, and stays ink. */
+[data-brand] :is(.bg-anchor, [class*="hover:bg-anchor"], .seg-indicator, [data-brand-scope]) {
+  --anchor: var(--brand);
+  --anchor-foreground: var(--brand-foreground);
+  --anchor-dot: var(--brand-foreground);
+}
+/* The main chart's current-period line, its glow and area fill. */
+[data-brand] [data-brand-chart] {
+  --lime-line: var(--brand-line);
+  --lime-hex: hsl(var(--brand-line));
+  --lime-glow: hsl(var(--brand-line) / 0.3);
+}
+/* White label (clients.white_label): no agency mark in the client's panel. */
+[data-white-label] [data-agency-mark] {
+  display: none !important;
+}
+
 /* Login "Tryb zen": a Bali sunset. Its own palette, the same in light and
    dark (it is a picture, not UI chrome). */
 .zen-scene {

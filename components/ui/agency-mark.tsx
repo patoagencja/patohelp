@@ -41,12 +41,14 @@ export function AgencyMark({ className }: { className?: string }) {
 /**
  * A faint oversized mark in the bottom-right corner, behind the content
  * (needs an `isolate` ancestor, like the Sky). Decorative only; hidden on
- * phones, where the tab bar owns that corner.
+ * phones, where the tab bar owns that corner. data-agency-mark: gone inside
+ * a white-label panel (globals.css).
  */
 export function AgencyWatermark() {
   return (
     <div
       aria-hidden
+      data-agency-mark
       className="pointer-events-none fixed bottom-6 right-8 -z-[5] hidden select-none text-[clamp(4rem,7vw,7.5rem)] leading-none text-foreground opacity-[0.06] md:block print:bottom-4 print:right-4 print:text-5xl"
     >
       <AgencyMark />
@@ -54,11 +56,13 @@ export function AgencyWatermark() {
   );
 }
 
-/** "Przygotowane przez pato" line at the end of a page (printed too). */
+/** "Przygotowane przez pato" line at the end of a page (printed too; gone
+ *  inside a white-label panel). */
 export function AgencySignature({ className }: { className?: string }) {
   return (
     <footer
       data-present-hide
+      data-agency-mark
       className={cn(
         "flex items-center justify-center gap-2 px-4 pb-28 pt-10 text-[13px] text-ink-3 md:pb-10",
         className

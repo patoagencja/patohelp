@@ -24,6 +24,8 @@ import { cn } from "@/lib/utils";
  */
 export function AppShell({
   style,
+  branded = false,
+  whiteLabel = false,
   base,
   isEcommerce,
   isSeasonal = false,
@@ -47,6 +49,11 @@ export function AppShell({
   festive = false,
 }: {
   style?: React.CSSProperties;
+  /** `style` carries the client's brand shades (clientBrandStyle): turns on
+   *  the globals.css "Client brand" rules for this panel. */
+  branded?: boolean;
+  /** clients.white_label: no "Przygotowane przez pato" mark anywhere inside. */
+  whiteLabel?: boolean;
   base: string;
   isEcommerce: boolean;
   /** clients.season is set: the nav gains Sezon (nav-items.ts). */
@@ -88,6 +95,8 @@ export function AppShell({
     <div
       className="relative isolate flex min-h-screen flex-col bg-background"
       style={style}
+      data-brand={branded ? "" : undefined}
+      data-white-label={whiteLabel ? "" : undefined}
       data-festive={festive ? "" : undefined}
     >
       <a href="#main" className="skip-link">
@@ -138,7 +147,8 @@ export function AppShell({
         </header>
       </div>
 
-      <div data-present-hide>
+      {/* data-brand-scope: the tab bar's active pill takes the client's colour. */}
+      <div data-present-hide data-brand-scope>
         <MobileNav
           clientSlug={base.replace(/^\//, "")}
           isAgency={isAgency}

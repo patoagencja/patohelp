@@ -82,7 +82,8 @@ export function CoverSlide({
     <Slide dark className="justify-between p-12">
       <Stage />
       <div className="relative flex items-center justify-between">
-        <div className="kick flex items-center gap-2.5 !text-[13px] !text-ink-2">
+        {/* data-agency-mark: hidden in a white-label client's panel. */}
+        <div data-agency-mark className="kick flex items-center gap-2.5 !text-[13px] !text-ink-2">
           <span className="ping ping-lime ping-still" aria-hidden />
           patoagencja
         </div>
