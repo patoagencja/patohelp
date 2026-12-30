@@ -1,5 +1,5 @@
-// The model behind the short generated texts (daily summary, period report,
-// monthly OLX report). Claude Sonnet 4.5 was retired on 2026-11-30 - every
+// The model behind the short generated texts (daily summary, period
+// report). Claude Sonnet 4.5 was retired on 2026-11-30 - every
 // call to it failed from then on; Sonnet 5.5 is its successor in the same
 // line, at a lower price per token.
 export const TEXT_MODEL = "claude-sonnet-5-5";

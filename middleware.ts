@@ -9,9 +9,9 @@ import {
 } from "@/lib/auth/login-policy";
 import { landingRewrite } from "@/lib/landing/host";
 
-// Public paths that must stay reachable without a session. /r and /s are
-// token-gated share pages (report deck / board overview) - the page itself
-// validates the token, so the middleware must not bounce them to /login.
+// Public paths that must stay reachable without a session. /s is the
+// token-gated board overview share page - the page itself validates the
+// token, so the middleware must not bounce it to /login.
 // The app manifest too: the phone fetches it without a session (before
 // login, and without cookies), and a redirect to /login broke the "Dodaj do
 // ekranu początkowego" install. (Icons are .png - the matcher skips them.)
@@ -20,7 +20,6 @@ const PUBLIC_PATHS = [
   "/auth",
   "/privacy",
   "/terms",
-  "/r",
   "/s",
   // Password link for a client's panel: the page checks token + password.
   "/k",

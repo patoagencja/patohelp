@@ -365,8 +365,6 @@ const emptyTotals = (): MonthTotals => ({
   purchases: 0,
 });
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 /**
  * Everything the digest needs for one client and the last complete month
  * before `today` (Warsaw yyyy-MM-dd). Returns null when that month has no
@@ -468,9 +466,7 @@ export async function loadMonthlyDigest(
     // The panel on exactly the month the e-mail describes (same totals),
     // like the weekly digest's link.
     dashboardUrl: `${base}?${range}`,
-    // The generic deck reads from/to, OLX's monthly deck reads month=YYYY-MM;
-    // each ignores the other's parameter.
-    reportUrl: `${base}/raport?${range}&month=${month.year}-${pad2(month.month)}`,
+    reportUrl: `${base}/raport?${range}`,
     logoUrl: branding?.logoUrl ?? null,
   };
 }

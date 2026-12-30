@@ -28,15 +28,12 @@ export function ReportDeck({
   range,
   rangeLabel,
   foot,
-  shareMode = false,
   children,
 }: {
   clientSlug: string;
   range: RangeKey;
   rangeLabel: string;
   foot: string;
-  /** Public share view: hides the AI-generate button (auth-only endpoint). */
-  shareMode?: boolean;
   children: React.ReactNode;
 }) {
   const staticSlides = useMemo(() => Children.toArray(children), [children]);
@@ -120,12 +117,10 @@ export function ReportDeck({
     <div>
       {/* Toolbar (not printed) */}
       <div className="mx-auto mb-5 flex max-w-5xl flex-wrap items-center gap-2 print:hidden">
-        {!shareMode ? (
-          <Button onClick={generate} disabled={loading} size="pill" className="gap-2">
-            <Sparkles className={cn("h-4 w-4", loading && "animate-pulse motion-reduce:animate-none")} aria-hidden />
-            {loading ? "Generuję…" : summary ? "Wygeneruj ponownie" : "Generuj opis AI"}
-          </Button>
-        ) : null}
+        <Button onClick={generate} disabled={loading} size="pill" className="gap-2">
+          <Sparkles className={cn("h-4 w-4", loading && "animate-pulse motion-reduce:animate-none")} aria-hidden />
+          {loading ? "Generuję…" : summary ? "Wygeneruj ponownie" : "Generuj opis AI"}
+        </Button>
         <Button variant="chip" size="pill" onClick={() => window.print()} className="gap-2">
           <Download className="h-4 w-4" aria-hidden />
           Pobierz PDF

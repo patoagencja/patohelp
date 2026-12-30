@@ -1,6 +1,3 @@
-import { randomUUID } from "crypto";
-
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { DateRangePicker } from "@/components/dashboard/date-range-picker";
@@ -16,16 +13,12 @@ import {
   LineChart,
   Stat,
 } from "@/components/dashboard/report/deck";
-import { olxSmSlides } from "@/components/dashboard/report/olx-sm-slides";
-import { ShareCopyButton } from "../settings/share-copy-button";
 import { ReportDeck } from "@/components/dashboard/report/report-deck";
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { loadOlxSmReport } from "@/lib/report/olx-sm-data";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { clientLogo } from "@/components/dashboard/client-logo";
 import { regionPL } from "@/components/dashboard/website/audience";
-import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
+import { getClientBySlug } from "@/lib/dashboard/context";
 import { getDemographics, genderLabel } from "@/lib/dashboard/demographics";
 import { getWebsiteData } from "@/lib/dashboard/ga4-metrics";
 import type { Kpi } from "@/lib/dashboard/metrics";
@@ -34,8 +27,6 @@ import {
   normalizeRange,
   parseCustomRange,
 } from "@/lib/dashboard/metrics";
-import { requireAgencyClientAccess } from "@/lib/integrations/guard";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { AD_PROVIDER_LABEL, type AdProvider } from "@/lib/types";
 import {
@@ -46,166 +37,6 @@ import {
 } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-
-// share_links gains `kind` with migration 0026 (board overview links share
-// the table). Filtering on a column that doesn't exist yet would break report
-// sharing for anyone who deploys before running the SQL, so only filter when
-// it's there.
-async function hasLinkKind(admin: ReturnType<typeof createAdminClient>) {
-  const { error } = await admin.from("share_links").select("kind").limit(1);
-  return !error;
-}
-
-// Server action: create (or reuse) a public share link for this client's report.
-async function createShareLink(formData: FormData) {
-  "use server";
-  const clientSlug = String(formData.get("client"));
-  const access = await requireAgencyClientAccess(clientSlug);
-  if (!access.ok) return;
-
-  const admin = createAdminClient();
-  // Report links expire after 30 days (like board links): one that leaked
-  // from a forwarded e-mail used to open the report for good. With the
-  // columns of 0026 a still-valid link is reused; without them, as before.
-  const withKind = await hasLinkKind(admin);
-  let existingQ = admin
-    .from("share_links")
-    .select("token")
-    .eq("client_id", access.clientId)
-    .eq("revoked", false);
-  if (withKind) {
-    existingQ = existingQ.eq("kind", "report").gt("expires_at", new Date(Date.now() + 86_400_000).toISOString());
-  }
-  const { data: existing } = await existingQ
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!existing) {
-    const token = randomUUID().replace(/-/g, "");
-    const { error } = await admin.from("share_links").insert({
-      token,
-      client_id: access.clientId,
-      ...(withKind ? { kind: "report", expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString() } : {}),
-    });
-    if (error) {
-      // Surface the failure instead of silently doing nothing (usually: the
-      // share_links table hasn't been migrated yet).
-      redirect(`/${clientSlug}/raport?share=error`);
-    }
-  }
-  revalidatePath(`/${clientSlug}/raport`);
-  redirect(`/${clientSlug}/raport?share=ok`);
-}
-
-// Server action: revoke every active share link for this client.
-async function revokeShareLink(formData: FormData) {
-  "use server";
-  const clientSlug = String(formData.get("client"));
-  const access = await requireAgencyClientAccess(clientSlug);
-  if (!access.ok) return;
-
-  const admin = createAdminClient();
-  let revokeQ = admin
-    .from("share_links")
-    .update({ revoked: true })
-    .eq("client_id", access.clientId)
-    .eq("revoked", false);
-  if (await hasLinkKind(admin)) revokeQ = revokeQ.eq("kind", "report");
-  await revokeQ;
-  revalidatePath(`/${clientSlug}/raport`);
-}
-
-// Share box shown to agency users: current public link + create/revoke.
-async function ShareBox({
-  clientSlug,
-  clientId,
-  status,
-}: {
-  clientSlug: string;
-  clientId: string;
-  status?: string;
-}) {
-  const admin = createAdminClient();
-  const withKind = await hasLinkKind(admin);
-  let boxQ = admin
-    .from("share_links")
-    .select(withKind ? "token, expires_at" : "token")
-    .eq("client_id", clientId)
-    .eq("revoked", false);
-  // The newest still-valid link (several can be active: a legacy one with
-  // no expiry next to the 30-day ones that replaced it).
-  if (withKind) {
-    boxQ = boxQ.eq("kind", "report").or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
-  }
-  const { data, error } = await boxQ
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const row = data as { token?: string; expires_at?: string | null } | null;
-  const token = row?.token ?? null;
-
-  // Missing table (migration not run) surfaces as a read error too - tell the
-  // user exactly what to do instead of failing silently.
-  if (error || status === "error") {
-    return (
-      <div className="rounded-[22px] bg-warning-soft px-5 py-4 text-sm text-warning print:hidden">
-        Publiczne linki wymagają tabeli <code>share_links</code> w Supabase.
-        Uruchom migrację <code>0026_share_overview.sql</code> i odśwież stronę.
-      </div>
-    );
-  }
-
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
-  return (
-    <div className="glass flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card px-5 py-4 sm:px-6 print:hidden">
-      <span className="flex min-w-0 flex-col">
-        <span className="kick">Udostępnij</span>
-        <span className="text-sm font-medium">
-          Publiczny link do raportu (bez logowania)
-          {row?.expires_at ? (
-            <span className="font-normal text-ink-3">
-              {" "}
-              · ważny do{" "}
-              {new Date(row.expires_at).toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw" })}
-            </span>
-          ) : token ? (
-            <span className="font-normal text-ink-3"> · bezterminowy - unieważnij i wygeneruj nowy, ważny 30 dni</span>
-          ) : null}
-        </span>
-      </span>
-      {token ? (
-        <>
-          <input
-            readOnly
-            value={`${base}/r/${token}`}
-            aria-label="Publiczny link do raportu"
-            className="h-11 min-w-0 flex-1 basis-56 rounded-full border border-transparent bg-chip px-4 font-mono text-xs text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          <ShareCopyButton url={`${base}/r/${token}`} />
-          <form action={revokeShareLink}>
-            <input type="hidden" name="client" value={clientSlug} />
-            <Button
-              type="submit"
-              variant="ghost"
-              size="pill"
-              className="text-negative hover:bg-negative-soft hover:text-negative"
-            >
-              Unieważnij
-            </Button>
-          </form>
-        </>
-      ) : (
-        <form action={createShareLink}>
-          <input type="hidden" name="client" value={clientSlug} />
-          <Button type="submit" size="pill">
-            Wygeneruj link
-          </Button>
-        </form>
-      )}
-    </div>
-  );
-}
 
 // Platforms in the deck charts take the earthy palette in a fixed order, so
 // Meta is the same colour on the donut and the bar list.
@@ -247,98 +78,15 @@ export default async function RaportPage({
     range?: string;
     from?: string;
     to?: string;
-    month?: string;
-    share?: string;
   };
 }) {
-  // Shared per-request lookups (the layout asks the same questions). The
-  // role only matters for the OLX share box, so it doesn't gate the reads:
-  // this used to be client -> auth -> role, three trips before any data.
-  const viewerPromise = getViewer();
-  // Awaited below; this only stops Node flagging an early rejection.
-  viewerPromise.catch(() => {});
+  // Shared per-request lookup (the layout asks the same question).
   const client = await getClientBySlug(params.clientSlug);
 
   if (!client) {
     redirect("/login");
   }
   const supabase = createClient();
-
-  // OLX gets the agency's SM-template deck (auto-filled monthly report);
-  // other clients keep the generic performance deck below.
-  if (["olx", "https-www-olx-pl"].includes(params.clientSlug)) {
-    const monthParam = searchParams.month;
-    const monthDate =
-      monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)
-        ? new Date(`${monthParam}-15T00:00:00`)
-        : undefined;
-    // The numbers (cached per month until the next sync) gate the page; the
-    // AI-written slides stream in behind <Suspense> - on a report_cache miss
-    // they are a 15-40 s Claude call that used to hold the whole page.
-    const report = loadOlxSmReport(client.id, client.name, monthDate);
-    // Awaited inside the AI slides; this only stops Node flagging it as
-    // unhandled when the numbers fail first (the page errors on those).
-    report.ai.catch(() => {});
-    const [sm, { isAgency }] = await Promise.all([report.base, viewerPromise]);
-    const smFoot = `${client.name} · ${sm.periodLabel} · patoagencja`;
-
-    return (
-      <div className="space-y-8 px-4 pb-6 pt-6 sm:px-6 md:pt-8">
-        <PageHeader
-          className="print:hidden"
-          eyebrow={<span className="kick">Raport · {sm.monthLabel}</span>}
-          title="Raporty"
-          description={`Raport social media ${client.name} za wybrany miesiąc${isAgency ? ", do pobrania jako PPTX" : ""}.`}
-          actions={
-            <>
-              <form method="get" className="flex items-center gap-1.5">
-                <input
-                  type="month"
-                  name="month"
-                  defaultValue={monthParam ?? ""}
-                  aria-label="Miesiąc raportu"
-                  className="h-11 rounded-full border border-transparent bg-chip px-4 text-[15px] text-foreground transition-colors hover:bg-[var(--chip-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-                <Button type="submit" variant="chip" size="pill">
-                  Pokaż
-                </Button>
-              </form>
-              {/* The PPTX route is agency-only; a client clicking it got a 403
-                  JSON page. Clients present from the deck below instead. */}
-              {isAgency ? (
-                <Button asChild size="pill">
-                  <a
-                    href={`/api/report/pptx?client=${params.clientSlug}${
-                      monthParam ? `&month=${monthParam}` : ""
-                    }`}
-                  >
-                    Pobierz PPTX
-                  </a>
-                </Button>
-              ) : null}
-            </>
-          }
-        />
-
-        {isAgency ? (
-          <ShareBox
-            clientSlug={params.clientSlug}
-            clientId={client.id}
-            status={searchParams.share}
-          />
-        ) : null}
-
-        <ReportDeck
-          clientSlug={params.clientSlug}
-          range="prev_month"
-          rangeLabel={sm.monthLabel}
-          foot={smFoot}
-        >
-          {olxSmSlides({ ...sm, ai: report.ai }, smFoot)}
-        </ReportDeck>
-      </div>
-    );
-  }
 
   const range = normalizeRange(searchParams.range);
   const custom = parseCustomRange(searchParams.from, searchParams.to);
@@ -404,20 +152,11 @@ export default async function RaportPage({
         title="Raporty"
         description="Wyniki za wybrany okres w formie slajdów - do pokazania na spotkaniu albo pobrania."
         actions={
-          <>
-            {(await viewerPromise).isAgency ? (
-              <Button asChild variant="chip" size="pill">
-                <a href={`/api/report/pptx?client=${params.clientSlug}`}>
-                  Pobierz PPTX (poprz. miesiąc)
-                </a>
-              </Button>
-            ) : null}
-            <DateRangePicker
-              value={range}
-              customFrom={custom?.start}
-              customTo={custom?.end}
-            />
-          </>
+          <DateRangePicker
+            value={range}
+            customFrom={custom?.start}
+            customTo={custom?.end}
+          />
         }
       />
 
