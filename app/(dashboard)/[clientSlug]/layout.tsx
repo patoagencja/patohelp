@@ -22,6 +22,7 @@ import { RefreshButton } from "@/components/dashboard/refresh-button";
 import { Snowfall } from "@/components/dashboard/season/festive";
 import { Toaster } from "@/components/ui/toaster";
 import { isShareViewerEmail } from "@/lib/auth/login-policy";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { clientManifestPath } from "@/lib/branding/manifest";
 import { brandMetadata, clientBrandStyle } from "@/lib/dashboard/branding";
 import {
@@ -76,7 +77,7 @@ export default async function ClientDashboardLayout({
   // whatever needs only the client starts the moment that row is in. The page
   // renders in parallel and shares both lookups (React cache).
   const clientPromise = getClientBySlug(params.clientSlug);
-  const [viewer, client, lastSyncAt, clientList, season] = await Promise.all([
+  const [viewer, client, lastSyncAt, clientList, season, logoLook] = await Promise.all([
     getViewer(),
     clientPromise,
     clientPromise.then((c) => {
@@ -97,6 +98,9 @@ export default async function ClientDashboardLayout({
     // Sezon in the nav: one more read that needs only the client id, so it
     // rides alongside the sync stamp. React-cached: the season page reuses it.
     clientPromise.then((c) => (c ? getClientSeason(c.id) : null)),
+    // How the logo sits on the glass (a black wordmark turns white on dark):
+    // read once per logo URL and cached, so normally no wait at all.
+    clientPromise.then((c) => getLogoLook(c?.logoUrl)),
   ]);
   const isAgency = viewer.isAgency;
   const isEcommerce = client?.clientType === "ecommerce";
@@ -117,6 +121,7 @@ export default async function ClientDashboardLayout({
       name={clientName}
       slug={params.clientSlug}
       logoUrl={client?.logoUrl ?? null}
+      logoLook={logoLook}
       appIcon={client?.appIcon ?? null}
       variant={variant}
     />
@@ -184,9 +189,10 @@ export default async function ClientDashboardLayout({
                 name={client.name}
                 slug={params.clientSlug}
                 logoUrl={client.logoUrl}
-                // The show runs on the dark stage.
-                plate="always"
-                className="h-8"
+                // The show runs on the dark stage (the page switches to the
+                // dark theme), so the dark treatment applies by itself.
+                look={logoLook}
+                className="h-8 max-w-[12rem]"
                 fallback={<span className="text-sm font-semibold">{client.name}</span>}
               />
             ) : null

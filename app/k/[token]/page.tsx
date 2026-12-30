@@ -4,9 +4,11 @@ import { cache } from "react";
 
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { Card, CardContent } from "@/components/ui/card";
+import { Sky } from "@/components/ui/sky";
 import { isShareViewerEmail } from "@/lib/auth/login-policy";
 import { parseShareToken, shareMetaOf, shareSecretMatches } from "@/lib/auth/share-link";
 import { iconSizes } from "@/lib/branding/app-icon";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { appName } from "@/lib/branding/manifest";
 import { clientBrandStyle, toBranding, type ClientBranding } from "@/lib/dashboard/branding";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -80,15 +82,18 @@ export default async function ShareLinkPage({ params }: { params: { token: strin
   }
 
   const brand = parsed ? await verifiedLinkBrand(params.token) : null;
+  const logoLook = await getLogoLook(brand?.logoUrl);
 
   return (
     <main
-      // The client's colour on the button and focus ring (globals.css).
+      // The client's whole theme - paper, sky, button, focus ring
+      // (globals.css "Client brand").
       data-brand={brand?.brandColor ? "" : undefined}
       style={clientBrandStyle(brand?.brandColor)}
-      className="flex min-h-screen items-center justify-center bg-background px-4 py-10"
+      className="relative isolate flex min-h-screen items-center justify-center bg-background px-4 py-10"
     >
-      <Card className="w-full max-w-sm">
+      <Sky />
+      <Card className="glass-blur w-full max-w-sm">
         <CardContent className="flex flex-col gap-5 pt-7">
           <div>
             {brand ? (
@@ -98,8 +103,8 @@ export default async function ShareLinkPage({ params }: { params: { token: strin
                     <ClientBrandMark
                       name={brand.name}
                       logoUrl={brand.logoUrl}
-                      plate="dark"
-                      className="h-10 max-w-[13rem]"
+                      look={logoLook}
+                      className="h-8 max-w-[13rem]"
                       fallback={null}
                     />
                   </div>

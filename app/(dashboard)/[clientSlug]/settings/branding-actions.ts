@@ -5,9 +5,12 @@ import { z } from "zod";
 
 import { appIconFrom, appIconProblem, parseAppIcon, type AppIcon } from "@/lib/branding/app-icon";
 import { BrandingFetchError, fetchBrandingFromWebsite, fetchImageInfo } from "@/lib/branding/fetch";
+import type { LogoLook } from "@/lib/branding/logo-look";
+import { previewLogoLook, refreshLogoLook } from "@/lib/branding/logo-look-fetch";
 import type { ColorCandidate, LogoCandidate } from "@/lib/branding/parse";
 import { URL_PROBLEM_MESSAGE, WEBSITE_URL_MAX, parseWebsiteUrl } from "@/lib/branding/website";
 import { BRAND_COLOR_RE, LOGO_URL_MAX, safeLogoUrl } from "@/lib/dashboard/branding";
+import { validateClientName } from "@/lib/clients/name";
 import { requireAgencyClientAccess } from "@/lib/integrations/guard";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -47,6 +50,8 @@ export type BrandingResult =
       notes: string[];
       /** What the tab and the phone show now; null = Kaleido's icons. */
       appIcon: AppIcon | null;
+      /** How the saved logo sits on the header (null: unknown / no logo). */
+      logoLook: LogoLook | null;
     }
   | { ok: false; error: string };
 
@@ -143,9 +148,56 @@ export async function saveClientBranding(input: {
     };
   }
 
+  // Read the logo once now (a new file may sit behind the same URL), so the
+  // client's next visit finds the answer cached instead of fetching it.
+  const logoLook = await refreshLogoLook(logoUrl);
+
   // The logo, colour and icon sit in the shared layout of every client page.
   revalidatePath(`/${clientSlug}`, "layout");
-  return { ok: true, notes, appIcon };
+  return { ok: true, notes, appIcon, logoLook };
+}
+
+/**
+ * "Nazwa klienta" (agency only): the display name in the header, the tab
+ * title, the installed app, the switcher and the e-mails. The slug - and so
+ * every URL - stays as it is.
+ */
+export async function saveClientName(input: {
+  clientSlug: string;
+  name: string;
+}): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const slug = z.string().min(1).max(100).safeParse(input.clientSlug);
+  if (!slug.success) return { ok: false, error: "Nieprawidłowe dane." };
+  const name = validateClientName(input.name);
+  if (!name.ok) return name;
+
+  const access = await requireAgencyClientAccess(slug.data);
+  if (!access.ok) return { ok: false, error: "Brak uprawnień do tego klienta." };
+
+  // clients only has a SELECT policy (0002): the write goes through the
+  // service role, after the agency guard above.
+  const { error } = await createAdminClient().from("clients").update({ name: name.name }).eq("id", access.clientId);
+  if (error) return { ok: false, error: "Nie udało się zapisać nazwy. Spróbuj ponownie." };
+
+  // The name is in the client's layout (header, tab title, manifest) and on
+  // the agency's client list.
+  revalidatePath(`/${access.clientSlug}`, "layout");
+  revalidatePath("/clients");
+  return { ok: true, name: name.name };
+}
+
+/**
+ * The settings preview's question "how will this logo sit on the dark
+ * header?" for a URL being typed (agency only; one SSRF-safe read, nothing
+ * stored). Null when it can't be read - the panel then uses the small plate.
+ */
+export async function checkLogoLook(input: { clientSlug: string; logoUrl: string }): Promise<LogoLook | null> {
+  const slug = z.string().min(1).max(100).safeParse(input.clientSlug);
+  const url = safeLogoUrl(input.logoUrl);
+  if (!slug.success || !url) return null;
+  const access = await requireAgencyClientAccess(slug.data);
+  if (!access.ok) return null;
+  return previewLogoLook(url);
 }
 
 /**

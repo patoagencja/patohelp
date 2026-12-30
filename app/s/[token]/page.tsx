@@ -30,6 +30,7 @@ import {
   type TrendPoint,
 } from "@/lib/dashboard/metrics";
 import type { AiSummary, ClientEvent } from "@/lib/dashboard/overview";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { clientBrandStyle, getClientBranding } from "@/lib/dashboard/branding";
 import { buildStory } from "@/lib/dashboard/story";
 import { getEngagementYoY } from "@/lib/dashboard/yoy";
@@ -233,10 +234,11 @@ export default async function SharedOverviewPage({
         () => undefined
       ),
   ]);
-  const [events, yoy] = await Promise.all([
+  const [events, yoy, logoLook] = await Promise.all([
     getEventsFor(admin, client.id, data.rangeStart, data.rangeEnd),
     // No session here: read through the admin client pinned to the link's client.
     getEngagementYoY(client.id, data.rangeStart, data.rangeEnd, admin),
+    getLogoLook(branding.logoUrl),
   ]);
   const trend = client.ecommerce ? data.trend : withoutRevenue(data.trend);
   const prevTrend =
@@ -249,7 +251,7 @@ export default async function SharedOverviewPage({
     // under the content, above this wrapper's own background.
     <div
       className="relative isolate min-h-screen bg-background"
-      // The client's brand shades and white-label switch, as in their panel.
+      // The client's brand theme and white-label switch, as in their panel.
       style={clientBrandStyle(branding.brandColor)}
       data-brand={branding.brandColor ? "" : undefined}
       data-white-label={branding.whiteLabel ? "" : undefined}
@@ -270,8 +272,8 @@ export default async function SharedOverviewPage({
           name={client.name}
           slug={client.slug}
           logoUrl={branding.logoUrl}
-          plate="dark"
-          className="h-9 max-w-[10rem] shrink-0 text-foreground [&:not(img)]:h-6"
+          look={logoLook}
+          className="h-7 max-w-[10rem] shrink-0 text-foreground [&:not(img)]:h-6"
           fallback={null}
         />
         <div className="min-w-0">
@@ -290,8 +292,8 @@ export default async function SharedOverviewPage({
               name={client.name}
               slug={client.slug}
               logoUrl={branding.logoUrl}
-              plate="always"
-              className="h-8"
+              look={logoLook}
+              className="h-8 max-w-[12rem]"
               fallback={<span className="text-sm font-semibold">{client.name}</span>}
             />
           }

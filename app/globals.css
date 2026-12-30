@@ -1186,7 +1186,9 @@ html [data-sonner-toaster] [data-sonner-toast] :focus-visible {
 @media screen {
   .dark [data-brand],
   [data-brand].dark,
-  [data-brand][data-brand-mode="dark"] {
+  [data-brand][data-brand-mode="dark"],
+  /* A dark-scoped block inside the panel (the report cover). */
+  [data-brand] .dark:not([data-brand-mode]) {
     --background: var(--bd-background);
     --chrome: var(--bd-background);
     --card: var(--bd-card);

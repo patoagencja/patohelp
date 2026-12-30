@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MonitorPlay, X } from "lucide-react";
 
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
+import type { LogoLook } from "@/lib/branding/logo-look";
 import { brandCssVariables } from "@/lib/branding/palette";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,7 @@ function Sample({
   mode,
   clientName,
   logoUrl,
+  logoLook,
   tabIcon,
   color,
   whiteLabel,
@@ -58,6 +60,7 @@ function Sample({
   mode: "light" | "dark";
   clientName: string;
   logoUrl: string | null;
+  logoLook: LogoLook | null;
   tabIcon: string;
   color: string | null;
   whiteLabel: boolean;
@@ -100,7 +103,8 @@ function Sample({
             <ClientBrandMark
               name={clientName}
               logoUrl={logoUrl}
-              plate={light ? undefined : "always"}
+              look={logoLook}
+              mode={mode}
               className="h-6 max-w-[7rem]"
               fallback={<span className="truncate text-xs font-semibold">{clientName}</span>}
             />
@@ -154,12 +158,15 @@ function Sample({
 export function BrandingPreview({
   clientName,
   logoUrl,
+  logoLook,
   tabIcon,
   color,
   whiteLabel,
 }: {
   clientName: string;
   logoUrl: string | null;
+  /** How the logo sits on each theme (the server's read of the file). */
+  logoLook: LogoLook | null;
   /** The favicon the save is expected to produce (or Kaleido's). */
   tabIcon: string | null;
   color: string | null;
@@ -168,8 +175,8 @@ export function BrandingPreview({
   const icon = tabIcon ?? KALEIDO_TAB_ICON;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Sample mode="light" clientName={clientName} logoUrl={logoUrl} tabIcon={icon} color={color} whiteLabel={whiteLabel} />
-      <Sample mode="dark" clientName={clientName} logoUrl={logoUrl} tabIcon={icon} color={color} whiteLabel={whiteLabel} />
+      <Sample mode="light" clientName={clientName} logoUrl={logoUrl} logoLook={logoLook} tabIcon={icon} color={color} whiteLabel={whiteLabel} />
+      <Sample mode="dark" clientName={clientName} logoUrl={logoUrl} logoLook={logoLook} tabIcon={icon} color={color} whiteLabel={whiteLabel} />
     </div>
   );
 }

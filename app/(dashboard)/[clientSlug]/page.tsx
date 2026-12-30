@@ -50,6 +50,7 @@ import {
 import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
 import { getDailyScore } from "@/lib/dashboard/score";
 import { getEngagementGoals } from "@/lib/dashboard/goals";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { buildStory, overviewStatus, type Story } from "@/lib/dashboard/story";
 import { loadEngagementYoY } from "@/lib/dashboard/yoy";
 import { buildHero, heroKicker } from "@/lib/dashboard/hero";
@@ -135,6 +136,7 @@ export default async function OverviewPage({
     yoy,
     engagementGoals,
     viewer,
+    logoLook,
   ] = await Promise.all([
     dataPromise,
     sidePromise,
@@ -145,6 +147,8 @@ export default async function OverviewPage({
     loadEngagementYoY(client.id, period.start, period.end),
     goalsPromise,
     viewerPromise,
+    // The layout read it already (request-deduped, cached per logo URL).
+    getLogoLook(client.logoUrl),
   ]);
   const isAgency = viewer.isAgency;
 
@@ -195,13 +199,13 @@ export default async function OverviewPage({
         work={agencyWork?.entries}
         periodLabel={data.rangeLabel}
         brand={
-          // The title slide opens with the client's logo (white plate on
-          // the dark stage) or their name.
+          // The title slide opens with the client's logo (treated for the
+          // dark stage - a black wordmark turns white) or their name.
           <ClientBrandMark
             name={client.name}
             slug={params.clientSlug}
             logoUrl={client.logoUrl}
-            plate="always"
+            look={logoLook}
             className="h-[clamp(2.25rem,3.4vw,3.5rem)] max-w-[min(22rem,80vw)] text-foreground [&:not(img)]:h-[clamp(2rem,3vw,3rem)]"
             fallback={<span className="text-[clamp(1.25rem,2vw,2.25rem)] font-medium tracking-[-0.03em]">{client.name}</span>}
           />

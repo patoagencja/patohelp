@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { clientLogo } from "@/components/dashboard/client-logo";
 import { regionPL } from "@/components/dashboard/website/audience";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { getClientBySlug } from "@/lib/dashboard/context";
 import { getDemographics, genderLabel } from "@/lib/dashboard/demographics";
 import { getWebsiteData } from "@/lib/dashboard/ga4-metrics";
@@ -90,7 +91,7 @@ export default async function RaportPage({
 
   const range = normalizeRange(searchParams.range);
   const custom = parseCustomRange(searchParams.from, searchParams.to);
-  const [data, website, demo, creatives] = await Promise.all([
+  const [data, website, demo, creatives, logoLook] = await Promise.all([
     loadDashboardData(client.id, range, custom?.start ?? null, custom?.end ?? null),
     getWebsiteData(client.id),
     getDemographics(client.id),
@@ -101,6 +102,7 @@ export default async function RaportPage({
       .order("spend_minor_units", { ascending: false })
       .limit(4)
       .then((res) => res.data ?? []),
+    getLogoLook(client.logoUrl),
   ]);
 
   const generatedAt = formatDateWarsaw(new Date(), "d MMM yyyy, HH:mm");
@@ -181,16 +183,17 @@ export default async function RaportPage({
               monogram={client.name.slice(0, 3).toUpperCase()}
               logo={
                 uploaded ? (
-                  // Uploaded logos are usually drawn for light backgrounds;
-                  // a white plate keeps them visible on the dark cover.
-                  <span className="flex items-center rounded-lg bg-white px-3 py-1.5">
-                    <ClientBrandMark
-                      name={client.name}
-                      slug={params.clientSlug}
-                      logoUrl={uploaded}
-                      className="h-7 max-w-[12rem] text-black/85"
-                    />
-                  </span>
+                  // Uploaded logos are usually drawn for light backgrounds:
+                  // the dark treatment (a black wordmark turns white) keeps
+                  // them readable on the dark cover, without a white plate.
+                  <ClientBrandMark
+                    name={client.name}
+                    slug={params.clientSlug}
+                    logoUrl={uploaded}
+                    look={logoLook}
+                    mode="dark"
+                    className="h-8 max-w-[12rem]"
+                  />
                 ) : Logo ? (
                   <Logo className="h-9 w-auto" />
                 ) : undefined

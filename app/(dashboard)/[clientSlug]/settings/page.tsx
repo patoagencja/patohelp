@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import { getSiteGuardLine } from "@/lib/alerts/site-guard-read";
 import { getClientWebsite } from "@/lib/branding/website";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { getClientBranding } from "@/lib/dashboard/branding";
 import { getClientBySlug } from "@/lib/dashboard/context";
 import { clientDataTag } from "@/lib/dashboard/sync-cache";
@@ -417,14 +418,17 @@ export default async function SettingsPage({
 
   // Separate read so a missing 0031 migration only disables this section.
   const websitePromise = getClientWebsite(createAdminClient(), access.clientId);
-  const [branding, brandedClient, website, siteGuard] = await Promise.all([
-    getClientBranding(createAdminClient(), access.clientId),
+  const brandingPromise = getClientBranding(createAdminClient(), access.clientId);
+  const [branding, brandedClient, website, siteGuard, logoLook] = await Promise.all([
+    brandingPromise,
     getClientBySlug(params.clientSlug),
     websitePromise,
     // "Strona działa · sprawdzono 3 min temu" under the address (0045).
     websitePromise
       .then((w) => getSiteGuardLine(createAdminClient(), access.clientId, w.websiteUrl))
       .catch(() => null),
+    // How the saved logo sits on the dark header (cached per URL).
+    brandingPromise.then((b) => getLogoLook(b.logoUrl)),
   ]);
 
   return (
@@ -1030,6 +1034,7 @@ export default async function SettingsPage({
       <BrandingSettingsSection
         clientSlug={params.clientSlug}
         clientName={brandedClient?.name ?? params.clientSlug.toUpperCase()}
+        initialLogoLook={logoLook}
         available={branding.available}
         iconAvailable={branding.iconAvailable}
         initialLogoUrl={branding.logoUrl}

@@ -35,6 +35,8 @@ export interface LogoLook {
   /** Intrinsic size (pixels, or SVG viewBox units): the header reserves the box. */
   width: number | null;
   height: number | null;
+  /** What was read: a bitmap can be too small for sharp hi-DPI screens. */
+  format?: "png" | "svg";
 }
 
 export type LightTreatment = "none" | "darken" | "invert";
@@ -531,13 +533,17 @@ export function classifySvg(text: string): LogoLook | null {
  */
 export function classifyLogoBytes(bytes: Uint8Array, inflate: Inflate): LogoLook | null {
   const png = decodePng(bytes, inflate);
-  if (png) return classifyImage(png);
+  if (png) {
+    const look = classifyImage(png);
+    return look ? { ...look, format: "png" } : null;
+  }
   const head = new TextDecoder("utf-8").decode(bytes.subarray(0, Math.min(bytes.length, 2 * 1024 * 1024)));
   if (!/^\s*(?:\uFEFF)?(?:<\?xml[\s\S]*?\?>\s*)?(?:(?:<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)\s*)*<svg[\s>]/i.test(head)) return null;
   const vector = classifySvg(head);
-  if (vector) return vector;
+  if (vector) return { ...vector, format: "svg" };
   const inner = embeddedPng(head);
   const bitmap = inner ? decodePng(inner, inflate) : null;
   const look = bitmap ? classifyImage(bitmap) : null;
-  return look ? { ...look, ...svgSize(head) } : null;
+  // Sized by the SVG, sharp only as far as the bitmap inside allows.
+  return look ? { ...look, ...svgSize(head), format: "png" } : null;
 }

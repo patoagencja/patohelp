@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { SiteLine } from "@/lib/alerts/site-guard";
 import type { AppIcon } from "@/lib/branding/app-icon";
-import { brandPalette } from "@/lib/branding/palette";
+import { logoTreatment, type LogoLook } from "@/lib/branding/logo-look";
+import { brandTheme, parseTriplet, toHex } from "@/lib/branding/palette";
+import { CLIENT_NAME_MAX, validateClientName } from "@/lib/clients/name";
 import {
   BRAND_COLOR_PICKER_START,
   BRAND_COLOR_RE,
@@ -18,7 +20,7 @@ import {
 } from "@/lib/dashboard/branding";
 import { cn } from "@/lib/utils";
 
-import { resetClientBranding, saveClientBranding } from "./branding-actions";
+import { checkLogoLook, resetClientBranding, saveClientBranding, saveClientName } from "./branding-actions";
 import { BrandingPreview, useIconCheck } from "./branding-preview";
 import { BrandingWebsiteFetch, announceBrandingResult } from "./branding-website-fetch";
 import { CHECKBOX_CLASS, FIELD_CLASS } from "./form-styles";
@@ -27,6 +29,41 @@ import { SettingsHeading } from "./settings-heading";
 const ICON_SOURCE: Record<AppIcon["from"], string> = {
   icon: "z osobnej ikony",
   logo: "z logo (jest kwadratowe)",
+};
+
+/** Below this many pixels of height a bitmap logo turns soft on hi-DPI screens. */
+const SHARP_LOGO_PX = 56;
+
+/** What the panel will do with this logo, in a sentence for the agency. */
+function logoNote(look: LogoLook | null, checking: boolean): string {
+  if (checking) return "Sprawdzam, jak logo będzie wyglądać w trybie ciemnym…";
+  if (!look) {
+    return "Nie udało się odczytać pliku (albo to JPG/WebP) - w trybie ciemnym logo dostanie małą, jasną plakietkę. Najlepiej PNG z przezroczystym tłem albo SVG.";
+  }
+  const t = logoTreatment(look);
+  const lowRes =
+    look.format === "png" && look.height && look.height < SHARP_LOGO_PX
+      ? ` Plik ma tylko ${look.height} px wysokości - na ekranach o wysokiej rozdzielczości będzie lekko miękki; najlepiej SVG albo PNG min. 64 px wysokości.`
+      : "";
+  const what = look.adaptive
+    ? "SVG samo dopasowuje kolory do trybu ciemnego."
+    : t.dark === "white"
+      ? "Ciemne logo - w trybie ciemnym pokażemy je na biało, bez plakietki."
+      : t.dark === "box"
+        ? "Logo ma własne białe tło - w trybie ciemnym odwrócimy jasność, żeby tło wtopiło się w nagłówek. Ładniej wygląda PNG z przezroczystym tłem."
+        : t.dark === "invert"
+          ? "Kolorowe logo z ciemnymi elementami - w trybie ciemnym odwrócimy jasność, zachowując barwy."
+          : t.light === "darken"
+            ? "Jasne logo - w trybie jasnym pokażemy je na ciemno."
+            : t.light === "invert"
+              ? "Logo zrobione na ciemne tło - w trybie jasnym odwrócimy jasność, zachowując barwy."
+              : "Logo dobrze czyta się w obu trybach - pokażemy je tak, jak jest.";
+  return what + lowRes;
+}
+
+const hexOf = (triplet: string) => {
+  const p = parseTriplet(triplet);
+  return p ? toHex(p.rgb) : "#000000";
 };
 
 /**
@@ -39,6 +76,7 @@ const ICON_SOURCE: Record<AppIcon["from"], string> = {
 export function BrandingSettingsSection({
   clientSlug,
   clientName,
+  initialLogoLook,
   available,
   iconAvailable,
   initialLogoUrl,
@@ -52,6 +90,8 @@ export function BrandingSettingsSection({
 }: {
   clientSlug: string;
   clientName: string;
+  /** How the saved logo sits on the header (getLogoLook); null = unknown. */
+  initialLogoLook: LogoLook | null;
   /** False before migration 0031 - the form would only fail on save. */
   available: boolean;
   /** False before migration 0048 (app icon, white label). */
@@ -68,6 +108,7 @@ export function BrandingSettingsSection({
   siteGuard: SiteLine | null;
 }) {
   const initialIconUrl = initialAppIcon?.from === "icon" ? initialAppIcon.url : "";
+  const [name, setName] = useState(clientName);
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl ?? "");
   const [iconUrl, setIconUrl] = useState(initialIconUrl);
   const [color, setColor] = useState(initialBrandColor ?? "");
@@ -76,6 +117,7 @@ export function BrandingSettingsSection({
   const [pending, startTransition] = useTransition();
 
   // After a save the server re-renders with what was actually stored.
+  useEffect(() => setName(clientName), [clientName]);
   useEffect(() => setLogoUrl(initialLogoUrl ?? ""), [initialLogoUrl]);
   useEffect(() => setIconUrl(initialIconUrl), [initialIconUrl]);
   useEffect(() => setColor(initialBrandColor ?? ""), [initialBrandColor]);
@@ -97,12 +139,40 @@ export function BrandingSettingsSection({
   const trimmedColor = color.trim();
   const colorValid = BRAND_COLOR_RE.test(trimmedColor);
   const colorError = trimmedColor && !colorValid ? "Format #RRGGBB, np. #1E40AF." : null;
-  const palette = colorValid ? brandPalette(trimmedColor) : null;
-  const dirty =
+  const theme = colorValid ? brandTheme(trimmedColor) : null;
+  const nameCheck = validateClientName(name);
+  const nameError = nameCheck.ok ? null : nameCheck.error;
+  const nameDirty = nameCheck.ok && nameCheck.name !== clientName;
+  const lookDirty =
     trimmedLogo !== (initialLogoUrl ?? "") ||
     trimmedIcon !== initialIconUrl ||
     trimmedColor.toLowerCase() !== (initialBrandColor ?? "") ||
     whiteLabel !== initialWhiteLabel;
+  const dirty = nameDirty || lookDirty;
+
+  // How the logo will sit on the dark header: the saved answer for the saved
+  // URL, otherwise one server read of the URL being typed (debounced).
+  const [logoLook, setLogoLook] = useState<LogoLook | null>(initialLogoLook);
+  const [lookChecking, setLookChecking] = useState(false);
+  useEffect(() => {
+    if (!previewLogo || previewLogo === initialLogoUrl) {
+      setLogoLook(initialLogoLook);
+      setLookChecking(false);
+      return;
+    }
+    let live = true;
+    setLookChecking(true);
+    const t = setTimeout(() => {
+      checkLogoLook({ clientSlug, logoUrl: previewLogo })
+        .then((look) => live && setLogoLook(look))
+        .catch(() => live && setLogoLook(null))
+        .finally(() => live && setLookChecking(false));
+    }, 450);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [previewLogo, initialLogoUrl, initialLogoLook, clientSlug]);
   const hasCustomLook = Boolean(initialLogoUrl || initialBrandColor || initialAppIcon || initialWhiteLabel);
 
   // Which image the tab and the phone would show after a save: the separate
@@ -130,8 +200,19 @@ export function BrandingSettingsSection({
       : "Bez logo i ikony karta i aplikacja mają ikonę Kaleido.";
 
   function save() {
-    if (logoError || iconError || colorError) return;
+    if (nameError || logoError || iconError || colorError) return;
     startTransition(async () => {
+      if (nameDirty && nameCheck.ok) {
+        const renamed = await saveClientName({ clientSlug, name: nameCheck.name });
+        if (!renamed.ok) {
+          toast.error(renamed.error);
+          return;
+        }
+        if (!lookDirty) {
+          toast.success("Zapisano nazwę klienta");
+          return;
+        }
+      }
       const res = await saveClientBranding({
         clientSlug,
         logoUrl: trimmedLogo,
@@ -139,7 +220,8 @@ export function BrandingSettingsSection({
         brandColor: trimmedColor,
         whiteLabel,
       });
-      announceBrandingResult(res, "Zapisano wygląd panelu");
+      announceBrandingResult(res, nameDirty ? "Zapisano nazwę i wygląd panelu" : "Zapisano wygląd panelu");
+      if (res.ok) setLogoLook(res.logoLook);
     });
   }
 
@@ -157,7 +239,7 @@ export function BrandingSettingsSection({
       <SettingsHeading
         kicker="Ustawienia · Marka"
         title="Wygląd panelu"
-        description="Logo, ikona i kolor klienta w panelu, na karcie przeglądarki, w aplikacji na telefonie, w PDF-ie, w linku dla zarządu i w e-mailach - żeby panel wyglądał jak jego własne narzędzie."
+        description="Nazwa, logo, ikona i kolor klienta w panelu, na karcie przeglądarki, w aplikacji na telefonie, w PDF-ie, w linku dla zarządu i w e-mailach - żeby panel wyglądał jak jego własne narzędzie."
       />
 
       <Card className="max-w-3xl">
@@ -187,6 +269,33 @@ export function BrandingSettingsSection({
                   save();
                 }}
               >
+                {/* Display name */}
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="brand-client-name" className="text-sm font-medium">
+                    Nazwa klienta
+                  </label>
+                  <input
+                    id="brand-client-name"
+                    maxLength={CLIENT_NAME_MAX}
+                    autoComplete="organization"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    aria-invalid={nameError ? true : undefined}
+                    aria-describedby="brand-client-name-hint"
+                    className={cn(FIELD_CLASS, "min-w-0 text-sm sm:max-w-sm")}
+                  />
+                  <p id="brand-client-name-hint" className="text-xs text-muted-foreground">
+                    {nameError ? (
+                      <span className="text-destructive">{nameError}</span>
+                    ) : (
+                      <>
+                        W nagłówku (gdy nie ma logo), w tytule karty, w aplikacji na telefonie, w
+                        przełączniku klientów i w e-mailach. Adres panelu (/{clientSlug}) się nie zmienia.
+                      </>
+                    )}
+                  </p>
+                </div>
+
                 {/* Logo */}
                 <div className="flex flex-col gap-2">
                   <label htmlFor="brand-logo-url" className="text-sm font-medium">
@@ -209,9 +318,9 @@ export function BrandingSettingsSection({
                       <span className="text-destructive">{logoError}</span>
                     ) : (
                       <>
-                        PNG albo SVG, najlepiej z przezroczystym tłem - w nagłówku panelu. W trybie
-                        ciemnym stanie na białej plakietce. E-maile pokażą tylko PNG/JPG (skrzynki
-                        nie wyświetlają SVG).
+                        PNG albo SVG, najlepiej z przezroczystym tłem - prosto na szkle nagłówka.{" "}
+                        {previewLogo ? logoNote(logoLook, lookChecking) : null} E-maile pokażą tylko
+                        PNG/JPG (skrzynki nie wyświetlają SVG).
                       </>
                     )}
                   </p>
@@ -278,20 +387,24 @@ export function BrandingSettingsSection({
                       aria-describedby="brand-color-hint"
                       className={cn(FIELD_CLASS, "w-40 font-mono text-sm uppercase")}
                     />
-                    {palette ? (
-                      // The computed shades, each on the colour its text will use.
-                      <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                        {[
-                          { label: "jasny", hex: palette.light.fill },
-                          { label: "ciemny", hex: palette.dark.fill },
-                        ].map((s) => (
-                          <span key={s.label} className="inline-flex items-center gap-1">
-                            <span
-                              aria-hidden
-                              style={clientAccentStyle(s.hex)}
-                              className="h-4 w-4 rounded-full border border-border bg-client-accent"
-                            />
-                            {s.label} <span className="font-mono uppercase">{s.hex}</span>
+                    {theme ? (
+                      // The theme in three swatches per mode: paper, the
+                      // selected pill, the accent (its dot, lines, links).
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground">
+                        {(["light", "dark"] as const).map((mode) => (
+                          <span key={mode} className="inline-flex items-center gap-1.5">
+                            {mode === "light" ? "jasny" : "ciemny"}
+                            <span className="inline-flex -space-x-1">
+                              {[theme[mode].background, theme[mode].anchor, theme[mode]["anchor-dot"]].map((v, i) => (
+                                <span
+                                  key={i}
+                                  aria-hidden
+                                  title={hexOf(v).toUpperCase()}
+                                  style={clientAccentStyle(hexOf(v))}
+                                  className="h-4 w-4 rounded-full border border-border bg-client-accent"
+                                />
+                              ))}
+                            </span>
                           </span>
                         ))}
                       </span>
@@ -302,9 +415,11 @@ export function BrandingSettingsSection({
                       <span className="text-destructive">{colorError}</span>
                     ) : (
                       <>
-                        Aktywna zakładka, główne przyciski, wybrane filtry, obwódka fokusu i linia
-                        głównego wykresu. Odcienie dla trybu jasnego i ciemnego liczymy tak, żeby
-                        tekst zawsze był czytelny.
+                        Z koloru liczymy cały motyw panelu: tło i karty w odcieniu marki (dla
+                        pomarańczowego - kremowe, w trybie ciemnym ciepła czerń), aktywną zakładkę z
+                        kropką w kolorze marki, obwódkę fokusu, linki, główną serię wykresów i spokojne
+                        kolory pozostałych serii. Kolory statusów (dobrze / uwaga / źle) zostają bez
+                        zmian, a kontrast sprawdzamy w obu trybach.
                       </>
                     )}
                   </p>
@@ -332,8 +447,9 @@ export function BrandingSettingsSection({
                 <div className="flex flex-col gap-2">
                   <span className="text-sm font-medium">Podgląd</span>
                   <BrandingPreview
-                    clientName={clientName}
+                    clientName={nameCheck.ok ? nameCheck.name : clientName}
                     logoUrl={previewLogo}
+                    logoLook={logoLook}
                     tabIcon={tabIcon}
                     color={colorValid ? trimmedColor : null}
                     whiteLabel={whiteLabel}
@@ -345,7 +461,7 @@ export function BrandingSettingsSection({
                     type="submit"
                     size="pill"
                     className="w-fit"
-                    disabled={pending || !dirty || Boolean(logoError || iconError || colorError)}
+                    disabled={pending || !dirty || Boolean(nameError || logoError || iconError || colorError)}
                   >
                     {pending ? "Zapisuję…" : "Zapisz wygląd"}
                   </Button>

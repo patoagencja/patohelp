@@ -58,6 +58,8 @@ export function PrintHeader({
             name={clientName}
             slug={clientSlug}
             logoUrl={logoUrl}
+            // Paper is white even when the screen is dark: the logo as drawn.
+            mode="light"
             className="h-12 max-w-[14rem] shrink-0 text-foreground [&:not(img)]:h-10"
           />
         ) : null}

@@ -39,6 +39,7 @@ import { demoGoalTiles } from "@/lib/demo/campaign-goals";
 import { getDemoDashboard } from "@/lib/demo/data";
 import { demoMonthPacing } from "@/lib/demo/ecom";
 import { getDemoSource } from "@/lib/demo/profile/store";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { getDemoRecords } from "@/lib/demo/records";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export default async function DemoFullOverview({
   searchParams: { lang?: string };
 }) {
   const lang = searchParams.lang === "en" ? "en" : "pl";
-  const src = await getDemoSource();
+  const [src, logoLook] = await Promise.all([getDemoSource(), getLogoLook(DEMO_BRANDING.logoUrl)]);
   const d = getDemoDashboard(src, lang);
   // The demo has one fixed window, so the period is a label, not a picker.
   const period = (
@@ -91,12 +92,12 @@ export default async function DemoFullOverview({
         planRows={planRows}
         work={work.work.entries}
         periodLabel={d.rangeLabel}
-        // Same title slide as a real client's: the logo on a white plate.
+        // Same title slide as a real client's: the logo, treated for the dark stage.
         brand={
           <ClientBrandMark
             name={DEMO_BRAND}
             logoUrl={DEMO_BRANDING.logoUrl}
-            plate="always"
+            look={logoLook}
             className="h-[clamp(2.25rem,3.4vw,3.5rem)] max-w-[min(22rem,80vw)]"
           />
         }

@@ -2,13 +2,17 @@ import { LayoutDashboard } from "lucide-react";
 
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import type { AppIcon } from "@/lib/branding/app-icon";
+import type { LogoLook } from "@/lib/branding/logo-look";
 import { cn } from "@/lib/utils";
 
 /**
  * The client's mark in the panel's top bar ("bar", md+) and phone header
  * ("phone"), so the panel reads as the client's own tool:
  *
- * - a wordmark logo stands alone, on a white plate in the dark theme;
+ * - a wordmark logo stands alone, straight on the header glass (no plate),
+ *   28 px tall - in step with the 44 px nav pills - and capped in width so a
+ *   long wordmark doesn't push the nav; on the dark theme it takes the
+ *   treatment its look asks for (a black wordmark turns white);
  * - a square logo (the save found it square: app_icon from "logo") is a
  *   tile next to the name - a lone 32 px square says little;
  * - no logo: the current look - a round tile and the name - with the
@@ -16,18 +20,21 @@ import { cn } from "@/lib/utils";
  *
  * The phone header has the page name next to the mark, so it shows tiles
  * without the client name - and the app icon first when there is one: a
- * wordmark squeezed to 88 px wide reads worse than the 28 px icon.
+ * wordmark squeezed to 104 px wide reads worse than the 28 px icon.
  */
 export function ClientHeaderBrand({
   name,
   slug,
   logoUrl,
+  logoLook,
   appIcon,
   variant,
 }: {
   name: string;
   slug: string;
   logoUrl: string | null;
+  /** How the logo sits on the glass (getLogoLook); null = unknown. */
+  logoLook?: LogoLook | null;
   appIcon: AppIcon | null;
   variant: "bar" | "phone";
 }) {
@@ -45,6 +52,8 @@ export function ClientHeaderBrand({
       alt={bar ? "" : name}
       referrerPolicy="no-referrer"
       decoding="async"
+      width={32}
+      height={32}
       className={cn(tileSize, "shrink-0 rounded-[10px] object-cover")}
     />
   ) : (
@@ -72,7 +81,7 @@ export function ClientHeaderBrand({
           name={name}
           slug={slug}
           logoUrl={logoUrl}
-          plate="dark"
+          look={logoLook}
           className={cn(tileSize, "rounded-[8px] object-cover")}
           fallback={tile}
         />
@@ -86,13 +95,13 @@ export function ClientHeaderBrand({
       name={name}
       slug={slug}
       logoUrl={logoUrl}
-      plate="dark"
-      // Built-in SVG wordmarks keep their smaller height; uploaded logos get
-      // more room since they often carry padding or a symbol.
+      look={logoLook}
+      // Built-in SVG wordmarks are drawn tight; uploaded files usually carry
+      // a little padding, hence the extra 4 px.
       className={
         bar
-          ? "h-6 max-w-[11rem] text-foreground [&:is(img)]:h-9"
-          : "h-5 max-w-[5.5rem] text-foreground [&:is(img)]:h-6"
+          ? "h-6 max-w-[11rem] text-foreground [&:is(img)]:h-7"
+          : "h-5 max-w-[6.5rem] text-foreground [&:is(img)]:h-6"
       }
       fallback={fallback}
     />

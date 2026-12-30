@@ -9,6 +9,7 @@ import { CommandPalette } from "@/components/dashboard/command-palette";
 import { GuidedTour } from "@/components/dashboard/guided-tour";
 import { PresentationMode } from "@/components/dashboard/presentation-mode";
 import { AlertsBell, HeaderMenu, SearchButton } from "@/components/dashboard/header-menu";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { brandMetadata, clientBrandStyle } from "@/lib/dashboard/branding";
 import { countAttentionAlerts } from "@/lib/alerts/current";
 import { getDemoAlerts } from "@/lib/demo/alerts";
@@ -41,7 +42,7 @@ export default async function DemoFullLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const src = await getDemoSource();
+  const [src, logoLook] = await Promise.all([getDemoSource(), getLogoLook(DEMO_BRANDING.logoUrl)]);
   return (
     // Same shell and branding path as a real client (logo, brand shades,
     // app icon), demo data. Mirrors app/(dashboard)/[clientSlug]/layout.tsx.
@@ -60,6 +61,7 @@ export default async function DemoFullLayout({
           name={DEMO_BRAND}
           slug="demo-full"
           logoUrl={DEMO_BRANDING.logoUrl}
+          logoLook={logoLook}
           appIcon={DEMO_BRANDING.appIcon}
           variant="bar"
         />
@@ -69,6 +71,7 @@ export default async function DemoFullLayout({
           name={DEMO_BRAND}
           slug="demo-full"
           logoUrl={DEMO_BRANDING.logoUrl}
+          logoLook={logoLook}
           appIcon={DEMO_BRANDING.appIcon}
           variant="phone"
         />
@@ -91,7 +94,7 @@ export default async function DemoFullLayout({
         <PresentationMode
           className="max-md:w-11 max-md:px-0"
           labelClassName="hidden md:max-xl:inline xl:inline"
-          brand={<ClientBrandMark name={DEMO_BRAND} logoUrl={DEMO_BRANDING.logoUrl} plate="always" className="h-8" />}
+          brand={<ClientBrandMark name={DEMO_BRAND} logoUrl={DEMO_BRANDING.logoUrl} look={logoLook} className="h-8 max-w-[12rem]" />}
         />
       }
       menu={<HeaderMenu overviewPath={BASE} isEcommerce isSeasonal={false} omit={OMIT} />}

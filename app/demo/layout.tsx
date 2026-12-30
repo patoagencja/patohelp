@@ -5,6 +5,7 @@ import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { StatusChip } from "@/components/ui/primitives";
 import { Sky } from "@/components/ui/sky";
+import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { clientBrandStyle, clientTitle } from "@/lib/dashboard/branding";
 import { DEMO_BRAND } from "@/lib/demo/brand";
 import { DEMO_BRANDING } from "@/lib/demo/branding";
@@ -21,7 +22,9 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: DEMO_BRANDING.brandColor ?? undefined };
 
-export default function DemoLayout({ children }: { children: React.ReactNode }) {
+export default async function DemoLayout({ children }: { children: React.ReactNode }) {
+  // The inline demo logo is read in-process (no network).
+  const logoLook = await getLogoLook(DEMO_BRANDING.logoUrl);
   return (
     // relative + isolate: the pastel sky sits under the content (same
     // recipe as the dashboard shell); the bar is the floating glass pill.
@@ -41,7 +44,7 @@ export default function DemoLayout({ children }: { children: React.ReactNode }) 
           <ClientBrandMark
             name={DEMO_BRAND}
             logoUrl={DEMO_BRANDING.logoUrl}
-            plate="dark"
+            look={logoLook}
             className="h-7 min-w-0 max-w-[10rem]"
           />
           <StatusChip tone="amber" className="hidden min-h-9 text-[13px] sm:inline-flex">
