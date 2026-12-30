@@ -19,7 +19,8 @@ export interface ManifestIcon {
   purpose: "any" | "maskable";
 }
 
-/** Kaleido's own icons (static files in public/icons). */
+/** Kaleido's own icons (static files in public/icons; the global
+ *  public/manifest.webmanifest lists the same three). */
 export const KALEIDO_MANIFEST_ICONS: ManifestIcon[] = [
   { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
   { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

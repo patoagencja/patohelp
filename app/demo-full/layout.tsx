@@ -23,7 +23,9 @@ import { getDemoSource } from "@/lib/demo/profile/store";
 export const metadata: Metadata = {
   ...brandMetadata({
     name: DEMO_BRAND,
-    manifestPath: "/demo-full/manifest.webmanifest",
+    // Not "manifest.webmanifest": Next reads a file or folder by that name
+    // in a first-level segment as the static manifest and links "/".
+    manifestPath: "/demo-full/app.webmanifest",
     icon: DEMO_BRANDING.appIcon,
   }),
   description: "Pełny przykładowy dashboard marketingowy (dane demonstracyjne).",

@@ -45,8 +45,15 @@ export const metadata: Metadata = {
   title: "Kaleido",
   applicationName: "Kaleido",
   description: "Kaleido by patoagencja - live Meta Ads, Google Ads & GA4 results for clients.",
-  // Home-screen app on the iPhone (Android reads app/manifest.ts).
+  // Home-screen app on the iPhone (Android reads the manifest below).
   appleWebApp: { capable: true, title: "Kaleido", statusBarStyle: "default" },
+  // "Dodaj do ekranu początkowego": public/manifest.webmanifest (Kaleido's
+  // name and icons, start_url "/" through the usual landing redirect). Set
+  // here rather than as an app/manifest.ts file: Next re-applies a file
+  // manifest at the first route level, over a nested layout's own - and a
+  // client's panel (and the demo) link their own manifest instead
+  // (lib/branding/manifest.ts).
+  manifest: "/manifest.webmanifest",
 };
 
 // The phone's status bar takes the canvas colour (--bg), like the manifest.
