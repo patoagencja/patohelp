@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { CLIENT_NAME_MAX, validateClientName } from "./name.ts";
 
 test("a name is trimmed and its inner spaces folded", () => {
-  assert.deepEqual(validateClientName("  Sunew  "), { ok: true, name: "Sunew" });
+  assert.deepEqual(validateClientName("  Orvello  "), { ok: true, name: "Orvello" });
   assert.deepEqual(validateClientName("Okna\t \nŁódź   Sp. z o.o."), { ok: true, name: "Okna Łódź Sp. z o.o." });
 });
 

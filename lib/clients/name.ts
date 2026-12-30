@@ -1,5 +1,5 @@
 // The client's display name (clients.name): the header fallback, the tab
-// title ("Sunew · wyniki"), the installed app's name, the agency's client
+// title ("Orvello · wyniki"), the installed app's name, the agency's client
 // switcher and the e-mails. Renaming never touches the slug, so every URL
 // and link stays as it was. Import-free: the "Wygląd panelu" Server Action,
 // the settings field and the unit tests use it.
