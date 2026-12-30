@@ -7,6 +7,7 @@ import {
   isSessionAllowed,
   isShareViewerEmail,
 } from "@/lib/auth/login-policy";
+import { CLIENT_MANIFEST_PATH } from "@/lib/branding/manifest";
 import { landingRewrite } from "@/lib/landing/host";
 
 // Public paths that must stay reachable without a session. /s is the
@@ -31,8 +32,12 @@ const PUBLIC_PATHS = [
 ];
 
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  return (
+    PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
+    // A client's own app manifest (/<slug>/manifest.webmanifest, "Zainstaluj
+    // aplikację"), fetched without cookies like the one above. Exactly that
+    // path: the route returns brand facts only (name, icon URLs, colours).
+    CLIENT_MANIFEST_PATH.test(pathname)
   );
 }
 
