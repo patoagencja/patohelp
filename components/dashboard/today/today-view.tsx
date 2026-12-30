@@ -310,7 +310,7 @@ export function TodayBest({ items }: { items: TodayBestItem[] }) {
                     className="h-14 w-14 shrink-0 rounded-[16px]"
                   />
                 ) : (
-                  <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-[16px] bg-lime-soft text-positive">
+                  <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-[16px] bg-positive-soft text-positive">
                     <Icon className="h-6 w-6" strokeWidth={1.9} />
                   </span>
                 )}

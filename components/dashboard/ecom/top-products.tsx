@@ -172,7 +172,7 @@ export function TopProducts({
                   <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-chip" aria-hidden>
                     <div
                       className={cn(
-                        "share-fill h-full origin-left rounded-full animate-grow",
+                        "share-fill-accent h-full origin-left rounded-full animate-grow",
                         i > 0 && "opacity-60"
                       )}
                       style={{

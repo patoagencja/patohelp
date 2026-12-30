@@ -29,8 +29,8 @@ export interface ShareRow {
 // full strength and the rest softer - colour marks the point, not the
 // category. Stacked cards (sources) colour each category instead, always
 // next to its label, so the colour is never the only cue.
-const BAR_TOP = "share-fill";
-const BAR_REST = "share-fill opacity-55";
+const BAR_TOP = "share-fill-accent";
+const BAR_REST = "share-fill-accent opacity-55";
 /** Category colours for the stacked overview bar (pastel accents). */
 const STACK = ["bg-lime", "bg-mint", "bg-violet", "bg-amber", "bg-[var(--prev)]", "bg-coral/70"];
 

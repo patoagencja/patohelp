@@ -93,7 +93,7 @@ export function SeasonTimeline({
       <div aria-hidden className="relative mt-5 pb-7">
         <div aria-hidden className="h-3 overflow-hidden rounded-full bg-chip">
           <div
-            className="share-fill h-full origin-left rounded-full animate-grow"
+            className="share-fill-accent h-full origin-left rounded-full animate-grow"
             style={{ width: `${progress * 100}%`, "--d": ".3s" } as CSSProperties}
           />
         </div>

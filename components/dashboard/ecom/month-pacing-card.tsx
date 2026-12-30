@@ -201,7 +201,7 @@ export function MonthPacingCard({
               <div
                 className={cn(
                   "absolute inset-y-0 left-0 rounded-full",
-                  behind ? "bg-amber/20" : "bg-lime/25"
+                  behind ? "bg-amber/20" : "bg-ok/25"
                 )}
                 style={{ width: pct(p.forecast) }}
               />
@@ -229,7 +229,7 @@ export function MonthPacingCard({
           <span className="inline-flex items-center gap-2">
             <span
               aria-hidden
-              className={cn("h-2.5 w-2.5 rounded-full", behind ? "bg-amber" : "bg-lime")}
+              className={cn("h-2.5 w-2.5 rounded-full", behind ? "bg-amber" : "bg-ok")}
             />
             sprzedane
           </span>
@@ -239,7 +239,7 @@ export function MonthPacingCard({
                 aria-hidden
                 className={cn(
                   "h-2.5 w-2.5 rounded-full ring-1 ring-inset",
-                  behind ? "bg-amber/25 ring-amber" : "bg-lime/30 ring-lime"
+                  behind ? "bg-amber/25 ring-amber" : "bg-ok/30 ring-ok"
                 )}
               />
               prognoza

@@ -127,7 +127,7 @@ export function SeasonMarkets({
               <span className="col-span-4 row-start-3 sm:col-span-1 sm:row-start-auto">
                 <span aria-hidden className="block h-2.5 overflow-hidden rounded-full bg-chip">
                   <span
-                    className="share-fill block h-full origin-left rounded-full animate-grow"
+                    className="share-fill-accent block h-full origin-left rounded-full animate-grow"
                     style={{ width: `${Math.max(2, share * 100)}%`, "--d": `${0.3 + idx * 0.06}s` } as CSSProperties}
                   />
                 </span>

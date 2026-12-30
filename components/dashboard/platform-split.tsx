@@ -65,7 +65,7 @@ export function PlatformSplit({
       label: "Meta",
       hint: en ? "Facebook and Instagram" : "Facebook i Instagram",
       value: split.metaSpendMinorUnits,
-      barClass: "share-fill",
+      barClass: "share-fill-accent",
     },
     {
       key: "google",

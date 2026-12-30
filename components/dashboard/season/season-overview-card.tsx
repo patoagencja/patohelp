@@ -106,7 +106,7 @@ export async function SeasonOverviewCard({
         <span className="block text-[15px] leading-relaxed text-ink-2">{line}</span>
         <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-chip">
           <span
-            className="share-fill block h-full origin-left rounded-full animate-grow"
+            className="share-fill-accent block h-full origin-left rounded-full animate-grow"
             style={{ width: `${progress * 100}%`, "--d": ".3s" } as CSSProperties}
           />
         </span>

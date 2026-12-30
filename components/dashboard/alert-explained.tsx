@@ -440,7 +440,7 @@ export function AlertCard({
           aria-hidden
           className={cn(
             "grid h-10 w-10 shrink-0 place-items-center rounded-[14px] [&_svg]:h-[18px] [&_svg]:w-[18px]",
-            good ? "bg-lime-soft text-positive" : sev.tile
+            good ? "bg-positive-soft text-positive" : sev.tile
           )}
         >
           <Icon strokeWidth={2.2} />
@@ -590,7 +590,7 @@ export function AlertsAllClear({ lang = "pl" }: { lang?: Lang }) {
     <section className="glass flex flex-col items-center gap-3.5 rounded-glass px-7 py-16 text-center animate-rise [--d:.2s] sm:py-[72px]">
       <span
         aria-hidden
-        className="grid h-[72px] w-[72px] place-items-center rounded-full bg-lime-soft text-positive"
+        className="grid h-[72px] w-[72px] place-items-center rounded-full bg-positive-soft text-positive"
       >
         <Check className="h-8 w-8" strokeWidth={2.2} />
       </span>

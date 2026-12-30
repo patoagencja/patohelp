@@ -28,11 +28,11 @@ const STATUS: Record<
   GoalTileStatus,
   { label: string; tone: PingTone; fill: string; line: string }
 > = {
-  on_track: { label: GOAL_STATUS_WORDS.on_track, tone: "lime", fill: "share-fill", line: "stroke-[hsl(var(--lime-line))]" },
+  on_track: { label: GOAL_STATUS_WORDS.on_track, tone: "lime", fill: "share-fill", line: "stroke-[hsl(var(--ok-line))]" },
   behind: { label: GOAL_STATUS_WORDS.behind, tone: "amber", fill: "share-fill-warn", line: "stroke-amber" },
   at_risk: { label: GOAL_STATUS_WORDS.at_risk, tone: "coral", fill: "share-fill-bad", line: "stroke-coral" },
-  done: { label: GOAL_STATUS_WORDS.done, tone: "lime", fill: "share-fill", line: "stroke-[hsl(var(--lime-line))]" },
-  spent: { label: GOAL_STATUS_WORDS.spent, tone: "muted", fill: "share-fill", line: "stroke-[hsl(var(--lime-line))]" },
+  done: { label: GOAL_STATUS_WORDS.done, tone: "lime", fill: "share-fill", line: "stroke-[hsl(var(--ok-line))]" },
+  spent: { label: GOAL_STATUS_WORDS.spent, tone: "muted", fill: "share-fill", line: "stroke-[hsl(var(--ok-line))]" },
   over: { label: GOAL_STATUS_WORDS.over, tone: "amber", fill: "share-fill-warn", line: "stroke-amber" },
   ended: { label: GOAL_STATUS_WORDS.ended, tone: "muted", fill: "bg-chart-muted", line: "stroke-[var(--ink-3)]" },
 };
@@ -140,7 +140,7 @@ function StatusBadge({ status }: { status: GoalTileStatus }) {
   return (
     <span className="inline-flex min-h-8 items-center gap-2 rounded-full bg-chip py-0.5 pl-2.5 pr-3 text-[13px] font-medium text-foreground">
       {status === "done" || status === "spent" ? (
-        <span aria-hidden className="grid h-4 w-4 place-items-center rounded-full bg-lime text-lime-foreground">
+        <span aria-hidden className="grid h-4 w-4 place-items-center rounded-full bg-ok text-ok-foreground">
           <Check className="h-3 w-3" strokeWidth={3} />
         </span>
       ) : (

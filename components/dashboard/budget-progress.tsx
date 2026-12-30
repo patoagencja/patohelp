@@ -10,16 +10,16 @@ import { cn } from "@/lib/utils";
 type Lang = "pl" | "en";
 
 // v2: same striped fills as the overview's "Plan miesiąca" (plan-card.tsx):
-// lime on plan, amber behind, red overspending. The sentence says it in words.
+// status green on plan, amber behind, red overspending. The sentence says it in words.
 const PACE_BAR: Record<BudgetStatus["pace"], string> = {
-  ok: "bg-lime",
+  ok: "bg-ok",
   slow: "bg-warning-fill",
   fast: "bg-negative",
-  none: "bg-lime",
+  none: "bg-ok",
 };
 
 const PACE_DOT: Record<BudgetStatus["pace"], string> = {
-  ok: "bg-lime",
+  ok: "bg-ok",
   slow: "bg-warning-fill",
   fast: "bg-negative",
   none: "bg-muted-foreground",

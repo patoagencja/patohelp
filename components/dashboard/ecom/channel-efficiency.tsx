@@ -137,7 +137,7 @@ export function ChannelEfficiency({
   // full strength, the rest softer.
   const topShare = Math.max(0, ...rows.map((r) => r.share));
   const shareBar = (r: ChannelRow, base: string) =>
-    cn(base, "share-fill", !(r.share === topShare && topShare > 0) && "opacity-60");
+    cn(base, "share-fill-accent", !(r.share === topShare && topShare > 0) && "opacity-60");
   // Green/red plus a tick or cross, so the verdict isn't colour alone.
   const roasBadge = (r: ChannelRow) =>
     r.roas !== null ? (

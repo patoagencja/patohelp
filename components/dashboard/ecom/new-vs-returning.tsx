@@ -122,7 +122,7 @@ export function NewVsReturning({ data }: { data: NewVsReturningData | null }) {
                 key={s.key}
                 className={cn(
                   "h-full origin-left rounded-full animate-grow",
-                  s.striped ? "share-fill" : s.bar
+                  s.striped ? "share-fill-accent" : s.bar
                 )}
                 style={{ width: `max(${share * 100}%, 0.375rem)` }}
               />

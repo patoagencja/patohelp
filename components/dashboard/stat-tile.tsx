@@ -156,7 +156,7 @@ export function StatTile({
       {!path && meter != null ? (
         <div aria-hidden className="relative my-[17px] h-2.5 overflow-hidden rounded-full bg-chip">
           <div
-            className="share-fill h-full origin-left rounded-full animate-grow"
+            className="share-fill-accent h-full origin-left rounded-full animate-grow"
             style={{ width: `${Math.max(0, Math.min(1, meter)) * 100}%`, "--d": `${0.6 + index * 0.12}s` } as CSSProperties}
           />
         </div>
