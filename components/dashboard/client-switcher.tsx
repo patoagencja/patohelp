@@ -21,13 +21,15 @@ export function ClientSwitcher({
     router.push(`/${slug}${rest ? `/${rest}` : ""}`);
   }
 
+  // A chip like the bar's other controls (44 px, round, no border): the old
+  // bordered square box was the one hard edge in the glass bar.
   return (
     <div className="relative">
       <select
         value={current}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Zmień klienta"
-        className="w-full cursor-pointer appearance-none rounded-lg border border-border bg-background px-3 py-2 pr-8 text-sm font-medium outline-none focus:ring-2 focus:ring-ring"
+        className="h-11 w-full cursor-pointer appearance-none truncate rounded-full border-0 bg-chip bg-none py-0 pl-4 pr-9 text-sm font-medium text-foreground transition-colors duration-200 hover:bg-[var(--chip-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       >
         {clients.map((c) => (
           <option key={c.slug} value={c.slug}>
@@ -35,7 +37,10 @@ export function ClientSwitcher({
           </option>
         ))}
       </select>
-      <ChevronsUpDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <ChevronsUpDown
+        className="pointer-events-none absolute right-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
+        aria-hidden
+      />
     </div>
   );
 }
