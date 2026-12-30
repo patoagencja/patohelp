@@ -6,7 +6,13 @@ import { allowedLoginDomains, SHARE_EMAIL_DOMAIN } from "@/lib/auth/login-policy
 import { ga4PropertyNames, selectedAdAccounts } from "@/lib/connections/attach";
 import { metaAssignSteps, grantSteps, regrantPhrase } from "@/lib/connections/grant";
 import { assetKey, CONNECTION_LABEL, CONNECTION_PROVIDERS, displayAssetId, type ConnectionProvider } from "@/lib/connections/ids";
-import { agencyBusinessId, agencyMccId, grantValues, loadGoogleIdentity } from "@/lib/connections/identities";
+import {
+  agencyBusinessId,
+  agencyMccId,
+  grantValues,
+  loadGoogleIdentity,
+  loadMetaIdentity,
+} from "@/lib/connections/identities";
 import {
   accessLostEmail,
   agencyAssignEmail,
@@ -41,8 +47,6 @@ import { sendEmail } from "@/lib/notify/send";
 const WARSAW_TZ = "Europe/Warsaw";
 /** One identity listing may take this long before the pass gives up on it. */
 const LISTING_TIMEOUT_MS = 25_000;
-/** Distinct Meta system user tokens listed per run (normally one: the agency's). */
-const MAX_META_TOKENS = 3;
 /** Client reminders go out one address at a time; this many at most. */
 const MAX_CLIENT_RECIPIENTS = 10;
 /** Resend's default limit is 2 requests a second. */
@@ -61,7 +65,7 @@ interface Row {
   clientId: string;
   provider: ConnectionProvider;
   selected: Array<{ id: string; name: string | null }>;
-  /** Which identity listing applies: "meta:<n>", "google", "ga4". */
+  /** Which identity listing applies: "meta", "google", "ga4". */
   group: string;
 }
 
@@ -139,24 +143,21 @@ export async function runAccessReminders(
     return result;
   }
 
-  const google = agencyMccId() ? await loadGoogleIdentity(admin).catch(() => null) : null;
-  const metaTokens: string[] = [];
-  /** The system user behind each Meta token, for the agency's assign steps. */
-  const metaNames: Array<string | null> = [];
+  // Only connections through THE agency identities: "add our business /
+  // address back" is the wrong advice for any other token (a system user
+  // from a client's own Business Manager, a person's Google login).
+  const [meta, google] = await Promise.all([
+    agencyBusinessId() ? loadMetaIdentity(admin).catch(() => null) : Promise.resolve(null),
+    agencyMccId() ? loadGoogleIdentity(admin).catch(() => null) : Promise.resolve(null),
+  ]);
   const rows: Row[] = [];
   for (const r of integrations ?? []) {
     const provider = r.provider as ConnectionProvider;
     const creds = readCreds(r.credentials_encrypted);
     if (!creds) continue;
     let group: string | null = null;
-    if (provider === "meta_ads" && creds.kind === "system_user" && typeof creds.access_token === "string") {
-      let i = metaTokens.indexOf(creds.access_token);
-      if (i < 0 && metaTokens.length < MAX_META_TOKENS) {
-        i = metaTokens.push(creds.access_token) - 1;
-        const name = (creds.identity as { name?: unknown } | null | undefined)?.name;
-        metaNames[i] = typeof name === "string" ? name : null;
-      }
-      group = i >= 0 ? `meta:${i}` : null;
+    if (provider === "meta_ads" && meta && creds.access_token === meta.access_token) {
+      group = "meta";
     } else if (provider === "google_ads" && google && creds.refresh_token === google.refresh_token) {
       group = "google";
     } else if (provider === "ga4" && creds.mode === "service_account") {
@@ -182,13 +183,11 @@ export async function runAccessReminders(
   await Promise.all(
     groups.map(async (g) => {
       try {
-        if (g.startsWith("meta:")) {
-          const token = metaTokens[Number(g.slice(5))];
+        if (g === "meta" && meta && business) {
+          const token = meta.access_token;
           const [listed, shared] = await Promise.all([
             withTimeout(listAllAdAccounts(token), LISTING_TIMEOUT_MS),
-            business
-              ? withTimeout(listBusinessClientAdAccounts(token, business), LISTING_TIMEOUT_MS).catch(() => null)
-              : Promise.resolve(null),
+            withTimeout(listBusinessClientAdAccounts(token, business), LISTING_TIMEOUT_MS).catch(() => null),
           ]);
           if (!listed.complete) throw new Error("listing incomplete");
           listings.set(g, {
@@ -346,7 +345,7 @@ export async function runAccessReminders(
       }
       if (d.agency.length && agencyTo.length && (await claim(admin, d.clientId, `access-unassigned-${d.provider}`, today))) {
         const assets = d.agency.map(named);
-        const systemUser = d.group.startsWith("meta:") ? metaNames[Number(d.group.slice(5))] ?? null : null;
+        const systemUser = d.group === "meta" ? meta?.identity?.name ?? null : null;
         const mail = agencyAssignEmail({
           clientName: String(client.name),
           assets,
