@@ -94,23 +94,25 @@ export default async function ShareLinkPage({ params }: { params: { token: strin
             {brand ? (
               <>
                 {brand.logoUrl ? (
-                  <ClientBrandMark
-                    name={brand.name}
-                    logoUrl={brand.logoUrl}
-                    plate="dark"
-                    className="h-10 max-w-[13rem]"
-                    fallback={null}
-                  />
+                  <div className="mb-4 flex">
+                    <ClientBrandMark
+                      name={brand.name}
+                      logoUrl={brand.logoUrl}
+                      plate="dark"
+                      className="h-10 max-w-[13rem]"
+                      fallback={null}
+                    />
+                  </div>
                 ) : brand.appIcon ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={brand.appIcon.url}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="h-12 w-12 rounded-[14px] object-cover"
+                    className="mb-4 h-12 w-12 rounded-[14px] object-cover"
                   />
                 ) : null}
-                <h1 className="mt-4 text-[22px] font-medium tracking-[-0.03em]">Panel wyników {brand.name}</h1>
+                <h1 className="text-[22px] font-medium tracking-[-0.03em]">Panel wyników {brand.name}</h1>
               </>
             ) : (
               <>
