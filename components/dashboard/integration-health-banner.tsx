@@ -103,6 +103,24 @@ function advice(h: ProviderHealth, clientSlug: string): React.ReactNode {
     );
   }
 
+  // The agency's service-account setup: the message below says exactly what
+  // (add it to the MCC, admin.google.com, a new key); a reconnect can't help.
+  if (h.serviceAccountIssue) {
+    return (
+      <>
+        konto serwisowe nie ma dostępu albo nie jest jeszcze ustawione - co zrobić, mówi komunikat
+        poniżej (instrukcja:{" "}
+        <Link
+          href={`/${clientSlug}/settings#${h.provider === "google_ads" ? "google-ads-service-account" : "google-stability"}`}
+          className={LINK}
+        >
+          Ustawienia → Połączenia bez rozłączeń
+        </Link>
+        ).
+      </>
+    );
+  }
+
   // Google refresh tokens dying ~7 days after consent = OAuth app in Testing.
   // Another reconnect only buys another week; say exactly where to fix it.
   if (h.tokenExpired && h.testingModeSuspected) {
@@ -335,9 +353,11 @@ export function IntegrationHealthNotices({
     broken: unhealthy.map((h) => ({
       label: h.label,
       // The client can fix their side themselves: what to grant and a
-      // "Sprawdź" live on the Połączenia page.
-      clientFixable: (CONNECTION_PROVIDERS as readonly string[]).includes(h.provider),
+      // "Sprawdź" live on the Połączenia page. Not the agency's own
+      // service-account setup.
+      clientFixable: (CONNECTION_PROVIDERS as readonly string[]).includes(h.provider) && !h.serviceAccountIssue,
       lostByClient: losses.has(h.provider),
+      serviceAccount: h.serviceAccountIssue,
     })),
     catchingUp: catchingUp.map((h) => h.label),
     lost: partialLosses.map(([provider]) => PROVIDER_LABEL[provider]),

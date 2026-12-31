@@ -111,3 +111,26 @@ test("Polish plurals for the count", () => {
   assert.equal(sourcesNeedAttention(12), "12 źródeł danych wymaga uwagi");
   assert.equal(sourcesNeedAttention(22), "22 źródła danych wymagają uwagi");
 });
+
+test("service-account failures: the agency reads what's wrong, the client no jargon and no link", () => {
+  const sa: NoticeFacts["broken"] = [
+    { label: "Google Ads", clientFixable: false, lostByClient: false, serviceAccount: true },
+  ];
+  const [agency] = healthNotices(base({ agency: true, broken: sa }));
+  assert.equal(
+    agency.text,
+    "Google Ads nie dostarcza danych - konto serwisowe nie ma dostępu albo nie jest ustawione (co zrobić: Szczegóły)"
+  );
+  assert.equal(agency.details, true);
+  // Counted like any other source when several need attention.
+  assert.equal(healthNotices(base({ agency: true, broken: [...sa, broken3[0]] }))[0].text, "2 źródła danych wymagają uwagi");
+
+  const client = healthNotices(base({ broken: sa }));
+  assert.equal(client.length, 1);
+  assert.equal(client[0].text, "Część danych może być chwilowo niepełna - już nad tym pracujemy");
+  assert.equal(client[0].link, null);
+  for (const line of client) {
+    assert.doesNotMatch(line.text, TECHNICAL);
+    assert.doesNotMatch(line.text, /serwisow|MCC|admin\.google|konto usługi/i);
+  }
+});

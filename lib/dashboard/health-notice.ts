@@ -18,6 +18,11 @@ export interface NoticeFacts {
     clientFixable: boolean;
     /** The client removed our access to some of its accounts. */
     lostByClient: boolean;
+    /**
+     * Failing on the agency's service-account setup (MCC access, key,
+     * admin.google.com): named for the agency, never for the client.
+     */
+    serviceAccount?: boolean;
   }>;
   /** Reconnected moments ago: the missing days arrive with the next sync. */
   catchingUp: string[];
@@ -83,7 +88,9 @@ function agencyLines(f: NoticeFacts): NoticeLine[] {
   if (attention.length) {
     let text: string;
     if (attention.length > 1) text = sourcesNeedAttention(attention.length);
-    else if (brokenLabels.length) text = `${brokenLabels[0]} nie dostarcza danych - liczby są niepełne`;
+    else if (f.broken[0]?.serviceAccount) {
+      text = `${brokenLabels[0]} nie dostarcza danych - konto serwisowe nie ma dostępu albo nie jest ustawione (co zrobić: Szczegóły)`;
+    } else if (brokenLabels.length) text = `${brokenLabels[0]} nie dostarcza danych - liczby są niepełne`;
     else if (lost.length) text = `Kaleido stracił dostęp do części kont ${lost[0]}`;
     else text = `Token ${expiring[0].label} wygaśnie za ${days(expiring[0].daysLeft)}`;
     return [{ tone: "warning", icon: "alert", text, link: connections, details: true }];

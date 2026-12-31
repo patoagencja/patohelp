@@ -2,7 +2,7 @@ import { cache } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 
 import { decrypt } from "@/lib/integrations/encryption";
-import { isTokenError } from "@/lib/integrations/errors";
+import { isServiceAccountMessage, isTokenError } from "@/lib/integrations/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Per-provider sync health. The header's "Zaktualizowano X temu" label takes the
@@ -40,6 +40,9 @@ export interface ProviderHealth {
   /** Reconnected after the newest run: the old failure no longer applies and
    *  the next sync (cron every 30 min) will pull the missing days. */
   reconnected: boolean;
+  /** The failure is the agency's service-account setup (MCC access, key,
+   *  admin.google.com) - fixed there, never by a reconnect. */
+  serviceAccountIssue: boolean;
 }
 
 /** A failed run counts once the last success is this old (or it failed twice). */
@@ -193,6 +196,7 @@ export async function getUnhealthyIntegrations(
           tokenExpired,
           testingModeSuspected,
           reconnected,
+          serviceAccountIssue: failing && isServiceAccountMessage(lastError),
         };
       })
     );
