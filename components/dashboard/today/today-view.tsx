@@ -181,7 +181,7 @@ function Section({
   return (
     <section aria-labelledby={id} className="glass min-w-0 rounded-glass p-5 animate-rise sm:p-7" style={rise(delay)}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="text-[19px] font-medium tracking-[-0.025em]">
+        <h2 id={id} className="text-section-title">
           {title}
         </h2>
         {hint ? <p className="text-[13px] text-ink-3">{hint}</p> : null}
@@ -510,7 +510,7 @@ export function TodayBest({ items }: { items: TodayBestItem[] }) {
 export function TodaySectionSkeleton({ title, rows = 2 }: { title: string; rows?: number }) {
   return (
     <section aria-busy="true" className="glass min-w-0 rounded-glass p-5 sm:p-7">
-      <h2 className="mb-4 text-[19px] font-medium tracking-[-0.025em]">{title}</h2>
+      <h2 className="mb-4 text-section-title">{title}</h2>
       <div className="space-y-2.5">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} aria-hidden className="flex items-center gap-3 rounded-[22px] bg-chip p-4">

@@ -223,12 +223,13 @@ const config: Config = {
         "tremor-full": "9999px",
       },
       fontSize: {
-        // Type scale (see the design spec in the phase-1 notes):
-        // page title > section title > body > label; numbers have their own.
-        "page-title": ["1.875rem", { lineHeight: "2.25rem", letterSpacing: "-0.022em", fontWeight: "600" }],
-        // v2: section titles ~18px semibold; numbers large, medium weight,
-        // tight tracking (benchmarks) - confident without shouting.
-        "section-title": ["1.125rem", { lineHeight: "1.625rem", letterSpacing: "-0.012em", fontWeight: "600" }],
+        // Type scale: page title (pageTitleClass in components/ui/page-header)
+        // > section title > body > label; numbers have their own.
+        // 2026: section titles are the pastel cards' own h2 - 22px medium,
+        // tight tracking (Kampanie, "Gdzie przepalamy budżet", Kalendarz's
+        // months) - so a heading outside a card (SectionHeader, Wynik,
+        // Do akceptacji) reads the same as one inside it.
+        "section-title": ["1.375rem", { lineHeight: "1.75rem", letterSpacing: "-0.03em", fontWeight: "500" }],
         "metric-lg": ["2.75rem", { lineHeight: "1", letterSpacing: "-0.035em", fontWeight: "500" }],
         metric: ["2rem", { lineHeight: "1.1", letterSpacing: "-0.03em", fontWeight: "500" }],
         "tremor-label": ["0.75rem", { lineHeight: "1rem" }],
