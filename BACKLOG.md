@@ -46,11 +46,11 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji). (w toku: sesja główna, 31.12)
 - Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”. (w toku: sesja główna, 31.12)
 - Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach. (w toku: sesja główna, krok 1, 31.12)
-- Landing kaleidodata.com: odświeżenie strony sprzedażowej pod nowe funkcje (kalendarz z wyprzedzeniem, „Dlaczego spadło?”, przepalony budżet, audyt mierzenia), mocniejsze CTA i sekcja „jak to działa w 3 krokach”. (w toku: sesja główna, 31.12)
 
 
 ## Zrobione
 
+- Landing kaleidodata.com: odświeżenie strony sprzedażowej pod nowe funkcje (kalendarz z wyprzedzeniem, „Dlaczego spadło?”, przepalony budżet, audyt mierzenia), mocniejsze CTA i sekcja „jak to działa w 3 krokach”. Plus klikalne demo na stronie i przewodnik po panelu (31.12.2026)
 - Kalendarz marketingowy, krok 1: zakładka „Kalendarz” (w „Więcej” i w ⌘K) z wydarzeniami PL na 12 miesięcy, fazami (przygotowanie, rozgrzewka, start kampanii, szczyt), odliczaniem, ostatnim dniem dostawy dla sklepów i filtrem branż w adresie strony. Zapisanie branż na stałe przy kliencie - przy kroku 4 (wymaga migracji). (31.12.2026)
 - „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem. (31.12.2026)
 - Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać. (31.12.2026)
