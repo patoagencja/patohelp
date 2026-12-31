@@ -5,22 +5,20 @@ import { cn } from "@/lib/utils";
 import type { Shot } from "./shots";
 
 /**
- * A screenshot in a plain browser window: three dots and the page's name.
- * No address bar - the demo's real URLs would only date the picture.
+ * A plain browser window: three dots and the page's name, then whatever
+ * goes inside. No address bar - the demo's real URLs would only date the
+ * picture.
  */
-export function BrowserFrame({
-  shot,
+export function WindowFrame({
   label,
-  sizes,
-  priority = false,
   className,
+  bodyClassName,
+  children,
 }: {
-  shot: Shot;
   label: string;
-  /** next/image `sizes`: how wide the frame is at each breakpoint. */
-  sizes: string;
-  priority?: boolean;
   className?: string;
+  bodyClassName?: string;
+  children: React.ReactNode;
 }) {
   return (
     <figure
@@ -37,6 +35,28 @@ export function BrowserFrame({
         {/* Balances the dots so the label sits in the middle. */}
         <span className="w-[38px] shrink-0" />
       </div>
+      <div className={bodyClassName}>{children}</div>
+    </figure>
+  );
+}
+
+/** A screenshot in the browser window. */
+export function BrowserFrame({
+  shot,
+  label,
+  sizes,
+  priority = false,
+  className,
+}: {
+  shot: Shot;
+  label: string;
+  /** next/image `sizes`: how wide the frame is at each breakpoint. */
+  sizes: string;
+  priority?: boolean;
+  className?: string;
+}) {
+  return (
+    <WindowFrame label={label} className={className}>
       <Image
         src={shot.src}
         width={shot.width}
@@ -46,7 +66,7 @@ export function BrowserFrame({
         priority={priority}
         className="block h-auto w-full"
       />
-    </figure>
+    </WindowFrame>
   );
 }
 

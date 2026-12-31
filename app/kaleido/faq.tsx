@@ -14,7 +14,7 @@ function contractAnswer(): React.ReactNode {
     const months = Math.min(...PLANS.map((p) => p.contractMonths));
     return (
       <>
-        Umowę zawieramy na {monthsText(months)}. Cena zależy od miesięcznego budżetu reklamowego&nbsp;- wszystkie warianty są w{" "}
+        Umowę zawieramy na {monthsText(months)}. Cena zależy od miesięcznego budżetu reklamowego, a wszystkie warianty są w{" "}
         <a href="#cennik" className={LINK}>
           cenniku
         </a>
@@ -37,6 +37,24 @@ function contractAnswer(): React.ReactNode {
 
 const QUESTIONS: Array<{ q: string; a: React.ReactNode }> = [
   {
+    q: "Czy asystent sam zmienia coś w kampaniach?",
+    a: (
+      <>
+        Nie. Kaleido tylko czyta dane: ostrzega, podpowiada i przypomina. Decyzje i zmiany w kampaniach zostają po Twojej stronie albo po stronie
+        agencji, która je prowadzi.
+      </>
+    ),
+  },
+  {
+    q: "Czy podpowiedzi pisze AI?",
+    a: (
+      <>
+        Alerty, „Dlaczego spadło?”, przepalony budżet i kalendarz działają na regułach i Twoich danych, bez modelu językowego. Dlatego są
+        powtarzalne i zawsze widać, z czego wynikają. AI pisze tylko krótki komentarz do tygodnia.
+      </>
+    ),
+  },
+  {
     q: "Skąd są dane i jak często się odświeżają?",
     a: (
       <>
@@ -49,8 +67,8 @@ const QUESTIONS: Array<{ q: string; a: React.ReactNode }> = [
     q: "Czy muszę dawać wam hasła do kont reklamowych?",
     a: (
       <>
-        Nie. Dostęp dajesz przez oficjalne połączenie Meta, Google lub TikTok: logujesz się u nich i zatwierdzasz dostęp. Hasła zostają u Ciebie,
-        a połączenie możesz w każdej chwili odłączyć.
+        Nie. Dostęp dajesz tak jak agencji: dodajesz nasze konto do Meta Business, Google Ads i Google Analytics. Hasła zostają u Ciebie,
+        połączenie nie wygasa po kilku tygodniach, a dostęp możesz w każdej chwili odebrać.
       </>
     ),
   },
@@ -69,7 +87,7 @@ const QUESTIONS: Array<{ q: string; a: React.ReactNode }> = [
   },
   {
     q: "Ile trwa wdrożenie?",
-    a: <>Kilka dni od podpięcia kont. Podpinamy sprzedaż sklepu, ustawiamy cele i alerty&nbsp;- Ty dostajesz gotowy panel.</>,
+    a: <>Kilka dni od podpięcia kont. Podpinamy sprzedaż sklepu, ustawiamy cele, branże do kalendarza i alerty. Ty dostajesz gotowy panel.</>,
   },
   { q: "Na jak długo jest umowa?", a: contractAnswer() },
   {

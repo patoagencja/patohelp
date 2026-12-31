@@ -3,15 +3,14 @@ import type { Metadata } from "next";
 import { Sky } from "@/components/ui/sky";
 import { LANDING_ORIGIN } from "@/lib/landing/host";
 
-import { Comparison } from "./comparison";
 import { Faq } from "./faq";
 import { LandingHeader } from "./landing-header";
 import { Pricing } from "./pricing";
-import { Audience, Features, FinalCta, Hero, Integrations, LandingFooter, Problem, Steps } from "./sections";
+import { Audience, DemoBand, Features, FinalCta, Hero, LandingFooter, Problem, Steps } from "./sections";
 
-const TITLE = "Kaleido - wyniki reklam, które zrozumiesz w 30 sekund";
+const TITLE = "Kaleido: asystent, który pilnuje reklam i sklepu";
 const DESCRIPTION =
-  "Meta Ads, Google Ads, Google Analytics 4 i sprzedaż sklepu w jednym panelu, po polsku. Codzienne podsumowanie AI i alert, zanim mały problem zrobi się duży. Bez pięciu logowań i ręcznych Exceli.";
+  "Kaleido czyta Meta Ads, Google Ads, GA4 i sprzedaż sklepu. Ostrzega przed awariami, mówi, co zrobić dziś, i przypomina o sezonach sprzedaży z wyprzedzeniem.";
 
 // The only indexable page: the panel's own pages say nothing about robots,
 // and the share/password pages opt out themselves. Canonical and link
@@ -56,6 +55,8 @@ const SYSTEM_THEME = `(function(){try{var t=localStorage.getItem('theme');if(t!=
  * The sales landing page: kaleidodata.com's "/" (rewritten here by
  * middleware.ts) and /kaleido on any host. Static and server-rendered; the
  * demo request form and the phone menu are the only client components.
+ * The pictures of screens without a screenshot yet are HTML mocks
+ * (mocks.tsx) with the demo shop's made-up data.
  */
 export default function KaleidoLandingPage() {
   const loginHref = `${process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") ?? ""}/login`;
@@ -70,10 +71,9 @@ export default function KaleidoLandingPage() {
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
         <Problem />
-        <Comparison />
         <Features />
-        <Integrations />
         <Steps />
+        <DemoBand />
         <Audience />
         <Pricing />
         <Faq />
