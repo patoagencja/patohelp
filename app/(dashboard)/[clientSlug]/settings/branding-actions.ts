@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { appIconFrom, appIconProblem, parseAppIcon, type AppIcon } from "@/lib/branding/app-icon";
+import { refreshBrandMark } from "@/lib/branding/brand-mark-fetch";
 import { BrandingFetchError, fetchBrandingFromWebsite, fetchImageInfo } from "@/lib/branding/fetch";
 import type { LogoLook } from "@/lib/branding/logo-look";
 import { previewLogoLook, refreshLogoLook } from "@/lib/branding/logo-look-fetch";
@@ -148,9 +149,13 @@ export async function saveClientBranding(input: {
     };
   }
 
-  // Read the logo once now (a new file may sit behind the same URL), so the
-  // client's next visit finds the answer cached instead of fetching it.
-  const logoLook = await refreshLogoLook(logoUrl);
+  // Read the logo (and the icon behind the corner watermark) once now - a
+  // new file may sit behind the same URL - so the client's next visit finds
+  // both answers cached instead of fetching them.
+  const [logoLook] = await Promise.all([
+    refreshLogoLook(logoUrl),
+    brandColor ? refreshBrandMark(appIcon?.url ?? null, logoUrl) : null,
+  ]);
 
   // The logo, colour and icon sit in the shared layout of every client page.
   revalidatePath(`/${clientSlug}`, "layout");

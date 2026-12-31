@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 
 import { DemoLangNote, LangToggle } from "@/components/demo/lang-toggle";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { LiveStamp } from "@/components/dashboard/auto-refresh";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { ClientHeaderBrand } from "@/components/dashboard/client-header-brand";
+import { ClientWatermark } from "@/components/dashboard/client-watermark";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { GuidedTour } from "@/components/dashboard/guided-tour";
 import { PresentationMode } from "@/components/dashboard/presentation-mode";
@@ -56,6 +58,13 @@ export default async function DemoFullLayout({
       isSeasonal={false}
       isAgency={false}
       omit={OMIT}
+      // The brand's own corner mark, as on a client's panel. Its icon is a
+      // local file the server doesn't fetch, so the inline logo gives it.
+      watermark={
+        <Suspense fallback={null}>
+          <ClientWatermark iconUrl={DEMO_BRANDING.appIcon?.url ?? null} logoUrl={DEMO_BRANDING.logoUrl} />
+        </Suspense>
+      }
       brand={
         <ClientHeaderBrand
           name={DEMO_BRAND}

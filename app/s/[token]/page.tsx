@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AiSummaryCard } from "@/components/dashboard/ai-summary-card";
 import { CampaignPositions } from "@/components/dashboard/campaign-positions";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
+import { ClientWatermark } from "@/components/dashboard/client-watermark";
 import { EcommerceKpis } from "@/components/dashboard/ecommerce-kpis";
 import { MonthPacingCard } from "@/components/dashboard/ecom/month-pacing-card";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
@@ -257,7 +258,14 @@ export default async function SharedOverviewPage({
       data-white-label={branding.whiteLabel ? "" : undefined}
     >
       <Sky />
-      <AgencyWatermark />
+      {branding.brandColor ? (
+        // The client's own mark instead of Kaleido's, as in their panel.
+        <Suspense fallback={null}>
+          <ClientWatermark iconUrl={branding.appIcon?.url ?? null} logoUrl={branding.logoUrl} />
+        </Suspense>
+      ) : (
+        <AgencyWatermark />
+      )}
       <div
         data-present-hide
         className="pointer-events-none sticky top-0 z-30 mx-auto w-full max-w-6xl px-3 pt-2.5 sm:px-6 md:pt-3.5 print:hidden"

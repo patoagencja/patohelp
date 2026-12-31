@@ -13,6 +13,7 @@ import {
   preloadIntegrationHealth,
 } from "@/components/dashboard/integration-health-banner";
 import { ClientSwitcher } from "@/components/dashboard/client-switcher";
+import { ClientWatermark } from "@/components/dashboard/client-watermark";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { GuidedTour } from "@/components/dashboard/guided-tour";
 import { AlertsBellLive } from "@/components/dashboard/alerts-bell-live";
@@ -142,6 +143,16 @@ export default async function ClientDashboardLayout({
       // still gets its name in the phone header instead of a blank.
       unlistedPages={isEcommerce ? undefined : [{ href: `${base}/dzis`, label: "Dziś" }]}
       festive={snowing}
+      // A branded panel wears the client's own mark in the corner instead
+      // of Kaleido's; it streams in, so a first (uncached) read never holds
+      // the shell back.
+      watermark={
+        client?.brandColor ? (
+          <Suspense fallback={null}>
+            <ClientWatermark iconUrl={client.appIcon?.url ?? null} logoUrl={client.logoUrl} />
+          </Suspense>
+        ) : undefined
+      }
       brand={brandMark("bar")}
       phoneBrand={brandMark("phone")}
       live={
