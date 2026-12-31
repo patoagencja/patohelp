@@ -135,12 +135,23 @@ export function describeGa4Error(err: unknown, auth: Ga4Auth | null, propertyId?
   return raw;
 }
 
-// One JWT client per warm instance: it caches its access token, so a cron
-// running a dozen reports signs once instead of per request.
-let jwtClient: InstanceType<typeof google.auth.JWT> | null = null;
+// One JWT client per warm instance and subject: it caches its access token,
+// so a cron running a dozen reports signs once instead of per request.
+const jwtClients = new Map<string, InstanceType<typeof google.auth.JWT>>();
 
-function serviceAccountClient() {
-  if (jwtClient) return jwtClient;
+/**
+ * Who the token acts as for this integration. A property shared with the
+ * service account's own address (saved before GA4_IMPERSONATE_EMAIL was set)
+ * keeps direct access - impersonating there would lose a grant the client
+ * gave; everything else uses the delegated agency address when it is on.
+ */
+function subjectFor(auth: Ga4ServiceAccountCredentials, serviceAccountEmail: string): string | null {
+  const saved = auth.client_email?.trim().toLowerCase();
+  if (saved && saved === serviceAccountEmail.trim().toLowerCase()) return null;
+  return readGa4Impersonation(process.env).subject;
+}
+
+function serviceAccountClient(auth: Ga4ServiceAccountCredentials) {
   const key = readServiceAccountKey();
   if (!key) {
     // Not a token problem - say exactly what is missing so the health banner
@@ -152,14 +163,17 @@ function serviceAccountClient() {
   // With delegation the token acts as that domain user, who holds the GA4
   // access (analytics.readonly covers the Data API reports and the Admin
   // API's accountSummaries.list); the service account itself needs none.
-  jwtClient = new google.auth.JWT(
-    jwtOptions(key, GOOGLE_SCOPE_GA4, readGa4Impersonation(process.env).subject)
-  );
-  return jwtClient;
+  const subject = subjectFor(auth, key.client_email);
+  const cacheKey = subject ?? "";
+  const cached = jwtClients.get(cacheKey);
+  if (cached) return cached;
+  const client = new google.auth.JWT(jwtOptions(key, GOOGLE_SCOPE_GA4, subject));
+  jwtClients.set(cacheKey, client);
+  return client;
 }
 
 function authedClient(auth: Ga4Auth) {
-  if (isServiceAccountCredentials(auth)) return serviceAccountClient();
+  if (isServiceAccountCredentials(auth)) return serviceAccountClient(auth);
   const refreshToken = typeof auth === "string" ? auth : auth?.refresh_token;
   if (!refreshToken) {
     throw new Error("Brak refresh_token GA4 - połącz GA4 ponownie.");
