@@ -381,6 +381,16 @@ function whereOf(a: Anomaly, lang: Lang): { tag: string | null; where: string } 
 }
 
 /**
+ * The scope as one short line, platform first ("Google · PMAX | Ruch"): a
+ * row that truncates the label ("Na co uważać" in Dziś) must not cut the
+ * platform off the end.
+ */
+export function alertWhereLine(a: Anomaly): string {
+  const m = PLATFORM_SUFFIX.exec(a.scopeLabel);
+  return m ? `${m[1]} · ${a.scopeLabel.slice(0, m.index)}` : a.scopeLabel;
+}
+
+/**
  * The label over `action`. The same-day data-flow guards say what to check
  * on the shop's side ("Sprawdź płatności..."), not what the agency does:
  * under "Co z tym robimy" their imperative read like a slip.

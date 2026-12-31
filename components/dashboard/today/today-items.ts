@@ -1,7 +1,7 @@
 import { CalendarRange, Target } from "lucide-react";
 
 import { ACTION, actionCopy, fmtEstimate, formatOf, type KindMeta } from "@/components/dashboard/ab/ab-meta";
-import { explainAlert, SEVERITY_LABEL } from "@/components/dashboard/alert-explained";
+import { alertWhereLine, explainAlert, SEVERITY_LABEL } from "@/components/dashboard/alert-explained";
 import { METRIC_LABEL } from "@/components/dashboard/goal-tiles";
 import { paceWords } from "@/components/dashboard/season/budget-page";
 import type { AbAd, AbView } from "@/lib/ab/types";
@@ -54,7 +54,7 @@ export function alertItems(alerts: readonly Anomaly[]): { items: TodayAlertItem[
       severity: a.severity === "critical" ? "critical" : "high",
       label: SEVERITY_LABEL.pl[a.severity],
       title: explainAlert(a).headline,
-      where: a.scopeLabel,
+      where: alertWhereLine(a),
     })),
     rest,
   };
