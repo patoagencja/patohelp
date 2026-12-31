@@ -115,6 +115,18 @@ function Waterfall({ view }: { view: NetProfitView }) {
   );
 }
 
+/** "68 420 zł" with a small "zł", like every other big figure in the panel. */
+function MoneyFigure({ text }: { text: string }) {
+  const m = /^(.*?)\s?(zł)$/.exec(text);
+  if (!m) return <>{text}</>;
+  return (
+    <>
+      {m[1]}
+      <small className="ml-[3px] text-[0.48em] tracking-[-0.02em]">{m[2]}</small>
+    </>
+  );
+}
+
 function ProfitCard({ data, view, lyWord }: { data: NetProfitData; view: NetProfitView; lyWord: string }) {
   const t = view.total;
   const hasRules = (data.config.file?.rules ?? 0) > 0;
@@ -129,7 +141,7 @@ function ProfitCard({ data, view, lyWord }: { data: NetProfitData; view: NetProf
               t.net < 0 ? "text-negative" : "text-foreground"
             )}
           >
-            {signedMoney(t.net)}
+            <MoneyFigure text={signedMoney(t.net)} />
           </p>
           {t.days > 0 ? (
             <p className="mt-3 text-[13.5px] text-ink-2 tabular-nums">

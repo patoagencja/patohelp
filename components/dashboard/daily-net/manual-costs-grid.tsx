@@ -245,7 +245,9 @@ export function ManualCostsGrid({
                           onKeyDown={(e) => onKeyDown(e, r, col)}
                           onFocus={(e) => e.currentTarget.select()}
                           className={cn(
-                            "h-9 w-full min-w-[5.5rem] rounded-lg border border-transparent bg-chip px-2 text-right tabular-nums text-foreground outline-none transition-colors placeholder:text-ink-3 hover:bg-secondary focus:border-hairline focus:bg-card focus:ring-2 focus:ring-ring [@media(pointer:coarse)]:h-11",
+                            // The table's 14px, like the totals beside it (the forms plugin sets
+                            // 16px); touch screens keep 16px so iOS doesn't zoom in on focus.
+                            "h-9 w-full min-w-[5.5rem] rounded-lg border border-transparent bg-chip px-2 text-right text-sm tabular-nums text-foreground outline-none transition-colors placeholder:text-ink-3 hover:bg-secondary focus:border-hairline focus:bg-card focus:ring-2 focus:ring-ring [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-base",
                             readOnly && "bg-transparent hover:bg-transparent",
                             changed && "bg-lime-soft",
                             invalidSet.has(key) && "border-negative ring-1 ring-negative",
