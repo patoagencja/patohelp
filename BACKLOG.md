@@ -26,7 +26,6 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Pilne powiadomienia push w zainstalowanej aplikacji (zamówienia spadły do zera, strona nie działa, skok wydatków).
 - Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”.
 - Zysk netto (dzielić na kroki, krok 1: marże z CSV i zysk na dzień): koszty produktów (marża na produkt lub kategorię, import z CSV), zwroty i prowizje płatności - ile naprawdę zostaje dziennie, na kampanię i na produkt.
-- Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach.
 - Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
 
 ## Pomysły (do wyboru)
@@ -44,6 +43,8 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## W toku
 
+- Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach. (w toku: sesja główna, krok 1, 31.12)
+- Landing kaleidodata.com: odświeżenie strony sprzedażowej pod nowe funkcje (kalendarz z wyprzedzeniem, „Dlaczego spadło?”, przepalony budżet, audyt mierzenia), mocniejsze CTA i sekcja „jak to działa w 3 krokach”. (w toku: sesja główna, 31.12)
 - „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu. (w toku: sesja główna, 31.12)
 - Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać. (w toku: sesja główna, 31.12)
 - „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem. (w toku: sesja główna, 31.12)
