@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { AdsKpiTiles, AdsPageHeader } from "@/components/dashboard/ads-page-intro";
+import { BudgetWaste } from "@/components/dashboard/budget-waste";
 import { CampaignPositions } from "@/components/dashboard/campaign-positions";
 import { CostTrends } from "@/components/dashboard/cost-trends";
 import { DateRangePicker } from "@/components/dashboard/date-range-picker";
@@ -10,10 +11,12 @@ import { PlatformSplit } from "@/components/dashboard/platform-split";
 import { SectionBoundary } from "@/components/dashboard/section-boundary";
 import { SearchTerms } from "@/components/dashboard/search-terms";
 import { AdsSectionTabs } from "@/components/dashboard/section-tabs";
+import { getBudgetWaste } from "@/lib/budget-waste/load";
 import {
   loadDashboardData,
   normalizeRange,
   parseCustomRange,
+  type DashboardData,
 } from "@/lib/dashboard/metrics";
 import { getClientBySlug } from "@/lib/dashboard/context";
 import { getImpressionShare } from "@/lib/dashboard/impression-share";
@@ -61,6 +64,7 @@ export default async function AdsPage({
   const exportScope = { client: params.clientSlug, from: data.rangeStart, to: data.rangeEnd };
 
   // Page skeleton: header + tabs -> 4 numbers -> one chart -> one table ->
+  // "Gdzie przepalamy budżet" (only when there is something to judge) ->
   // one "Pokaż szczegóły". Each top-level child is a presentation slide, and
   // each widget has its own boundary so one bad dataset can't blank the tab.
   return (
@@ -104,6 +108,12 @@ export default async function AdsPage({
         />
       </SectionBoundary>
 
+      {/* Streams in after the table: it may read ad set rows on top of the
+          campaigns already loaded. */}
+      <SectionBoundary name="ads/budget-waste">
+        <BudgetWasteSection clientId={client.id} kind={client.clientType} data={data} />
+      </SectionBoundary>
+
       <DetailsDisclosure
         storageKey="pato:details:reklamy"
         summary="Podział budżetu na Meta i Google, czego szukają Twoi klienci, widoczność w Google i pełna tabela kampanii."
@@ -128,6 +138,19 @@ export default async function AdsPage({
       </DetailsDisclosure>
     </div>
   );
+}
+
+async function BudgetWasteSection({
+  clientId,
+  kind,
+  data,
+}: {
+  clientId: string;
+  kind: "engagement" | "ecommerce";
+  data: DashboardData;
+}) {
+  const result = await getBudgetWaste(clientId, kind, data);
+  return <BudgetWaste result={result} rangeLabel={data.rangeLabel} />;
 }
 
 async function SearchTermsSection({ clientId }: { clientId: string }) {
