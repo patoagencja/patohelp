@@ -24,6 +24,8 @@ const WINDOW_DAYS = Math.max(22, STREAK_WINDOW_DAYS);
 /** One ads_daily row with every column either detector uses. */
 export type AlertAdsRow = {
   date: string;
+  /** The platform tag on a campaign's cost-spike card ("Meta", "Google"). */
+  provider: string;
   campaign_id: string;
   campaign_name: string | null;
   spend_minor_units: number | string;
@@ -58,7 +60,7 @@ export async function readAlertAdsWindow(
     (s, e) => (from, to) =>
       db
         .from("ads_daily")
-        .select("date, campaign_id, campaign_name, spend_minor_units, clicks, impressions")
+        .select("date, provider, campaign_id, campaign_name, spend_minor_units, clicks, impressions")
         .eq("client_id", clientId)
         .gte("date", s)
         .lte("date", e)

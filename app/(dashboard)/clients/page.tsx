@@ -226,7 +226,9 @@ export default async function ClientsPage({
         const shared = readAlertAdsWindow(admin, c.id as string);
         const [spikes, anomalies] = await Promise.all([
           detectBudgetSpikes(c.id as string, admin, undefined, shared),
-          detectAnomalies(c.id as string, admin, shared),
+          // Only Pilne alerts are counted here: skip the ad set read behind
+          // the burned-out creatives, which are never Pilne.
+          detectAnomalies(c.id as string, admin, shared, { burnout: false }),
         ]);
         return [...spikes, ...anomalies];
       });

@@ -3,6 +3,16 @@ import { formatInTimeZone } from "date-fns-tz";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { rowsWithin, type AlertAdsWindow } from "@/lib/alerts/ads-window";
+import { buildBurnoutAlert, findBurnouts, type AdsetSeries, type BurnoutAlert } from "@/lib/alerts/burnout";
+import { readBurnoutAdsets } from "@/lib/alerts/burnout-read";
+import {
+  buildCostAlert,
+  findCostSpikes,
+  supersededByCost,
+  type CampaignSeries,
+  type CostAlert,
+  type CostDay,
+} from "@/lib/alerts/cost-spikes";
 import { currentFlowAlerts, readFlowState } from "@/lib/alerts/data-flow-read";
 import { detectEcomAnomalies } from "@/lib/alerts/ecom";
 import { readStreakSources } from "@/lib/alerts/streak-sources";
@@ -11,6 +21,7 @@ import {
   mergeStreak,
   streakWindowStart,
   type DayTotals,
+  type StreakMetric,
 } from "@/lib/alerts/streaks";
 import { fetchAll, fetchAllByDateChunks } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
@@ -38,8 +49,10 @@ export interface Anomaly {
   why?: string;
   action?: string;
   /**
-   * Multi-day streak alerts (lib/alerts/streaks.ts). The id keeps the
-   * streak's first day, and notify-alerts sends one e-mail per streak.
+   * Multi-day runs: the streak alerts (lib/alerts/streaks.ts), burned-out
+   * creatives (burnout.ts) and cost spikes (cost-spikes.ts). The id keeps
+   * the run's first day, notify-alerts sends one e-mail per run, and the
+   * card leads with the detector's own title and shows "N dni z rzędu".
    */
   streak?: { start: string; end: string; days: number };
   /**
@@ -80,20 +93,108 @@ const change = (recent: number, base: number) =>
 
 const sev = (absPct: number): AnomalySeverity => (absPct >= 0.6 ? "high" : "medium");
 
+const SEVERITY_RANK: Record<AnomalySeverity, number> = { critical: 0, high: 1, medium: 2 };
+
+/**
+ * A campaign carrying this share of the account's spend on a cost spike's
+ * days IS the account: when the account's CPC streak card is up, a second
+ * card about that campaign would say the same thing twice.
+ */
+const ACCOUNT_SHARE = 0.8;
+
+/** The tag the Alerty card lifts out of the scope label ("... · Meta"). */
+const PLATFORM_TAG: Record<string, string> = {
+  meta_ads: "Meta",
+  google_ads: "Google",
+  tiktok_ads: "TikTok",
+};
+
+/** Campaign series for the cost spikes from the ads_daily rows the scan read (oldest first). */
+function campaignSeries(rows: Array<Record<string, unknown>>): CampaignSeries[] {
+  const byId = new Map<string, { name: string; provider: string | null; days: Record<string, CostDay> }>();
+  for (const r of rows) {
+    const id = r.campaign_id as string;
+    const c = byId.get(id) ?? { name: id, provider: null, days: {} };
+    // Oldest first: the latest name wins (campaigns get renamed).
+    c.name = (r.campaign_name as string) || c.name;
+    c.provider = (r.provider as string | undefined) ?? c.provider;
+    const d = (c.days[r.date as string] ??= { spend: 0, clicks: 0, impressions: 0 });
+    d.spend += Number(r.spend_minor_units) || 0;
+    d.clicks += Number(r.clicks) || 0;
+    d.impressions += Number(r.impressions) || 0;
+    byId.set(id, c);
+  }
+  return [...byId.entries()].map(([campaignId, c]) => ({ campaignId, ...c }));
+}
+
+/** A campaign's cost spike as the cards and e-mails show it. */
+export function costSpikeAnomaly(c: CostAlert): Anomaly {
+  const tag = c.provider ? PLATFORM_TAG[c.provider] : undefined;
+  return {
+    id: c.id,
+    severity: c.severity,
+    scope: "campaign",
+    scopeLabel: tag ? `${c.name} · ${tag}` : c.name,
+    metric: c.label,
+    direction: "up",
+    changePct: c.changePct,
+    title: c.title,
+    description: c.description,
+    why: c.why,
+    action: c.action,
+    streak: { start: c.start, end: c.end, days: c.days },
+  };
+}
+
+/** A burned-out ad set as the cards and e-mails show it (Meta only). */
+export function burnoutAnomaly(c: BurnoutAlert): Anomaly {
+  return {
+    id: c.id,
+    severity: c.severity,
+    scope: "campaign",
+    scopeLabel: `${c.campaignName ?? "Zestaw reklam"} · Meta`,
+    metric: "Kreacja",
+    direction: "down",
+    changePct: c.changePct,
+    title: c.title,
+    description: c.description,
+    why: c.why,
+    action: c.action,
+    streak: { start: c.start, end: c.end, days: c.days },
+  };
+}
+
+/**
+ * Drop the older alerts a run card stands in for and hand back the card's
+ * severity, raised to the most urgent alert it replaced (as mergeStreak).
+ */
+function standIn(alerts: Anomaly[], replaces: string | null, severity: AnomalySeverity): AnomalySeverity {
+  if (!replaces) return severity;
+  const i = alerts.findIndex((a) => a.id === replaces);
+  if (i < 0) return severity;
+  const [old] = alerts.splice(i, 1);
+  return SEVERITY_RANK[old.severity] < SEVERITY_RANK[severity] ? old.severity : severity;
+}
+
 /**
  * Change-based anomaly detection: compares the last 3 days against the prior
  * 14-day baseline (account-wide and per campaign) and flags sudden spikes /
  * drops in CPC, CTR, clicks, spend and GA4 sessions. Next to them: streaks
  * of days against the same weekday of the last 4 weeks (lib/alerts/streaks.ts),
- * which replace the 3-day alert of the same metric. Computed live from
- * ads_daily / ga4_daily (+ the shop's sales for shops) — no extra table
- * needed. The ads rows come from `shared` (readAlertAdsWindow) when the
- * caller runs both detectors.
+ * which replace the 3-day alert of the same metric; per campaign, cost
+ * spikes against the same weekday (lib/alerts/cost-spikes.ts), and per Meta
+ * ad set, burned-out creatives (lib/alerts/burnout.ts). Computed live from
+ * ads_daily / ga4_daily / ads_adset_daily (+ the shop's sales for shops) —
+ * no extra table needed. The ads rows come from `shared`
+ * (readAlertAdsWindow) when the caller runs both detectors.
+ * `options.burnout: false` skips the ad set read (the agency client picker
+ * counts only Pilne alerts, which a burned-out creative never is).
  */
 export async function detectAnomalies(
   clientId: string,
   client?: SupabaseClient,
-  shared?: AlertAdsWindow | Promise<AlertAdsWindow>
+  shared?: AlertAdsWindow | Promise<AlertAdsWindow>,
+  options: { burnout?: boolean } = {}
 ): Promise<Anomaly[]> {
   // Accepts an admin client so the notify cron can read past RLS (no session).
   const supabase = client ?? createClient();
@@ -121,6 +222,15 @@ export async function detectAnomalies(
   // Today's data-flow incidents (GA4 tag, cart, Meta pixel, shop feed):
   // checked by refresh-ga4, one small read here.
   const flowStatePromise = readFlowState(supabase, clientId).catch(() => null);
+  // Meta ad sets of the last 8 days for the burned-out creatives. A failed
+  // read (no table before migration 0033) costs only those cards.
+  const burnoutPromise: Promise<AdsetSeries[]> =
+    options.burnout === false
+      ? Promise.resolve([])
+      : readBurnoutAdsets(supabase, clientId, todayStr).catch((err) => {
+          console.warn(`[alerts/anomalies] ad sets for ${clientId} unreadable`, (err as Error)?.message);
+          return [];
+        });
 
   const [rows, ga4Rows] = await Promise.all([
     // A failed shared read just means reading our own window, as before.
@@ -131,7 +241,7 @@ export async function detectAnomalies(
         fetchAllByDateChunks<Record<string, unknown>>(readStart, recentEnd, 7, (s, e) => (from, to) =>
           supabase
             .from("ads_daily")
-            .select("campaign_id, campaign_name, date, spend_minor_units, clicks, impressions")
+            .select("provider, campaign_id, campaign_name, date, spend_minor_units, clicks, impressions")
             .eq("client_id", clientId)
             .gte("date", s)
             .lte("date", e)
@@ -167,6 +277,7 @@ export async function detectAnomalies(
   // One card per client. It replaces the 3-day alert of the same metric and
   // inherits its urgency, so the client never reads both.
   let out = anomalies;
+  let streakCovers: StreakMetric[] = [];
   const sources = await streakSourcesPromise;
   if (sources && !sources.offSeason) {
     for (const [date, extra] of Object.entries(sources.days)) {
@@ -174,6 +285,7 @@ export async function detectAnomalies(
     }
     const streak = buildStreakAlert({ today: todayStr, shop: sources.shop, days: streakDays });
     if (streak) {
+      streakCovers = streak.covered;
       const merged = mergeStreak(anomalies, streak);
       out = merged.alerts;
       out.push({
@@ -191,6 +303,39 @@ export async function detectAnomalies(
         streak: { start: streak.start, end: streak.end, days: streak.days },
       });
     }
+  }
+
+  // ---- Cost spikes per campaign (same weekday) ----
+  // Each card replaces the campaign's older 3-days-vs-14 CPC alert. Not tied
+  // to the season either: a campaign that spends is worth watching. A
+  // detector this code can't run on odd data costs only these cards.
+  try {
+    for (const spike of findCostSpikes({ today: todayStr, campaigns: campaignSeries(rows) })) {
+      if (spike.metric === "cpc" && streakCovers.includes("cpc")) {
+        const accountSpend = spike.dates.reduce((sum, d) => sum + (streakDays[d]?.spend ?? 0), 0);
+        if (accountSpend > 0 && spike.spend / accountSpend >= ACCOUNT_SHARE) continue;
+      }
+      const c = buildCostAlert(spike);
+      const card = costSpikeAnomaly(c);
+      card.severity = standIn(out, supersededByCost(c), c.severity);
+      out.push(card);
+    }
+  } catch (err) {
+    console.warn(`[alerts/anomalies] cost spikes for ${clientId} failed`, (err as Error)?.message);
+  }
+
+  // ---- Burned-out creatives per Meta ad set ----
+  // A card says why the campaign's CTR fell (and what to do), so it
+  // replaces that campaign's older 3-days-vs-14 CTR alert.
+  try {
+    for (const b of findBurnouts({ today: todayStr, adsets: await burnoutPromise })) {
+      const c = buildBurnoutAlert(b);
+      const card = burnoutAnomaly(c);
+      card.severity = standIn(out, c.campaignId ? `camp-${c.campaignId}-ctr` : null, c.severity);
+      out.push(card);
+    }
+  } catch (err) {
+    console.warn(`[alerts/anomalies] burned-out creatives for ${clientId} failed`, (err as Error)?.message);
   }
 
   // ---- Same-day data-flow incidents ----
@@ -220,11 +365,10 @@ export async function detectAnomalies(
     });
   }
 
-  const rank = { critical: 0, high: 1, medium: 2 };
   return out
     .sort(
       (a, b) =>
-        rank[a.severity] - rank[b.severity] ||
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
         Math.abs(b.changePct) - Math.abs(a.changePct)
     )
     .slice(0, 25);

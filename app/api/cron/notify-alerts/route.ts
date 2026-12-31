@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { runAccessReminders, type ReminderRunResult } from "@/lib/connections/remind";
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { alertDetail, detectAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
+import { burnoutAnnouncedPrefix } from "@/lib/alerts/burnout";
+import { costAnnouncedPrefix } from "@/lib/alerts/cost-spikes";
 import { isSiteDownSymptom } from "@/lib/alerts/data-flow";
 import { getSiteDownAlerts } from "@/lib/alerts/site-guard-read";
 import { streakAnnouncedPrefix } from "@/lib/alerts/streaks";
@@ -57,6 +59,14 @@ interface Settings {
   account_daily_spend_cap_minor_units: number | null;
   spike_multiplier: number | null;
 }
+
+/**
+ * The alert_key prefix every e-mail about the same multi-day run shares:
+ * a streak of one metric, one ad set's burned-out creative, one campaign's
+ * cost spike of one metric (null: not a run id).
+ */
+const runAnnouncedPrefix = (alertId: string): string | null =>
+  streakAnnouncedPrefix(alertId) ?? burnoutAnnouncedPrefix(alertId) ?? costAnnouncedPrefix(alertId);
 
 const plusDaysIso = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -231,9 +241,11 @@ export async function GET(request: Request) {
       // the same streak. Another metric's e-mail doesn't count: the card
       // leads with the most important metric, and a Pilne halving of sales
       // must not hide behind an earlier Ważne note about ad purchases.
+      // Burned-out creatives and cost spikes are runs too: one e-mail per
+      // ad set / campaign run, not one a day while it lasts.
       const announcedStreaks = new Set<string>();
       for (const a of anomalies) {
-        const prefix = a.streak ? streakAnnouncedPrefix(a.id) : null;
+        const prefix = a.streak ? runAnnouncedPrefix(a.id) : null;
         if (!a.streak || !prefix) continue;
         const { data: prior } = await admin
           .from("notifications_sent")
