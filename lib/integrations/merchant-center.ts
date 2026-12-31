@@ -126,22 +126,48 @@ async function getJson(url: string, token: string, timeoutMs: number): Promise<{
   }
 }
 
+/** A token Google didn't hand over within the call's time: passing trouble. */
+const TOKEN_LATE: MerchantFailure = {
+  access: "error",
+  transient: true,
+  badPageToken: false,
+  detail: "Google nie wydał tokenu w wyznaczonym czasie",
+};
+
+/** `work`, or `late` once `ms` have passed (the late answer is ignored). */
+function within<T, L>(work: Promise<T>, ms: number, late: L): Promise<T | L> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<L>((resolve) => {
+      timer = setTimeout(() => resolve(late), Math.max(0, ms));
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /**
  * One page of the account's products (offer id, title, link, availability,
- * statuses and item issues). `timeoutMs` caps the request; a timeout or a
+ * statuses and item issues). `timeoutMs` caps the whole call - the token
+ * and every request in it (a first call may ask a second API version or
+ * again without the field mask): the cron gives it what is left of its
+ * time, and three requests of `timeoutMs` each ran past it. A timeout or a
  * network error is passing trouble.
  */
 export async function listMerchantProducts(
   merchantId: string,
   opts: { pageToken?: string | null; pageSize?: number; timeoutMs: number }
 ): Promise<MerchantPageResult> {
-  const auth = await accessToken();
+  const deadline = Date.now() + opts.timeoutMs;
+  const auth = await within(accessToken(), opts.timeoutMs, { failure: TOKEN_LATE });
   if ("failure" in auth) return { ok: false, failure: auth.failure };
   const ask = async (v: ApiVersion, mask: boolean) => {
+    const left = deadline - Date.now();
+    // Caught below as passing trouble, like a request that timed out.
+    if (left < 1000) throw new Error("TimeoutError: no time left for another request");
     const params = new URLSearchParams({ pageSize: String(opts.pageSize ?? PAGE_SIZE) });
     if (opts.pageToken) params.set("pageToken", opts.pageToken);
     if (mask) params.set("fields", FIELDS[v]);
-    return getJson(`${HOST}/products/${v}/accounts/${encodeURIComponent(merchantId)}/products?${params}`, auth.token, opts.timeoutMs);
+    return getJson(`${HOST}/products/${v}/accounts/${encodeURIComponent(merchantId)}/products?${params}`, auth.token, left);
   };
   try {
     let v = version;

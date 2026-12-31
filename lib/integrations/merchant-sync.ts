@@ -84,6 +84,17 @@ export async function readMerchantConfigs(admin: SupabaseClient, clientIds: stri
   return out;
 }
 
+/** `work`, or null once `ms` have passed (the late answer is ignored). */
+function withinOrNull<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 /** Cost and clicks per product from every selected account, side by side. */
 async function adsSignal(input: MerchantStepInput, merchantId: string, window: { from: string; to: string }) {
   const accounts = input.accounts.filter((a) => a.video_only !== true);
@@ -93,7 +104,10 @@ async function adsSignal(input: MerchantStepInput, merchantId: string, window: {
       try {
         const [rows, rate] = await Promise.all([
           withQueryTimeout(cap, () => getShoppingProductCosts(input.auth, a.id, window.from, window.to)),
-          input.rateFor(a.id, window.from, window.to),
+          // A foreign account's NBP rate shares the query's cap: a slow NBP
+          // (two 15 s attempts) must not hold the cron past maxDuration. No
+          // rate in time = its costs left out, as with no rate at all.
+          withinOrNull(input.rateFor(a.id, window.from, window.to), cap),
         ]);
         if (rate === null) {
           console.warn(`[merchant] no exchange rate for ${a.id}, its product costs left out`);
