@@ -12,6 +12,7 @@ import { guessFormat, type CreativeFormat } from "@/lib/dashboard/creatives";
 import { daysLeftText, distinctAdsetName } from "@/lib/dashboard/goal-names";
 import type { SeasonBudget } from "@/lib/season/budget";
 import { compactPln } from "@/lib/season/format";
+import { budgetMarkKey, goalMarkKey, testMarkKey } from "@/lib/today/marks";
 import {
   groupNumber,
   pickActions,
@@ -75,6 +76,10 @@ export function diagnosisRepeatsBrief(kind: BriefKind | null, d: DropDiagnosis):
 }
 
 export interface TodayActionItem {
+  /**
+   * The action's stable key (lib/today/marks): the same issue keeps it from
+   * day to day, so a "Zrobione" / "Pomiń" mark keeps it hidden.
+   */
   key: string;
   source: ActionSource;
   tag: KindMeta;
@@ -114,7 +119,7 @@ export function goalActions(goals: readonly GoalTile[], base: string): TodayActi
           ? `: potrzeba ok. ${perDay(g, g.neededPerDay, true)} dziennie (dotąd ${perDay(g, g.avgPerDay)})`
           : "";
       return {
-        key: `goal-${g.id}`,
+        key: goalMarkKey(g),
         source: "goal" as const,
         tag: GOAL_TAG,
         title: name,
@@ -145,7 +150,7 @@ export function testActions(view: AbView, base: string): TodayActionItem[] {
       const meta = ACTION[a.kind];
       const { title, detail } = actionCopy(a, ad);
       return {
-        key: `test-${a.kind}-${a.adId}`,
+        key: testMarkKey(a),
         source: "test" as const,
         tag: meta,
         title,
@@ -163,8 +168,8 @@ const BUDGET_TONE: Record<"good" | "bad" | "flat", Pick<KindMeta, "text" | "disc
   bad: { text: "text-negative", disc: "bg-negative-soft text-negative" },
 };
 
-/** The season budget's "Dziś według planu" (Sezon → Budżet), while the season runs. */
-export function budgetAction(budget: SeasonBudget | null, base: string): TodayActionItem[] {
+/** The season budget's "Dziś według planu" (Sezon → Budżet), while the season runs. `today`: Warsaw day. */
+export function budgetAction(budget: SeasonBudget | null, base: string, today: string): TodayActionItem[] {
   if (!budget || budget.todayPlan <= 0) return [];
   const pace = paceWords(budget.pace);
   const so =
@@ -173,7 +178,7 @@ export function budgetAction(budget: SeasonBudget | null, base: string): TodayAc
       : `Do wczoraj ${compactPln(budget.spentToDate)} z ${compactPln(budget.total)} - ${pace?.text ?? "zgodnie z planem"}.`;
   return [
     {
-      key: "budget",
+      key: budgetMarkKey(today),
       source: "budget",
       tag: { label: "Budżet sezonu", icon: CalendarRange, ...BUDGET_TONE[pace?.tone ?? "good"] },
       title: "Wydatki na reklamy dziś według planu sezonu",

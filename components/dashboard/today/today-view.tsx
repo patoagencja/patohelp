@@ -1,6 +1,17 @@
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronRight, CircleCheck, Clock, Megaphone, Package, TriangleAlert } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  ListChecks,
+  Megaphone,
+  Package,
+  TriangleAlert,
+} from "lucide-react";
 
 import { KindChip } from "@/components/dashboard/ab/kind-chip";
 import { DropDiagnosisRow } from "@/components/dashboard/drop-diagnosis";
@@ -9,15 +20,18 @@ import { Shimmer } from "@/components/dashboard/skeletons";
 import { Ping, StatusChip, type PingTone } from "@/components/ui/primitives";
 import type { DropDiagnosis } from "@/lib/diagnose/drop";
 import type { Brief, BriefPart } from "@/lib/today/brief";
+import { plural, type WeekRecap } from "@/lib/today/marks";
 import { plPlural } from "@/lib/dashboard/story";
 import { cn } from "@/lib/utils";
 
+import { TodayActionList } from "./today-action-list";
 import type { TodayActionItem, TodayAlertItem, TodayBestItem } from "./today-items";
 
 // "Dziś": the phone-first morning view. One narrow column of glass cards -
 // on a 390px phone each card is a thumb's scroll, and on a desktop the same
 // column reads like a briefing rather than a stretched dashboard. Server
-// components only; every row is one big link to the page with the rest.
+// components (the "Zrobione / Pomiń" list aside); every row is one big link
+// to the page with the rest.
 
 const ROW =
   "group flex rounded-[22px] bg-chip transition-[background-color,transform] duration-200 hover:bg-[var(--chip-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:active:scale-[0.99]";
@@ -112,6 +126,7 @@ function Section({
   hint,
   children,
   footer,
+  after,
   delay,
 }: {
   id: string;
@@ -119,6 +134,8 @@ function Section({
   hint?: string | null;
   children: ReactNode;
   footer?: { href: string; label: string } | null;
+  /** Below the footer link (the weekly recap). */
+  after?: ReactNode;
   delay: number;
 }) {
   return (
@@ -139,6 +156,7 @@ function Section({
           <ArrowRight aria-hidden className="h-3.5 w-3.5" />
         </Link>
       ) : null}
+      {after}
     </section>
   );
 }
@@ -234,77 +252,172 @@ export function TodayAlerts({
   );
 }
 
-/** "Co dziś robimy": at most three concrete moves, each opening its page. */
+/** The row's link: tag and figure, then the thumb, title and detail. */
+function ActionLink({ a, inCard = false }: { a: TodayActionItem; inCard?: boolean }) {
+  return (
+    <Link
+      href={a.href}
+      className={cn(
+        inCard
+          ? // The card (and its hover) is the list item, which also holds the buttons.
+            "group flex rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          : ROW,
+        "flex-col gap-2.5 p-4",
+        inCard && "pb-1"
+      )}
+    >
+      <span className="flex items-start justify-between gap-3">
+        <KindChip meta={a.tag} className="mt-0.5" />
+        {a.figure ? (
+          // Not shrink-0: on a 390px phone the caption wraps under
+          // the amount instead of squeezing the tag (as on Testy kreacji).
+          <span className="min-w-0 max-w-[50%] text-right">
+            <span className="block whitespace-nowrap text-[20px] font-light leading-none tracking-[-0.03em] tabular-nums">
+              {a.figure.value}
+            </span>
+            <span className="mt-1 block text-[12px] leading-tight text-ink-3">{a.figure.caption}</span>
+          </span>
+        ) : null}
+      </span>
+      <span className="flex min-w-0 items-start gap-3">
+        {a.thumb ? (
+          <CreativeThumb
+            src={a.thumb.src}
+            name={a.thumb.name}
+            format={a.thumb.format}
+            compact
+            className="h-11 w-11 shrink-0 rounded-[12px]"
+          />
+        ) : null}
+        <span className="min-w-0 flex-1">
+          <span className="block break-words text-[15px] font-medium leading-snug">{a.title}</span>
+          {a.detail ? (
+            // No `block` here: line-clamp brings its own display.
+            <span className="mt-1 line-clamp-2 text-[13.5px] leading-relaxed text-ink-3">{a.detail}</span>
+          ) : null}
+        </span>
+        <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" />
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * "Co dziś robimy": at most three concrete moves, each opening its page.
+ * With `marking` every row gets "Zrobione" / "Pomiń" (lib/today/marks);
+ * without it (the store can't be read, the demo) the rows are links only.
+ */
 export function TodayActions({
   items,
   calmHref,
   withTests,
+  marking = null,
+  handled = 0,
+  recap = null,
 }: {
   items: TodayActionItem[];
   calmHref: string;
   /** Shops: creative test proposals can land here too (the calm line says so). */
   withTests: boolean;
+  /** The client's slug for the mark actions; null hides the buttons. */
+  marking?: { client: string } | null;
+  /** Today's candidates a mark already hides. */
+  handled?: number;
+  /** "Co zrobiliśmy w tym tygodniu" under the list. */
+  recap?: WeekRecap | null;
 }) {
+  const allDone = (
+    <Calm
+      title="Na dziś wszystko zrobione"
+      text="Wszystko z dzisiejszej listy jest odhaczone. Gdy pojawi się coś nowego, zobaczysz to tutaj."
+    />
+  );
   return (
     <Section
       id="dzis-robimy"
       title="Co dziś robimy"
       hint={items.length > 0 ? "najważniejsze najpierw" : null}
-      footer={items.length === 0 ? { href: calmHref, label: "Przegląd" } : null}
+      // With the recap below, the card already ends on something to open.
+      footer={items.length === 0 && !recap ? { href: calmHref, label: "Przegląd" } : null}
+      after={recap ? <TodayWeekRecap recap={recap} /> : null}
       delay={0.25}
     >
       {items.length === 0 ? (
-        <Calm
-          title="Nic nie wymaga dziś decyzji"
-          text={
-            withTests
-              ? "Gdy cel kampanii będzie zagrożony albo test reklam pokaże, co zmienić, zobaczysz to tutaj."
-              : "Gdy cel kampanii będzie zagrożony, zobaczysz to tutaj."
-          }
+        handled > 0 ? (
+          allDone
+        ) : (
+          <Calm
+            title="Nic nie wymaga dziś decyzji"
+            text={
+              withTests
+                ? "Gdy cel kampanii będzie zagrożony albo test reklam pokaże, co zmienić, zobaczysz to tutaj."
+                : "Gdy cel kampanii będzie zagrożony, zobaczysz to tutaj."
+            }
+          />
+        )
+      ) : marking ? (
+        <TodayActionList
+          client={marking.client}
+          rows={items.map((a) => ({ key: a.key, title: a.title, tag: a.tag.label, content: <ActionLink a={a} inCard /> }))}
+          empty={allDone}
         />
       ) : (
         <ol className="space-y-2.5">
           {items.map((a) => (
             <li key={a.key}>
-              <Link href={a.href} className={cn(ROW, "flex-col gap-2.5 p-4")}>
-                <span className="flex items-start justify-between gap-3">
-                  <KindChip meta={a.tag} className="mt-0.5" />
-                  {a.figure ? (
-                    // Not shrink-0: on a 390px phone the caption wraps under
-                    // the amount instead of squeezing the tag (as on Testy kreacji).
-                    <span className="min-w-0 max-w-[50%] text-right">
-                      <span className="block whitespace-nowrap text-[20px] font-light leading-none tracking-[-0.03em] tabular-nums">
-                        {a.figure.value}
-                      </span>
-                      <span className="mt-1 block text-[12px] leading-tight text-ink-3">{a.figure.caption}</span>
-                    </span>
-                  ) : null}
-                </span>
-                <span className="flex min-w-0 items-start gap-3">
-                  {a.thumb ? (
-                    <CreativeThumb
-                      src={a.thumb.src}
-                      name={a.thumb.name}
-                      format={a.thumb.format}
-                      compact
-                      className="h-11 w-11 shrink-0 rounded-[12px]"
-                    />
-                  ) : null}
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-[15px] font-medium leading-snug">{a.title}</span>
-                    {a.detail ? (
-                      // No `block` here: line-clamp brings its own display.
-                      <span className="mt-1 line-clamp-2 text-[13.5px] leading-relaxed text-ink-3">{a.detail}</span>
-                    ) : null}
-                  </span>
-                  <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </Link>
+              <ActionLink a={a} />
             </li>
           ))}
         </ol>
       )}
     </Section>
+  );
+}
+
+/**
+ * "Co zrobiliśmy w tym tygodniu": the actions marked done, folded under the
+ * list - on Mondays open, looking back at the whole previous week. Native
+ * <details>, so it folds without any script.
+ */
+export function TodayWeekRecap({ recap }: { recap: WeekRecap }) {
+  return (
+    <details open={recap.open} className="group/recap mt-4 border-t border-line pt-3">
+      <summary className="-mx-1 flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-[16px] px-1 py-1 transition-colors hover:bg-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-positive-soft text-positive">
+          <ListChecks className="h-[18px] w-[18px]" strokeWidth={2.1} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium leading-snug">{recap.title}</span>
+          <span className="mt-0.5 block text-[13px] text-ink-3 tabular-nums">
+            {recap.range} · {recap.total} {plural(recap.total, "działanie", "działania", "działań")}
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden
+          className="h-4 w-4 shrink-0 text-ink-3 transition-transform duration-200 group-open/recap:rotate-180"
+        />
+      </summary>
+      <ol className="mt-2 space-y-0.5">
+        {recap.rows.map((r) => (
+          <li key={r.key} className="flex items-start gap-3 px-1 py-2">
+            <span aria-hidden className="mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-lime text-lime-foreground">
+              <Check className="h-3 w-3" strokeWidth={3} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-[14px] leading-snug">{r.title}</span>
+              <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-3">
+                {[r.tag, r.when, r.who].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {recap.more > 0 ? (
+        <p className="mt-1 px-1 pl-9 text-[12.5px] text-ink-3 tabular-nums">
+          i jeszcze {recap.more} {plural(recap.more, "działanie", "działania", "działań")}
+        </p>
+      ) : null}
+    </details>
   );
 }
 

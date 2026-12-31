@@ -25,10 +25,12 @@ import {
 import { loadAbView } from "@/lib/ab/load";
 import { getCurrentAlerts, getDropDiagnosis } from "@/lib/alerts/current";
 import { getActiveGoals } from "@/lib/dashboard/campaign-goals";
-import { getClientBySlug } from "@/lib/dashboard/context";
+import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
 import { loadDashboardData } from "@/lib/dashboard/metrics";
 import { addDays, buildBrief, pickBriefSource, type BriefKind } from "@/lib/today/brief";
 import { loadSeasonBudgetToday, loadShopDays, loadYesterdayBest } from "@/lib/today/load";
+import { countMarked, hiddenKeys, weekRecap, withoutMarked } from "@/lib/today/marks";
+import { getTodayMarks } from "@/lib/today/marks-store";
 
 export const dynamic = "force-dynamic";
 
@@ -43,8 +45,9 @@ const WARSAW_TZ = "Europe/Warsaw";
  * Every read is one the other tabs already cache (the overview's default
  * 30-day data, the bell's alert scan, Testy kreacji's 7-day view, the goal
  * tiles, the season view), plus two small per-day reads of its own
- * (lib/today/load). The brief waits for the 30-day data only; the sections
- * stream in after it, each behind its own boundary.
+ * (lib/today/load) and the "Zrobione / Pomiń" marks (lib/today/marks-store).
+ * The brief waits for the 30-day data only; the sections stream in after
+ * it, each behind its own boundary.
  */
 export default async function TodayPage({ params }: { params: { clientSlug: string } }) {
   const client = await getClientBySlug(params.clientSlug);
@@ -87,7 +90,7 @@ export default async function TodayPage({ params }: { params: { clientSlug: stri
 
         <SectionBoundary name="today/actions">
           <Suspense fallback={<TodaySectionSkeleton title="Co dziś robimy" />}>
-            <LiveActions clientId={client.id} base={base} isShop={isShop} today={today} />
+            <LiveActions clientId={client.id} slug={params.clientSlug} base={base} isShop={isShop} today={today} />
           </Suspense>
         </SectionBoundary>
 
@@ -133,29 +136,45 @@ async function LiveAlerts({
 
 async function LiveActions({
   clientId,
+  slug,
   base,
   isShop,
   today,
 }: {
   clientId: string;
+  slug: string;
   base: string;
   isShop: boolean;
   today: string;
 }) {
-  const [goals, ab, budget] = await Promise.all([
+  const [goals, ab, budget, marks, viewer] = await Promise.all([
     getActiveGoals(clientId),
     // Tests are judged on purchases: shops only (engagement clients never
     // see ROAS). "7d" = the Testy kreacji page's default, so its cache.
     isShop ? loadAbView(clientId, "7d", today).catch(() => null) : Promise.resolve(null),
     // A failed season read leaves the budget row out, not the section.
     loadSeasonBudgetToday(clientId, today).catch(() => null),
+    // null = the store can't be read: no buttons, nothing hidden, no recap.
+    getTodayMarks(clientId),
+    getViewer(),
   ]);
-  const items = todayActions({
+  const lists = {
     goal: goalActions(goals, base),
     test: ab ? testActions(ab, base) : [],
-    budget: budgetAction(budget, base),
-  });
-  return <TodayActions items={items} calmHref={base} withTests={isShop} />;
+    budget: budgetAction(budget, base, today),
+  };
+  // Marked actions leave before the picking, so the next one takes the slot.
+  const hidden = hiddenKeys(marks ?? []);
+  return (
+    <TodayActions
+      items={todayActions(withoutMarked(lists, hidden))}
+      calmHref={base}
+      withTests={isShop}
+      marking={marks ? { client: slug } : null}
+      handled={countMarked(lists, hidden)}
+      recap={marks ? weekRecap(marks, today, viewer.userId) : null}
+    />
+  );
 }
 
 async function LiveBest({
