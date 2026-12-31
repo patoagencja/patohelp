@@ -17,10 +17,13 @@ import {
   type EventSize,
   type Occurrence,
 } from "@/lib/calendar/events";
+import type { YearAgo } from "@/lib/calendar/year-ago";
 import { cn } from "@/lib/utils";
 
+import { YearAgoLine } from "./year-ago-line";
+
 /** Beyond this, an occasion gets one line instead of a card. */
-const DETAIL_DAYS = 90;
+export const DETAIL_DAYS = 90;
 
 const SIZE_LABEL: Record<EventSize, string> = {
   duze: "Duża okazja",
@@ -39,6 +42,7 @@ export function CalendarView({
   events,
   picked,
   showDelivery,
+  yearAgo = {},
 }: {
   base: string;
   today: string;
@@ -46,6 +50,8 @@ export function CalendarView({
   picked: Branch[];
   /** Shops only: the last delivery day matters when you ship goods. */
   showDelivery: boolean;
+  /** Last year's edition per `${id}-${day}` (lib/calendar/year-ago); absent while it loads. */
+  yearAgo?: Record<string, YearAgo>;
 }) {
   const withState = events.map((occ) => ({ occ, cd: countdown(occ, today) }));
   // "Now": occasions running or already in one of their phases.
@@ -88,7 +94,7 @@ export function CalendarView({
           <SectionTitle id="kal-teraz" title="Teraz" count={now.length} />
           <div className="grid gap-4 lg:grid-cols-2">
             {now.map(({ occ, cd }) => (
-              <EventCard key={`${occ.id}-${occ.day}`} occ={occ} cd={cd} today={today} showDelivery={showDelivery} />
+              <EventCard key={`${occ.id}-${occ.day}`} occ={occ} cd={cd} today={today} showDelivery={showDelivery} yearAgo={yearAgo[`${occ.id}-${occ.day}`]} />
             ))}
           </div>
         </section>
@@ -99,7 +105,7 @@ export function CalendarView({
           <SectionTitle id={`kal-${m.key}`} title={m.title} count={m.items.length} />
           <div className="grid gap-4 lg:grid-cols-2">
             {m.items.map(({ occ, cd }) => (
-              <EventCard key={`${occ.id}-${occ.day}`} occ={occ} cd={cd} today={today} showDelivery={showDelivery} />
+              <EventCard key={`${occ.id}-${occ.day}`} occ={occ} cd={cd} today={today} showDelivery={showDelivery} yearAgo={yearAgo[`${occ.id}-${occ.day}`]} />
             ))}
           </div>
         </section>
@@ -217,11 +223,13 @@ function EventCard({
   cd,
   today,
   showDelivery,
+  yearAgo,
 }: {
   occ: Occurrence;
   cd: Countdown;
   today: string;
   showDelivery: boolean;
+  yearAgo?: YearAgo;
 }) {
   const status = statusLine(cd);
   const activeKey = cd.state === "faza" ? cd.phase.key : cd.state === "trwa" ? "szczyt" : null;
@@ -295,6 +303,8 @@ function EventCard({
           Ostatni dzień zamówień z dostawą na czas: ok. {dayLabel(cutoff)} ({inDays(daysBetween(today, cutoff))})
         </p>
       ) : null}
+
+      {yearAgo ? <YearAgoLine data={yearAgo} /> : null}
     </article>
   );
 }

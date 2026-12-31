@@ -16,7 +16,6 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Do zrobienia
 
-- Kalendarz, krok 2: „rok temu w tym okresie” przy każdym wydarzeniu, z danych klienta (sprzedaż albo ruch, wydatki, najlepszy dzień, CPC).
 - Pilne powiadomienia push w zainstalowanej aplikacji (zamówienia spadły do zera, strona nie działa, skok wydatków).
 - Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
 - Akceptacja kreacji, krok 2: „Wyślij poprawioną wersję” (wersje z historią komentarzy), mail do klienta o nowym zestawie i przypomnienie po N dniach, akceptacja całego zestawu naraz, sprzątanie osieroconych plików w Storage.
@@ -36,6 +35,8 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Ferie zimowe a geotargetowanie: panel pokaże, w których województwach właśnie zaczynają się ferie (w 2027 trzy tury: od 18.01, 1.02 i 15.02) i podpowie, gdzie przesunąć budżet reklam kierowanych na regiony. Źródło: https://www.portaloswiatowy.pl/komunikaty-men-i-cke/terminy-ferii-zimowych-w-roku-szkolnym-20262027-26395.html
 - Telefon kontra komputer: alert, gdy na smartfonach strona konwertuje wyraźnie gorzej niż na komputerach, bo 62% Polaków kupuje w sieci głównie na smartfonie. Źródło: https://tpay.com/user/assets/files_for_download/jak-polacy-lubia-placic-online-2026.pdf
 - „Platforma zmieniła Ci ustawienia”: ostrzeżenie, gdy Meta lub Google sama włącza nową funkcję (np. karuzele w Reels od 11.12.2026, Automatic Events w pikselu po 30 dniach), z terminem, do kiedy można się wypisać. Źródło: https://www.jxtgroup.com/this-week-google-meta-ads-dec-21-2026/
+- Karta „Efekt marki” dla kampanii wideo: ile osób wyszukało nazwę firmy w Google lub YouTube po obejrzeniu reklam (nowa miara Google Ads „branded searches” dla YouTube i Demand Gen), żeby pokazać wartość kampanii zasięgowych bez bezpośredniej sprzedaży. Źródło: https://support.google.com/google-ads/answer/16212033
+- Próg darmowej dostawy: ile zamówień sklepu ma wartość tuż poniżej progu darmowej dostawy, bo według raportu Gemius „E-commerce w Polsce 2026” ponad połowa kupujących rezygnuje przy zbyt wysokim koszcie dostawy. Źródło: https://itwiz.pl/polski-e-commerce-wchodzi-w-nowy-etap-ai-pomaga-kupowac-ale-klient-decyduje/
 
 ## W toku
 
@@ -47,6 +48,7 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Zrobione
 
+- Kalendarz, krok 2: „Rok temu” na kartach wydarzeń z najbliższych 3 miesięcy - sprzedaż (sklepy) albo ruch na stronie, najlepszy dzień, wydatki i koszt kliknięcia na tle zwykłego dnia przed okazją, z zapisanych danych klienta. Pojawia się, gdy mamy dane z zeszłorocznej edycji. (31.12.2026)
 - MER i „co mówią platformy vs sklep” na Przeglądzie sklepu. (31.12.2026)
 - Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji). (31.12.2026)
 - Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”. (31.12.2026)
