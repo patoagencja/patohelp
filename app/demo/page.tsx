@@ -3,12 +3,15 @@ import { AlertsDigest } from "@/components/dashboard/alerts-digest";
 import { BudgetProgress } from "@/components/dashboard/budget-progress";
 import { CampaignPositions } from "@/components/dashboard/campaign-positions";
 import { DailyScoreCard } from "@/components/dashboard/daily-score";
+import { DropDiagnosisCard } from "@/components/dashboard/drop-diagnosis";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { MainChart } from "@/components/dashboard/main-chart";
+import { SinceLastVisitStrip } from "@/components/dashboard/since-last-visit-strip";
 import { TickerBar } from "@/components/dashboard/ticker-bar";
 import { TopCreatives } from "@/components/dashboard/top-creatives";
 import { Devices } from "@/components/dashboard/website/devices";
 import { TrafficSources } from "@/components/dashboard/website/traffic-sources";
+import { getDemoDropDiagnosis, getDemoRecap } from "@/lib/demo/assistant";
 import { getDemoDashboard } from "@/lib/demo/data";
 import { getDemoSource } from "@/lib/demo/profile/store";
 
@@ -25,7 +28,11 @@ export default async function DemoOnePager({
 }) {
   const lang = searchParams.lang === "en" ? "en" : "pl";
   const en = lang === "en";
-  const d = getDemoDashboard(await getDemoSource(), lang);
+  const src = await getDemoSource();
+  const d = getDemoDashboard(src, lang);
+  const recap = getDemoRecap(src, d.alerts, lang);
+  const diagnosis = getDemoDropDiagnosis(src, lang);
+  const q = en ? "?lang=en" : "";
 
   return (
     <>
@@ -41,8 +48,22 @@ export default async function DemoOnePager({
         </p>
       </div>
 
+      {/* "Co nowego od Twojej ostatniej wizyty" from a visit three days ago;
+          "OK" only hides it. The full demo holds the details. */}
+      {recap ? (
+        <SinceLastVisitStrip
+          recap={recap}
+          clientSlug="demo-full"
+          alertIds={null}
+          remember={false}
+          detailsHref={recap.target === "alerts" ? `/demo-full/alerty${q}` : `/demo-full/sprzedaz${q}`}
+          lang={lang}
+        />
+      ) : null}
+
       <TickerBar campaigns={d.campaigns} />
       {d.score ? <DailyScoreCard data={d.score} lang={lang} /> : null}
+      {diagnosis ? <DropDiagnosisCard diagnosis={diagnosis} lang={lang} /> : null}
       {/* The 30 days before as the dashed line, the campaign changes as
           markers - the same days the tiles below compare against. */}
       <MainChart

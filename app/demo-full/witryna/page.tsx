@@ -1,3 +1,4 @@
+import { TrackingAuditDemo } from "@/components/demo/tracking-audit-demo";
 import { DetailsDisclosure } from "@/components/dashboard/details-disclosure";
 import { ActivityHeatmap } from "@/components/dashboard/website/activity-heatmap";
 import { Audience } from "@/components/dashboard/website/audience";
@@ -9,6 +10,7 @@ import { TopPages } from "@/components/dashboard/website/top-pages";
 import { TrafficSources } from "@/components/dashboard/website/traffic-sources";
 import { PageHeader } from "@/components/ui/page-header";
 import { buildActivityHeatmap } from "@/lib/dashboard/activity";
+import { getDemoTrackingAudit } from "@/lib/demo/assistant";
 import { DEMO_AGE_SHARES, DEMO_FEMALE_SHARE, DEMO_REGION_SHARES } from "@/lib/demo/brand";
 import { getDemoDashboard } from "@/lib/demo/data";
 import { addDaysIso } from "@/lib/demo/profile/anonymize";
@@ -121,6 +123,10 @@ export default async function DemoFullWitryna({
           />
         )}
       </DetailsDisclosure>
+
+      {/* "Audyt mierzenia", where the live page has it: a sample result of a
+          check run yesterday morning - the demo never fetches a site. */}
+      <TrackingAuditDemo result={getDemoTrackingAudit(src, lang)} lang={lang} />
     </>
   );
 }

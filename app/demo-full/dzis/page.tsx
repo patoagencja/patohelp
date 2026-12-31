@@ -5,6 +5,7 @@ import {
   bestItems,
   briefLink,
   briefNote,
+  diagnosisRepeatsBrief,
   goalActions,
   testActions,
   todayActions,
@@ -19,6 +20,7 @@ import {
 import type { AbAd } from "@/lib/ab/types";
 import { getDemoAbSeries, getDemoAbView } from "@/lib/demo/ab";
 import { getDemoAlerts } from "@/lib/demo/alerts";
+import { getDemoDropDiagnosis } from "@/lib/demo/assistant";
 import { DEMO_BRAND } from "@/lib/demo/brand";
 import { demoGoalTiles } from "@/lib/demo/campaign-goals";
 import { getDemoEcom } from "@/lib/demo/ecom";
@@ -36,8 +38,8 @@ const WARSAW_TZ = "Europe/Warsaw";
  * Demo of "Dziś" for the demo shop: the same sections and words as
  * app/(dashboard)/[clientSlug]/dzis, fed by the data the other demo pages
  * show - the Sprzedaż demo's days for the brief and the top product, the
- * demo alerts, the Testy kreacji demo's proposals and best ad, the demo
- * goal tiles. The shop has no season (like the demo nav), so no season
+ * demo alerts and "Dlaczego spadło?", the Testy kreacji demo's proposals
+ * and best ad, the demo goal tiles. The shop has no season (like the demo nav), so no season
  * budget row.
  */
 export default async function DemoTodayPage() {
@@ -53,6 +55,7 @@ export default async function DemoTodayPage() {
   const note = briefNote(picked?.kind ?? null, picked?.source ?? null, false);
 
   const { items: alerts, rest } = alertItems(getDemoAlerts(src));
+  const diagnosis = getDemoDropDiagnosis(src);
 
   const ab = getDemoAbView(src, "7d");
   const actions = todayActions({ goal: goalActions(demoGoalTiles(src), BASE), test: testActions(ab, BASE) });
@@ -61,7 +64,13 @@ export default async function DemoTodayPage() {
     <TodayColumn>
       <h1 className="sr-only">Dziś - {DEMO_BRAND}</h1>
       <TodayBrief brief={brief} note={note ? `${note} Dane przykładowe.` : null} link={briefLink(picked?.kind ?? null, BASE)} />
-      <TodayAlerts items={alerts} rest={rest} alertsHref={`${BASE}/alerty`} />
+      <TodayAlerts
+        items={alerts}
+        rest={rest}
+        alertsHref={`${BASE}/alerty`}
+        diagnosis={diagnosis}
+        restateDrop={!diagnosis || !diagnosisRepeatsBrief(picked?.kind ?? null, diagnosis)}
+      />
       <TodayActions items={actions} calmHref={BASE} withTests />
       <TodayBest items={bestItems(demoBest(src, ab.tests.flatMap((t) => t.ads), yesterday), BASE, true)} />
     </TodayColumn>

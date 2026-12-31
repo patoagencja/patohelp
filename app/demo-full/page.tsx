@@ -6,6 +6,7 @@ import { BudgetProgress } from "@/components/dashboard/budget-progress";
 import { CampaignPositions } from "@/components/dashboard/campaign-positions";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { DailyScoreCard } from "@/components/dashboard/daily-score";
+import { DropDiagnosisCard } from "@/components/dashboard/drop-diagnosis";
 import { GoalTiles } from "@/components/dashboard/goal-tiles";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { MainChart } from "@/components/dashboard/main-chart";
@@ -24,6 +25,7 @@ import { buildPlanRows, PlanCard } from "@/components/dashboard/plan-card";
 import { PresentStory } from "@/components/dashboard/present-story";
 import { PrintHeader } from "@/components/dashboard/print-button";
 import { RecordsCard } from "@/components/dashboard/records-card";
+import { SinceLastVisitStrip } from "@/components/dashboard/since-last-visit-strip";
 import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import { TopCreatives } from "@/components/dashboard/top-creatives";
 import { PageHeader } from "@/components/ui/page-header";
@@ -33,6 +35,7 @@ import { buildQuickAnswers } from "@/lib/dashboard/quick-answers";
 import type { GlossaryKey } from "@/lib/dashboard/glossary";
 import { buildStory, overviewStatus } from "@/lib/dashboard/story";
 import { demoAgencyWork } from "@/lib/demo/agency-work";
+import { getDemoDropDiagnosis, getDemoRecap } from "@/lib/demo/assistant";
 import { DEMO_BRAND } from "@/lib/demo/brand";
 import { DEMO_BRANDING } from "@/lib/demo/branding";
 import { demoGoalTiles } from "@/lib/demo/campaign-goals";
@@ -41,11 +44,31 @@ import { demoMonthPacing } from "@/lib/demo/ecom";
 import { getDemoSource } from "@/lib/demo/profile/store";
 import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { getDemoRecords } from "@/lib/demo/records";
+import type { Recap } from "@/lib/visits/recap";
 
 export const dynamic = "force-dynamic";
 
 async function noop() {
   "use server";
+}
+
+/**
+ * "Co nowego od Twojej ostatniej wizyty", always on in the demo (a visit
+ * three days ago); "OK" only hides it - the demo stores nothing.
+ */
+function DemoRecapStrip({ recap, en }: { recap: Recap | null; en: boolean }) {
+  if (!recap) return null;
+  const q = en ? "?lang=en" : "";
+  return (
+    <SinceLastVisitStrip
+      recap={recap}
+      clientSlug="demo-full"
+      alertIds={null}
+      remember={false}
+      detailsHref={recap.target === "alerts" ? `/demo-full/alerty${q}` : `/demo-full/sprzedaz${q}`}
+      lang={en ? "en" : "pl"}
+    />
+  );
 }
 
 // Same section order as the real overview (app/(dashboard)/[clientSlug]/
@@ -67,7 +90,10 @@ export default async function DemoFullOverview({
     </Pill>
   );
 
-  if (lang === "en") return <EnglishOverview d={d} period={period} />;
+  const recap = getDemoRecap(src, d.alerts, lang);
+  const diagnosis = getDemoDropDiagnosis(src, lang);
+
+  if (lang === "en") return <EnglishOverview d={d} period={period} recap={recap} diagnosis={diagnosis} />;
 
   // A shop's overview: sales in the story and the hero, the month's sales
   // goal next to the budget (the Sprzedaż tab's own pacing).
@@ -84,6 +110,9 @@ export default async function DemoFullOverview({
       <PrintHeader clientName={DEMO_BRAND} periodLabel={d.rangeLabel} logoUrl={DEMO_BRANDING.logoUrl} />
       {/* The top bar names the page; the heading stays for screen readers. */}
       <h1 className="sr-only">Przegląd - {DEMO_BRAND}</h1>
+
+      {/* "Co nowego od Twojej ostatniej wizyty" (streams in on live). */}
+      <DemoRecapStrip recap={recap} en={false} />
 
       {/* "Prezentuj" opens on these story slides (hidden otherwise). */}
       <PresentStory
@@ -120,6 +149,9 @@ export default async function DemoFullOverview({
           />
         }
       />
+
+      {/* Only when the key result dropped: why, checked on the demo's days. */}
+      {diagnosis ? <DropDiagnosisCard diagnosis={diagnosis} /> : null}
 
       <OverviewMetrics
         facts={story.facts}
@@ -177,9 +209,13 @@ export default async function DemoFullOverview({
 function EnglishOverview({
   d,
   period,
+  recap,
+  diagnosis,
 }: {
   d: ReturnType<typeof getDemoDashboard>;
   period: React.ReactNode;
+  recap: Recap | null;
+  diagnosis: ReturnType<typeof getDemoDropDiagnosis>;
 }) {
   return (
     <>
@@ -189,7 +225,9 @@ function EnglishOverview({
         description={`How ${DEMO_BRAND}'s ads and website are doing - the essentials on one screen.`}
         actions={period}
       />
+      <DemoRecapStrip recap={recap} en />
       <AiSummaryCard summary={d.summary} lang="en" />
+      {diagnosis ? <DropDiagnosisCard diagnosis={diagnosis} lang="en" /> : null}
       <KpiCards kpis={d.kpis} trend={d.trend} lang="en" />
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <div className="min-w-0 xl:col-span-2">

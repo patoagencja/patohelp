@@ -1,6 +1,7 @@
 import { CalendarDays } from "lucide-react";
 
 import { AdsKpiTiles, AdsPageHeader } from "@/components/dashboard/ads-page-intro";
+import { BudgetWaste } from "@/components/dashboard/budget-waste";
 import { CampaignPositions } from "@/components/dashboard/campaign-positions";
 import { CostTrends } from "@/components/dashboard/cost-trends";
 import { DetailsDisclosure } from "@/components/dashboard/details-disclosure";
@@ -11,6 +12,7 @@ import { AdsSectionTabs } from "@/components/dashboard/section-tabs";
 import { Pill } from "@/components/ui/pill";
 import type { SearchTermRow } from "@/lib/dashboard/search-terms";
 import { summarizeImpressionShare } from "@/lib/dashboard/impression-share";
+import { getDemoBudgetWaste } from "@/lib/demo/assistant";
 import { DEMO_SEARCH_TERMS } from "@/lib/demo/brand";
 import { getDemoDashboard } from "@/lib/demo/data";
 import { getDemoSource } from "@/lib/demo/profile/store";
@@ -95,7 +97,7 @@ export default async function DemoFullReklamy({
   };
 
   // Same skeleton as the real Reklamy tab: header + tabs -> 4 numbers ->
-  // one chart -> one table -> one "Pokaż szczegóły".
+  // one chart -> one table -> "Gdzie przepalamy budżet" -> one "Pokaż szczegóły".
   return (
     <>
       <AdsPageHeader
@@ -134,6 +136,9 @@ export default async function DemoFullReklamy({
         variant="simple"
         exportScope={exportScope}
       />
+
+      {/* By the live rules on the table's own rows (lib/budget-waste). */}
+      <BudgetWaste result={getDemoBudgetWaste(d.campaigns, lang)} rangeLabel={d.rangeLabel} lang={lang} />
 
       <DetailsDisclosure
         storageKey="pato:details:reklamy"
