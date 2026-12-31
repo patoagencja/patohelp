@@ -21,32 +21,31 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”.
 - Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR.
 - Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy).
-- „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu.
 - MER i „co mówią platformy vs sklep” na Przeglądzie sklepu.
 - Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji).
 - Pilne powiadomienia push w zainstalowanej aplikacji (zamówienia spadły do zera, strona nie działa, skok wydatków).
-
+- Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”.
+- Zysk netto (dzielić na kroki, krok 1: marże z CSV i zysk na dzień): koszty produktów (marża na produkt lub kategorię, import z CSV), zwroty i prowizje płatności - ile naprawdę zostaje dziennie, na kampanię i na produkt.
+- Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach.
+- Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
 
 ## Pomysły (do wyboru)
 
 - Asystent w telefonie, krok 2: poranne powiadomienie push ok. 8:00 ze skrótem dnia i najpilniejszym alertem (powiadomienia web push w zainstalowanej aplikacji, przełącznik „Powiadomienia”).
 - Asystent w telefonie: zainstalowana aplikacja sklepu otwiera się od razu na „Dziś”.
-- Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”.
 - Asystent w telefonie: wieczorne podsumowanie dnia (push albo Telegram): „dziś 14 200 zł, najlepszy produkt…”.
 - „Zapytaj nas” przy każdym kafelku, wykresie i kampanii: klient wpisuje pytanie („czemu w środę spadło?”), a ono trafia mailem do opiekuna z agencji, z linkiem do tego miejsca w panelu i wybranym zakresem dat. W panelu agencji lista pytań z odpowiedzią „odpisaliśmy”.
-- (Większe, na kilka tygodni) Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach.
-- Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
-- (Większe) Zysk netto: koszty produktów (marża na produkt lub kategorię, import z CSV), zwroty i prowizje płatności - ile naprawdę zostaje dziennie, na kampanię i na produkt.
 - (Większe) Allegro: sprzedaż i Allegro Ads w panelu obok Mety i Google, a także gotowe połączenia z IdoSell, Shoperem i WooCommerce zamiast samego API/CSV.
 - (Większe) Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił.
 - (Większe) Nowi i powracający klienci ze sklepu: koszt pozyskania nowego klienta, odsetek powrotów i wartość klienta w czasie, według kanału pierwszego zakupu.
 - (Wymaga zgody na koszt AI, kilka groszy za pytanie) „Zapytaj o swoje dane”: czat po polsku, który odpowiada na pytania typu „czemu w środę spadło?” na danych klienta, z miesięcznym limitem pytań.
 - Konkurencja: podgląd reklam wskazanych konkurentów z Biblioteki reklam Meta - co puszczają i jak długo (długo działające to zwykle ich zwycięzcy).
-- Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać.
 - Benchmarki: „Twój koszt kliknięcia na tle podobnych sklepów” z anonimowych, zbiorczych danych wszystkich klientów - im więcej klientów, tym trafniejsze.
 
 ## W toku
 
+- „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu. (w toku: sesja główna, 31.12)
+- Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać. (w toku: sesja główna, 31.12)
 - „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem. (w toku: sesja główna, 31.12)
 - Wypalone kreacje: alert, gdy częstotliwość rośnie, a klikalność spada przez 3-5 dni. (w toku: sesja główna, 31.12)
 - Skoki kosztów: alert, gdy CPC lub CPM nagle rośnie o 40%+ przy podobnym ruchu (na tle tego samego dnia tygodnia). (w toku: sesja główna, 31.12)
