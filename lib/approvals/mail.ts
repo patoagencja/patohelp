@@ -131,11 +131,20 @@ async function releaseClaim(admin: SupabaseClient, clientId: string, keys: strin
   await admin.from("notifications_sent").delete().eq("client_id", clientId).eq("sent_on", today).in("alert_key", keys);
 }
 
-async function deliver(to: string[], mail: { subject: string; html: string; text: string }): Promise<{ reached: number; errors: string[] }> {
+async function deliver(
+  to: string[],
+  mail: { subject: string; html: string; text: string },
+  /** Epoch ms after which no further address is tried (the cron's hard stop). */
+  stopAt = Number.POSITIVE_INFINITY
+): Promise<{ reached: number; errors: string[] }> {
   let reached = 0;
   const errors: string[] = [];
   for (const [i, address] of to.entries()) {
     if (i > 0) await sleep(SEND_GAP_MS);
+    if (i > 0 && Date.now() > stopAt) {
+      errors.push(`stopped at the run's time limit before ${to.length - i} of ${to.length} addresses`);
+      break;
+    }
     const res = await sendEmail([address], mail.subject, mail.html, mail.text);
     if (res.ok) reached += 1;
     else errors.push(res.error ?? "send failed");
@@ -242,11 +251,13 @@ const toSchedule = (r: Row): ScheduleRow => ({
 /**
  * The cron's part: corrected-version e-mails, 3-day reminders and (2:00-4:59
  * Warsaw) the orphan clean-up. No new e-mail or clean-up step starts after
- * `deadlineMs`; never throws.
+ * `deadlineMs`, and an e-mail under way goes to no further address after
+ * `stopMs` (one that reached nobody then is released for the next run, so
+ * a response cut off mid-send never keeps a claim nobody got); never throws.
  */
 export async function runApprovalsPass(
   admin: SupabaseClient,
-  opts: { now?: Date; deadlineMs: number }
+  opts: { now?: Date; deadlineMs: number; stopMs?: number }
 ): Promise<ApprovalsPassResult> {
   const result: ApprovalsPassResult = { reminders: 0, versionMails: 0, orphansRemoved: 0, skipped: [], errors: [] };
   const now = opts.now ?? new Date();
@@ -255,8 +266,9 @@ export async function runApprovalsPass(
   const hour = Number(formatInTimeZone(now, WARSAW_TZ, "H"));
   const open = () => Date.now() < opts.deadlineMs;
 
+  const stopAt = opts.stopMs ?? Number.POSITIVE_INFINITY;
   try {
-    if (mailConfigured()) await mailPass(admin, { nowMs, today, hour, open, result });
+    if (mailConfigured()) await mailPass(admin, { nowMs, today, hour, open, stopAt, result });
     else result.skipped.push("mail not configured");
   } catch (err) {
     result.errors.push(`mail: ${describeError(err)}`);
@@ -274,9 +286,9 @@ export async function runApprovalsPass(
 
 async function mailPass(
   admin: SupabaseClient,
-  ctx: { nowMs: number; today: string; hour: number; open: () => boolean; result: ApprovalsPassResult }
+  ctx: { nowMs: number; today: string; hour: number; open: () => boolean; stopAt: number; result: ApprovalsPassResult }
 ): Promise<void> {
-  const { nowMs, today, hour, open, result } = ctx;
+  const { nowMs, today, hour, open, stopAt, result } = ctx;
   // Everything still pending from the last two weeks (the reminder's
   // window); select("*") so it works before migration 0053 too.
   const since = new Date(nowMs - (REMIND_MAX_AGE_DAYS + 1) * 86_400_000).toISOString();
@@ -351,7 +363,7 @@ async function mailPass(
             version: r.version ?? 1,
             request: r.parentId ? requests.get(r.parentId) ?? null : null,
           }));
-          const { reached, errors } = await deliver(to, buildMail("revised", client, sections));
+          const { reached, errors } = await deliver(to, buildMail("revised", client, sections), stopAt);
           if (reached) result.versionMails += 1;
           else {
             result.errors.push(`${clientId}/versions: ${errors.join(" | ")}`);
@@ -369,7 +381,7 @@ async function mailPass(
             meta: sentLabel(r.since),
             items: r.items.map((i) => ({ title: i.title, version: i.version ?? 1 })),
           }));
-          const { reached, errors } = await deliver(to, buildMail("reminder", client, sections));
+          const { reached, errors } = await deliver(to, buildMail("reminder", client, sections), stopAt);
           if (reached) result.reminders += 1;
           else {
             result.errors.push(`${clientId}/reminder: ${errors.join(" | ")}`);

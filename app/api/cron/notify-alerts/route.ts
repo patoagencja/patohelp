@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { runApprovalsPass, type ApprovalsPassResult } from "@/lib/approvals/mail";
 import { runAccessReminders, type ReminderRunResult } from "@/lib/connections/remind";
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
+import { readAlertAdsWindow } from "@/lib/alerts/ads-window";
 import { alertDetail, detectAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
 import { burnoutAnnouncedPrefix } from "@/lib/alerts/burnout";
 import { costAnnouncedPrefix } from "@/lib/alerts/cost-spikes";
@@ -30,6 +31,7 @@ import {
 import { brandEmailTone } from "@/lib/branding/palette";
 import { toBranding } from "@/lib/dashboard/branding";
 import { emailBrand } from "@/lib/notify/email-brand";
+import { rotateForTick } from "@/lib/notify/run-order";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Vercel Cron: detect anomalies + pacing shortfalls and notify each client's
@@ -47,6 +49,19 @@ const WARSAW_TZ = "Europe/Warsaw";
 /** No reminder e-mail starts after this; the response waits for the pass until REMINDERS_WAIT_MS. */
 const REMINDERS_DEADLINE_MS = 80_000;
 const REMINDERS_WAIT_MS = 105_000;
+/**
+ * No approvals e-mail goes to one more address after this: a send in flight
+ * when the response returns at REMINDERS_WAIT_MS would be cut off with its
+ * claim kept (each key once, ever). A mail that reached nobody is released.
+ */
+const REMINDERS_STOP_MS = 100_000;
+/**
+ * No client's alerts start after this. A started client claims its items
+ * right before its send, so a run killed at maxDuration (120 s) mid-send
+ * would lose them for the day; the clients left out go first on a later
+ * tick (the order rotates each tick, lib/notify/run-order).
+ */
+const ALERTS_START_DEADLINE_MS = 85_000;
 
 interface Settings {
   client_id: string;
@@ -112,6 +127,7 @@ export async function GET(request: Request) {
   const approvalsRun: Promise<ApprovalsPassResult | { error: string }> = runApprovalsPass(admin, {
     now,
     deadlineMs: startedAt + REMINDERS_DEADLINE_MS,
+    stopMs: startedAt + REMINDERS_STOP_MS,
   }).catch((err) => ({ error: describeError(err) }));
 
   const { data: settingsRows } = await admin
@@ -122,10 +138,15 @@ export async function GET(request: Request) {
 
   let notified = 0;
   let sendFailures = 0;
+  let deferred = 0;
   const errors: string[] = [];
 
-  for (const s of (settingsRows ?? []) as Settings[]) {
+  for (const s of rotateForTick((settingsRows ?? []) as Settings[], startedAt)) {
     if (!s.email_enabled && !s.whatsapp_enabled && !s.telegram_enabled) continue;
+    if (Date.now() - startedAt > ALERTS_START_DEADLINE_MS) {
+      deferred += 1;
+      continue;
+    }
     // One client's failure (a detector throwing on odd data, a send error)
     // used to abort the whole run with a 500 - nobody after it was notified.
     try {
@@ -150,9 +171,13 @@ export async function GET(request: Request) {
         multiplier: s.spike_multiplier && s.spike_multiplier > 0 ? s.spike_multiplier : 3,
       };
 
+      // One read of the five weeks both detectors look at (as the panel's
+      // scan does); a failed one makes each read its own window, as before.
+      const shared = readAlertAdsWindow(admin, s.client_id);
+      shared.catch(() => {});
       const [spikes, scanned, pacing, creativeAlerts, siteDown] = await Promise.all([
-        detectBudgetSpikes(s.client_id, admin, budgetConfig),
-        detectAnomalies(s.client_id, admin),
+        detectBudgetSpikes(s.client_id, admin, budgetConfig, shared),
+        detectAnomalies(s.client_id, admin, shared),
         getPacing(s.client_id),
         // Creative tests (seasonal / e-commerce clients only - the detector
         // checks); warnings only, so not even read in quiet hours. Best
@@ -272,18 +297,21 @@ export async function GET(request: Request) {
       // A standing account problem (blocked account, rejected ads, budget
       // limit) keeps its id while it lasts: told once, by any e-mail about
       // it since it was first seen - not once a day for as long as it lasts.
-      for (const a of anomalies) {
-        if (!a.ongoing || announcedStreaks.has(a.id)) continue;
-        const { data: prior } = await admin
-          .from("notifications_sent")
-          .select("id")
-          .eq("client_id", s.client_id)
-          .eq("alert_key", a.id)
-          .gte("sent_on", a.ongoing.since)
-          .lt("sent_on", today)
-          .limit(1);
-        if (prior && prior.length > 0) announcedStreaks.add(a.id);
-      }
+      // Read-only checks, each its own: side by side.
+      await Promise.all(
+        anomalies.map(async (a) => {
+          if (!a.ongoing || announcedStreaks.has(a.id)) return;
+          const { data: prior } = await admin
+            .from("notifications_sent")
+            .select("id")
+            .eq("client_id", s.client_id)
+            .eq("alert_key", a.id)
+            .gte("sent_on", a.ongoing.since)
+            .lt("sent_on", today)
+            .limit(1);
+          if (prior && prior.length > 0) announcedStreaks.add(a.id);
+        })
+      );
       const sendable = anomalies.filter((a) => !announcedStreaks.has(a.id));
 
       // Critical anomalies (e.g. a shop taking zero orders on normal traffic)
@@ -467,6 +495,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ok: true,
     clients_notified: notified,
+    // Left for the next tick by the time budget (ALERTS_START_DEADLINE_MS).
+    clients_deferred: deferred,
     send_failures: sendFailures,
     errors,
     access_reminders: reminders,
