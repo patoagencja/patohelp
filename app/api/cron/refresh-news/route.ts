@@ -1,6 +1,8 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { NextResponse } from "next/server";
 
+import { aiErrorKind, countErrorKinds } from "@/lib/ai/error-kind";
+
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { NEWS_CATEGORIES, isNewsCategory, type NewsCategory } from "@/lib/news/fetch";
 import {
@@ -170,6 +172,10 @@ export async function GET(request: Request) {
     web_searches: sum((r) => r.diag.web_searches),
     seconds: Math.round((Date.now() - startedAt) / 1000),
     categories: results.map((r) => ({ category: r.category, items: r.items })),
+    // One word per failed category (billing, auth, model...): the
+    // scheduler's public log prints only numbers, and "errors: 1" alone
+    // never said that the Anthropic account ran out of credit.
+    ...countErrorKinds(results.filter((r) => r.error).map((r) => aiErrorKind(r.error))),
     ...(errors.length ? { errors } : {}),
     diags: results.map((r) => r.diag),
   });
