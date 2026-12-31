@@ -21,7 +21,10 @@ const fmtDate = (d: Date) => formatInTimeZone(d, WARSAW_TZ, "yyyy-MM-dd");
  */
 const WINDOW_DAYS = Math.max(22, STREAK_WINDOW_DAYS);
 
-/** One ads_daily row with every column either detector uses. */
+/**
+ * One ads_daily row with every column the detectors use (provider and reach:
+ * "Dlaczego spadło?" names campaigns and reads Meta's frequency).
+ */
 export type AlertAdsRow = {
   date: string;
   /** The platform tag on a campaign's cost-spike card ("Meta", "Google"). */
@@ -31,7 +34,12 @@ export type AlertAdsRow = {
   spend_minor_units: number | string;
   clicks: number | string;
   impressions: number | string;
+  reach: number | string | null;
 };
+
+/** The ads_daily columns of an AlertAdsRow (the detectors' own fallback reads use them too). */
+export const ALERT_ADS_COLUMNS =
+  "date, campaign_id, campaign_name, provider, spend_minor_units, clicks, impressions, reach";
 
 /** ads_daily rows of [start, end], ordered (date, provider, campaign_id). */
 export interface AlertAdsWindow {
@@ -60,7 +68,7 @@ export async function readAlertAdsWindow(
     (s, e) => (from, to) =>
       db
         .from("ads_daily")
-        .select("date, provider, campaign_id, campaign_name, spend_minor_units, clicks, impressions")
+        .select(ALERT_ADS_COLUMNS)
         .eq("client_id", clientId)
         .gte("date", s)
         .lte("date", e)

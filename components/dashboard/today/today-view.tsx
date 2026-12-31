@@ -3,9 +3,11 @@ import Link from "next/link";
 import { ArrowRight, ChevronRight, CircleCheck, Clock, Megaphone, Package, TriangleAlert } from "lucide-react";
 
 import { KindChip } from "@/components/dashboard/ab/kind-chip";
+import { DropDiagnosisRow } from "@/components/dashboard/drop-diagnosis";
 import { CreativeThumb } from "@/components/dashboard/creatives/creative-thumb";
 import { Shimmer } from "@/components/dashboard/skeletons";
 import { Ping, StatusChip, type PingTone } from "@/components/ui/primitives";
+import type { DropDiagnosis } from "@/lib/diagnose/drop";
 import type { Brief, BriefPart } from "@/lib/today/brief";
 import { plPlural } from "@/lib/dashboard/story";
 import { cn } from "@/lib/utils";
@@ -156,17 +158,28 @@ function Calm({ title, text }: { title: string; text: string }) {
   );
 }
 
-/** "Na co uważać": Pilne + Ważne alerts, at most three, each opening Alerty. */
+/**
+ * "Na co uważać": Pilne + Ważne alerts, at most three, each opening Alerty -
+ * and, when the key result dropped, "Dlaczego spadło?" right after the
+ * Pilne ones (an outage still comes first).
+ */
 export function TodayAlerts({
   items,
   rest,
   alertsHref,
+  diagnosis = null,
+  restateDrop = true,
 }: {
   items: TodayAlertItem[];
   rest: number;
   alertsHref: string;
+  diagnosis?: DropDiagnosis | null;
+  /** false: the brief above already gives yesterday's fall (see diagnosisRepeatsBrief). */
+  restateDrop?: boolean;
 }) {
   const total = items.length + rest;
+  const urgent = items.filter((a) => a.severity === "critical");
+  const ordered = diagnosis ? [...urgent, null, ...items.filter((a) => a.severity !== "critical")] : items;
   return (
     <Section
       id="dzis-uwaga"
@@ -175,11 +188,18 @@ export function TodayAlerts({
       footer={rest > 0 ? { href: alertsHref, label: `Wszystkie alerty (+${rest})` } : null}
       delay={0.15}
     >
-      {items.length === 0 ? (
+      {ordered.length === 0 ? (
         <Calm title="Nic pilnego" text="Żaden alert nie wymaga dziś uwagi. Pilnujemy kampanii na bieżąco." />
       ) : (
         <ul className="space-y-2.5">
-          {items.map((a) => {
+          {ordered.map((a) => {
+            if (a === null) {
+              return diagnosis ? (
+                <li key="dlaczego-spadlo">
+                  <DropDiagnosisRow diagnosis={diagnosis} restate={restateDrop} />
+                </li>
+              ) : null;
+            }
             const urgent = a.severity === "critical";
             const Icon = urgent ? TriangleAlert : Clock;
             return (

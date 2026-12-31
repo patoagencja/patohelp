@@ -21,6 +21,8 @@ export interface StreakSources {
   offSeason: boolean;
   /** Shop-only fields per day: purchases (ads), orders, sales. */
   days: Record<string, DayTotals>;
+  /** Where the orders and sales came from: the shop's own feed or GA4 (null: none read). */
+  salesSource: "shop" | "ga4" | null;
 }
 
 async function readProfile(
@@ -93,7 +95,7 @@ async function readShopSales(
   clientId: string,
   start: string,
   end: string
-): Promise<Map<string, { orders: number; sales: number }>> {
+): Promise<{ source: "shop" | "ga4" | null; days: Map<string, { orders: number; sales: number }> }> {
   const out = new Map<string, { orders: number; sales: number }>();
   const add = (date: string, orders: unknown, sales: unknown) => {
     const d = out.get(date) ?? { orders: 0, sales: 0 };
@@ -129,7 +131,7 @@ async function readShopSales(
           .range(from, to)
     );
     for (const r of rows) add(r.date, r.orders, r.revenue_minor_units);
-    return out;
+    return { source: "shop", days: out };
   }
   if (probe.error && !isMissingTableError(probe.error)) {
     console.warn(`[alerts/streaks] shop sales read failed for ${clientId}`, probe.error.message);
@@ -155,7 +157,7 @@ async function readShopSales(
   } catch {
     // best effort: the metrics then simply have no data
   }
-  return out;
+  return { source: out.size > 0 ? "ga4" : null, days: out };
 }
 
 /** Everything the streak detection needs beyond the anomaly scan's rows. */
@@ -166,7 +168,7 @@ export async function readStreakSources(
 ): Promise<StreakSources> {
   const profile = await readProfile(db, clientId, today);
   const days: Record<string, DayTotals> = {};
-  if (!profile.shop || profile.offSeason) return { ...profile, days };
+  if (!profile.shop || profile.offSeason) return { ...profile, days, salesSource: null };
 
   const start = streakWindowStart(today);
   const end = addDaysIso(today, -1);
@@ -175,10 +177,10 @@ export async function readStreakSources(
     readShopSales(db, clientId, start, end),
   ]);
   for (const [date, n] of purchases) (days[date] ??= {}).purchases = n;
-  for (const [date, s] of sales) {
+  for (const [date, s] of sales.days) {
     const d = (days[date] ??= {});
     d.orders = s.orders;
     d.sales = s.sales;
   }
-  return { ...profile, days };
+  return { ...profile, days, salesSource: sales.source };
 }

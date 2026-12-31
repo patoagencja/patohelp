@@ -6,6 +6,7 @@ import { METRIC_LABEL } from "@/components/dashboard/goal-tiles";
 import { paceWords } from "@/components/dashboard/season/budget-page";
 import type { AbAd, AbView } from "@/lib/ab/types";
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import type { DropDiagnosis, DropKey } from "@/lib/diagnose/drop";
 import { GOAL_STATUS_WORDS, type GoalTile } from "@/lib/dashboard/campaign-goals";
 import { guessFormat, type CreativeFormat } from "@/lib/dashboard/creatives";
 import { daysLeftText, distinctAdsetName } from "@/lib/dashboard/goal-names";
@@ -58,6 +59,19 @@ export function alertItems(alerts: readonly Anomaly[]): { items: TodayAlertItem[
     })),
     rest,
   };
+}
+
+/** The brief's figure for each drop key (lib/today/brief BriefKind). */
+const BRIEF_KIND_OF: Record<DropKey, BriefKind> = { sales: "sales", orders: "sales", sessions: "visits", clicks: "clicks" };
+
+/**
+ * Whether the morning brief already says how much yesterday fell: same
+ * day, same figure. Then "Dlaczego spadło?" skips its own headline - the
+ * brief averages the weekdays and the diagnosis takes their median, so
+ * the two percentages can differ by a point or two.
+ */
+export function diagnosisRepeatsBrief(kind: BriefKind | null, d: DropDiagnosis): boolean {
+  return kind !== null && d.window === "yesterday" && d.key !== "orders" && BRIEF_KIND_OF[d.key] === kind;
 }
 
 export interface TodayActionItem {

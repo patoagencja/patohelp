@@ -9,6 +9,7 @@ import {
   briefLink,
   briefNote,
   budgetAction,
+  diagnosisRepeatsBrief,
   goalActions,
   testActions,
   todayActions,
@@ -22,11 +23,11 @@ import {
   TodaySectionSkeleton,
 } from "@/components/dashboard/today/today-view";
 import { loadAbView } from "@/lib/ab/load";
-import { getCurrentAlerts } from "@/lib/alerts/current";
+import { getCurrentAlerts, getDropDiagnosis } from "@/lib/alerts/current";
 import { getActiveGoals } from "@/lib/dashboard/campaign-goals";
 import { getClientBySlug } from "@/lib/dashboard/context";
 import { loadDashboardData } from "@/lib/dashboard/metrics";
-import { addDays, buildBrief, pickBriefSource } from "@/lib/today/brief";
+import { addDays, buildBrief, pickBriefSource, type BriefKind } from "@/lib/today/brief";
 import { loadSeasonBudgetToday, loadShopDays, loadYesterdayBest } from "@/lib/today/load";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +81,7 @@ export default async function TodayPage({ params }: { params: { clientSlug: stri
 
         <SectionBoundary name="today/alerts">
           <Suspense fallback={<TodaySectionSkeleton title="Na co uważać" rows={1} />}>
-            <LiveAlerts clientId={client.id} alertsHref={`${base}/alerty`} />
+            <LiveAlerts clientId={client.id} alertsHref={`${base}/alerty`} briefKind={picked?.kind ?? null} />
           </Suspense>
         </SectionBoundary>
 
@@ -100,10 +101,34 @@ export default async function TodayPage({ params }: { params: { clientSlug: stri
   );
 }
 
-/** The same scan the header bell counts (request-cached, shared until the next sync). */
-async function LiveAlerts({ clientId, alertsHref }: { clientId: string; alertsHref: string }) {
-  const { items, rest } = alertItems(await getCurrentAlerts(clientId));
-  return <TodayAlerts items={items} rest={rest} alertsHref={alertsHref} />;
+/**
+ * The same scan the header bell counts (request-cached, shared until the
+ * next sync); "Dlaczego spadło?" comes out of that scan too.
+ */
+async function LiveAlerts({
+  clientId,
+  alertsHref,
+  briefKind,
+}: {
+  clientId: string;
+  alertsHref: string;
+  briefKind: BriefKind | null;
+}) {
+  const [alerts, diagnosis] = await Promise.all([
+    getCurrentAlerts(clientId),
+    // Nice to have: a failed diagnosis leaves the alerts as they were.
+    getDropDiagnosis(clientId).catch(() => null),
+  ]);
+  const { items, rest } = alertItems(alerts);
+  return (
+    <TodayAlerts
+      items={items}
+      rest={rest}
+      alertsHref={alertsHref}
+      diagnosis={diagnosis}
+      restateDrop={!diagnosis || !diagnosisRepeatsBrief(briefKind, diagnosis)}
+    />
+  );
 }
 
 async function LiveActions({

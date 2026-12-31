@@ -1,13 +1,21 @@
 import { cache } from "react";
 
 import { readAlertAdsWindow } from "@/lib/alerts/ads-window";
-import { detectAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
+import { scanAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
 import { detectBudgetSpikes, type BudgetConfig } from "@/lib/alerts/budget";
 import { isSiteDownSymptom } from "@/lib/alerts/data-flow";
 import { getSiteDownAlerts } from "@/lib/alerts/site-guard-read";
 import { getLastSyncAt } from "@/lib/dashboard/context";
+import type { DropDiagnosis } from "@/lib/diagnose/drop";
 import { syncCached } from "@/lib/dashboard/sync-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+/** One scan of a client: its alerts and, when the key result dropped, why. */
+export interface CurrentScan {
+  alerts: Anomaly[];
+  /** "Dlaczego spadło?" (lib/diagnose); null when nothing dropped. */
+  diagnosis: DropDiagnosis | null;
+}
 
 /**
  * A scan where one detector failed: what the other found rides out of the
@@ -16,16 +24,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
  */
 class PartialAlertScan extends Error {
   readonly partialAlerts: Anomaly[];
-  constructor(alerts: Anomaly[], cause: unknown) {
+  readonly partialDiagnosis: DropDiagnosis | null;
+  constructor(alerts: Anomaly[], diagnosis: DropDiagnosis | null, cause: unknown) {
     super(`alert scan incomplete: ${(cause as Error)?.message ?? String(cause)}`);
     this.partialAlerts = alerts;
+    this.partialDiagnosis = diagnosis;
   }
 }
 
-/** The alerts a failed scan still carries (duck-typed: it crossed the cache). */
-function partialAlertsOf(err: unknown): Anomaly[] {
-  const alerts = (err as { partialAlerts?: unknown } | null)?.partialAlerts;
-  return Array.isArray(alerts) ? (alerts as Anomaly[]) : [];
+/** What a failed scan still carries (duck-typed: it crossed the cache). */
+function partialScanOf(err: unknown): CurrentScan {
+  const e = err as { partialAlerts?: unknown; partialDiagnosis?: unknown } | null;
+  return {
+    alerts: Array.isArray(e?.partialAlerts) ? (e.partialAlerts as Anomaly[]) : [],
+    diagnosis: e?.partialDiagnosis && typeof e.partialDiagnosis === "object" ? (e.partialDiagnosis as DropDiagnosis) : null,
+  };
 }
 
 /**
@@ -50,6 +63,20 @@ function partialAlertsOf(err: unknown): Anomaly[] {
  * scan reads with the service role.
  */
 export const getCurrentAlerts = cache(async (clientId: string): Promise<Anomaly[]> => {
+  return (await getCurrentScan(clientId)).alerts;
+});
+
+/**
+ * "Dlaczego spadło?" for the client: the same cached scan as the alerts
+ * (it reads the scan's own rows), null when the key result didn't drop.
+ * Throws like getCurrentAlerts when the scan said nothing at all.
+ */
+export const getDropDiagnosis = cache(async (clientId: string): Promise<DropDiagnosis | null> => {
+  return (await getCurrentScan(clientId)).diagnosis;
+});
+
+/** The alerts and the drop diagnosis of one scan (see getCurrentAlerts). */
+const getCurrentScan = cache(async (clientId: string): Promise<CurrentScan> => {
   // The sync stamp (cache key) is read alongside the caps, not after them.
   void getLastSyncAt(clientId).catch(() => null);
   const admin = createAdminClient();
@@ -71,11 +98,12 @@ export const getCurrentAlerts = cache(async (clientId: string): Promise<Anomaly[
   // The website guard (Supabase checks the site every 5 min): a live
   // one-row read, outside the sync cache - an outage doesn't wait for a sync.
   const siteDown = getSiteDownAlerts(clientId);
-  let scanned: Anomaly[];
+  let scanned: CurrentScan;
   let failure: unknown = null;
   try {
+    // "alerts-v2": the cached value became { alerts, diagnosis }.
     scanned = await syncCached(
-      "alerts",
+      "alerts-v2",
       clientId,
       [budgetConfig.campaignCap, budgetConfig.accountCap, budgetConfig.multiplier],
       async () => {
@@ -86,28 +114,31 @@ export const getCurrentAlerts = cache(async (clientId: string): Promise<Anomaly[
         const shared = readAlertAdsWindow(db, clientId, "background");
         const [spikes, anomalies] = await Promise.allSettled([
           detectBudgetSpikes(clientId, db, budgetConfig, shared),
-          detectAnomalies(clientId, db, shared),
+          scanAnomalies(clientId, db, shared),
         ]);
         const found = [
           ...(spikes.status === "fulfilled" ? spikes.value : []),
-          ...(anomalies.status === "fulfilled" ? anomalies.value : []),
+          ...(anomalies.status === "fulfilled" ? anomalies.value.anomalies : []),
         ];
+        const diagnosis = anomalies.status === "fulfilled" ? anomalies.value.diagnosis : null;
         const failed = spikes.status === "rejected" ? spikes : anomalies.status === "rejected" ? anomalies : null;
-        if (failed) throw new PartialAlertScan(found, failed.reason);
-        return found;
+        if (failed) throw new PartialAlertScan(found, diagnosis, failed.reason);
+        return { alerts: found, diagnosis };
       }
     );
   } catch (err) {
     failure = err;
-    scanned = partialAlertsOf(err);
+    scanned = partialScanOf(err);
     console.warn(`[alerts/current] scan for ${clientId} failed`, (err as Error)?.message ?? err);
   }
   const down = await siteDown;
-  if (failure !== null && scanned.length === 0 && down.length === 0) throw failure;
+  // Nothing to show is "not checked", never "all clear" - even if a
+  // diagnosis survived (the bell and the status pill read the alerts).
+  if (failure !== null && scanned.alerts.length === 0 && down.length === 0) throw failure;
   // While the site is down, "Analytics sees nobody" and "the shop stopped
   // sending sales" are that outage, not two more urgent things to check.
-  const rest = down.length > 0 ? scanned.filter((a) => !isSiteDownSymptom(a.id)) : scanned;
-  return [...down, ...rest];
+  const rest = down.length > 0 ? scanned.alerts.filter((a) => !isSiteDownSymptom(a.id)) : scanned.alerts;
+  return { alerts: [...down, ...rest], diagnosis: scanned.diagnosis };
 });
 
 /** What the header bell counts: alerts that need a look (Pilne + Ważne). */

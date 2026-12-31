@@ -2,7 +2,7 @@ import { subDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { rowsWithin, type AlertAdsWindow } from "@/lib/alerts/ads-window";
+import { ALERT_ADS_COLUMNS, rowsWithin, type AlertAdsWindow } from "@/lib/alerts/ads-window";
 import { buildBurnoutAlert, findBurnouts, type AdsetSeries, type BurnoutAlert } from "@/lib/alerts/burnout";
 import { readBurnoutAdsets } from "@/lib/alerts/burnout-read";
 import {
@@ -23,6 +23,8 @@ import {
   type DayTotals,
   type StreakMetric,
 } from "@/lib/alerts/streaks";
+import type { DropDiagnosis } from "@/lib/diagnose/drop";
+import { loadDropDiagnosis } from "@/lib/diagnose/load";
 import { fetchAll, fetchAllByDateChunks } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoneyPLN, formatPercent } from "@/lib/utils";
@@ -196,6 +198,23 @@ export async function detectAnomalies(
   shared?: AlertAdsWindow | Promise<AlertAdsWindow>,
   options: { burnout?: boolean } = {}
 ): Promise<Anomaly[]> {
+  return (await scanAnomalies(clientId, client, shared, { diagnose: false, burnout: options.burnout })).anomalies;
+}
+
+/**
+ * detectAnomalies plus "Dlaczego spadło?" (lib/diagnose): when the key
+ * result dropped, the causes checked on the same rows the scan already
+ * holds. The diagnosis never fails the scan - a broken one is just null.
+ * `diagnose: false` skips it (the agency's client list, the e-mail cron:
+ * a drop costs a few extra reads there for nobody to read); `burnout: false`
+ * skips the ad set read (see detectAnomalies).
+ */
+export async function scanAnomalies(
+  clientId: string,
+  client?: SupabaseClient,
+  shared?: AlertAdsWindow | Promise<AlertAdsWindow>,
+  options: { diagnose?: boolean; burnout?: boolean } = {}
+): Promise<{ anomalies: Anomaly[]; diagnosis: DropDiagnosis | null }> {
   // Accepts an admin client so the notify cron can read past RLS (no session).
   const supabase = client ?? createClient();
   const todayStr = fmtDate(new Date());
@@ -241,7 +260,7 @@ export async function detectAnomalies(
         fetchAllByDateChunks<Record<string, unknown>>(readStart, recentEnd, 7, (s, e) => (from, to) =>
           supabase
             .from("ads_daily")
-            .select("provider, campaign_id, campaign_name, date, spend_minor_units, clicks, impressions")
+            .select(ALERT_ADS_COLUMNS)
             .eq("client_id", clientId)
             .gte("date", s)
             .lte("date", e)
@@ -342,9 +361,10 @@ export async function detectAnomalies(
   // Not tied to the season: a broken tag or cart matters whenever the ads
   // run. Unknown client type reads as engagement: no sales words. A stored
   // state this code can't word costs only these cards, not the whole scan.
+  const flowState = await flowStatePromise;
   let flowAlerts: ReturnType<typeof currentFlowAlerts> = [];
   try {
-    flowAlerts = currentFlowAlerts(await flowStatePromise, sources?.shop ?? false);
+    flowAlerts = currentFlowAlerts(flowState, sources?.shop ?? false);
   } catch (err) {
     console.warn(`[alerts/anomalies] data-flow incidents for ${clientId} unreadable`, (err as Error)?.message);
   }
@@ -365,13 +385,35 @@ export async function detectAnomalies(
     });
   }
 
-  return out
+  // ---- "Dlaczego spadło?" ----
+  // Same seasonal rule as the streaks: a seasonal shop out of its season is
+  // quiet on purpose. Without the client's type there is no key result.
+  let diagnosis: DropDiagnosis | null = null;
+  if (options.diagnose !== false && sources && !sources.offSeason) {
+    try {
+      diagnosis = await loadDropDiagnosis({
+        db: supabase,
+        clientId,
+        today: todayStr,
+        shop: sources.shop,
+        days: streakDays,
+        rows,
+        flowState,
+        salesSource: sources.salesSource,
+      });
+    } catch (err) {
+      console.warn(`[alerts/anomalies] drop diagnosis for ${clientId} failed`, (err as Error)?.message);
+    }
+  }
+
+  const sorted = out
     .sort(
       (a, b) =>
         SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
         Math.abs(b.changePct) - Math.abs(a.changePct)
     )
     .slice(0, 25);
+  return { anomalies: sorted, diagnosis };
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { DailyScoreCard } from "@/components/dashboard/daily-score";
 import { DateRangePicker } from "@/components/dashboard/date-range-picker";
+import { DropDiagnosisCard } from "@/components/dashboard/drop-diagnosis";
 import { LiveGoalTiles } from "@/components/dashboard/goal-tiles-live";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { OverviewDetails } from "@/components/dashboard/overview-details";
@@ -33,7 +34,7 @@ import { SeasonOverviewCard } from "@/components/dashboard/season/season-overvie
 import { SinceLastVisit } from "@/components/dashboard/since-last-visit";
 import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import type { Anomaly } from "@/lib/alerts/anomalies";
-import { getCurrentAlerts } from "@/lib/alerts/current";
+import { getCurrentAlerts, getDropDiagnosis } from "@/lib/alerts/current";
 import { getPacing, type PacingFlight } from "@/lib/alerts/pacing";
 import type { GlossaryKey } from "@/lib/dashboard/glossary";
 import {
@@ -58,6 +59,7 @@ import { buildHero, heroKicker } from "@/lib/dashboard/hero";
 import { buildQuickAnswers } from "@/lib/dashboard/quick-answers";
 import type { PlanRow } from "@/components/dashboard/plan-card";
 import type { AiSummary } from "@/lib/dashboard/overview";
+import type { DropDiagnosis } from "@/lib/diagnose/drop";
 import { getMonthPacing } from "@/lib/ecom/insights";
 
 import { setMonthlyBudget } from "./actions";
@@ -114,6 +116,11 @@ export default async function OverviewPage({
   // Rejections surface where the promise is awaited (inside Suspense); this
   // only stops Node from flagging it as unhandled while it waits.
   anomaliesPromise.catch(() => {});
+  // "Dlaczego spadło?" rides on the same scan (request-cached): no extra
+  // reads unless the key result dropped. A failure just leaves the card out.
+  const diagnosisPromise: Promise<DropDiagnosis | null> = anomaliesPromise
+    .then(() => getDropDiagnosis(client.id))
+    .catch(() => null);
   const sidePromise = Promise.all([
     getBudgetStatus(client.id),
     getLatestSummary(client.id),
@@ -280,6 +287,13 @@ export default async function OverviewPage({
         />
       </SectionBoundary>
 
+      {/* Only when the key result dropped: why, checked on the scan's rows. */}
+      <SectionBoundary name="overview/drop-diagnosis">
+        <Suspense fallback={null}>
+          <LiveDropDiagnosis diagnosis={diagnosisPromise} />
+        </Suspense>
+      </SectionBoundary>
+
       <SectionBoundary name="overview/metrics">
         <OverviewMetrics
           facts={story.facts}
@@ -391,6 +405,11 @@ async function LiveStatus({ story, alerts }: { story: Story; alerts: Promise<Ano
   // A failed scan shouldn't claim "all good" - fall back to the verdict only.
   const list = await alerts.catch(() => null);
   return <StatusPill status={overviewStatus(story, list ? attentionOf(list) : null)} />;
+}
+
+async function LiveDropDiagnosis({ diagnosis }: { diagnosis: Promise<DropDiagnosis | null> }) {
+  const d = await diagnosis;
+  return d ? <DropDiagnosisCard diagnosis={d} /> : null;
 }
 
 async function LiveAlertLine({ alerts, href }: { alerts: Promise<Anomaly[]>; href: string }) {
