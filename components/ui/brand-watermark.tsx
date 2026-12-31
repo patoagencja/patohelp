@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { markWeight, type BrandMark } from "@/lib/branding/brand-mark";
+import { cn } from "@/lib/utils";
 
 /**
  * The client's own mark as the page's faint watermark, in place of
@@ -22,24 +23,24 @@ import { markWeight, type BrandMark } from "@/lib/branding/brand-mark";
  * header and the printed page carry the logo itself.
  */
 export function BrandWatermark({ mark }: { mark: BrandMark }) {
+  // The data URI goes in once, as a variable, for the standard and the
+  // -webkit- mask alike (autoprefixer writes both): it is in every page's
+  // HTML.
   const style = {
-    WebkitMaskImage: `url("${mark.src}")`,
-    maskImage: `url("${mark.src}")`,
-    WebkitMaskRepeat: "no-repeat",
-    maskRepeat: "no-repeat",
-    WebkitMaskSize: "contain",
-    maskSize: "contain",
-    WebkitMaskPosition: "right bottom",
-    maskPosition: "right bottom",
-    aspectRatio: `${mark.width} / ${mark.height}`,
+    "--wm-src": `url("${mark.src}")`,
     "--wm-weight": markWeight(mark.ink),
+    aspectRatio: `${mark.width} / ${mark.height}`,
   } as CSSProperties;
   return (
     <div
       aria-hidden
       data-present-hide
       style={style}
-      className="pointer-events-none fixed bottom-6 right-8 -z-[5] hidden h-[clamp(3.5rem,5.5vw,6rem)] max-w-[16vw] select-none bg-anchor opacity-[calc(var(--wm-weight)*0.05)] dark:opacity-[calc(var(--wm-weight)*0.04)] md:block"
+      className={cn(
+        "pointer-events-none fixed bottom-6 right-8 -z-[5] hidden h-[clamp(3.5rem,5.5vw,6rem)] max-w-[16vw] select-none bg-anchor md:block",
+        "opacity-[calc(var(--wm-weight)*0.05)] dark:opacity-[calc(var(--wm-weight)*0.04)]",
+        "[mask:var(--wm-src)_right_bottom/contain_no-repeat]"
+      )}
     />
   );
 }
