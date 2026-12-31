@@ -345,6 +345,13 @@ export interface RecapAlertNote {
   text: string;
   /** bad: new alerts; good: closed ones, or none new. */
   tone: "bad" | "good";
+  /**
+   * New alerts only: every alert needing a look now, when the new ones are
+   * not all of them - the strip says "5 nowych alertów (z 7 do
+   * sprawdzenia)", so the status pill's "7 rzeczy do sprawdzenia" reads as
+   * the same count, not a contradicting one.
+   */
+  of?: number;
 }
 
 export interface Recap {
@@ -409,7 +416,10 @@ export function buildRecap(input: RecapInput): Recap | null {
     opened = change.opened.length;
     closed = change.closed;
     if (opened > 0) {
-      alerts.push({ text: `${opened} ${plural(opened, "nowy alert", "nowe alerty", "nowych alertów")}`, tone: "bad" });
+      const text = `${opened} ${plural(opened, "nowy alert", "nowe alerty", "nowych alertów")}`;
+      // The total as the bell and the pill count it: every entry, not keys.
+      const total = input.alerts.length;
+      alerts.push(total > opened ? { text, tone: "bad", of: total } : { text, tone: "bad" });
     }
     if (closed > 0) {
       const n = closed;

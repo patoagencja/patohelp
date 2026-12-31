@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 
+import { getNoticedSourcesForRequest } from "@/components/dashboard/integration-health-banner";
 import { SectionBoundary } from "@/components/dashboard/section-boundary";
 import {
   alertItems,
@@ -135,19 +136,23 @@ async function LiveAlerts({
   alertsHref: string;
   briefKind: BriefKind | null;
 }) {
-  const [alerts, diagnosis] = await Promise.all([
+  const [alerts, diagnosis, noticed] = await Promise.all([
     getCurrentAlerts(clientId),
     // Nice to have: a failed diagnosis leaves the alerts as they were.
     getDropDiagnosis(clientId).catch(() => null),
+    // What the layout's health notice names (the same request-cached read).
+    getNoticedSourcesForRequest(clientId),
   ]);
-  const { items, rest } = alertItems(alerts);
+  const attention = alertItems(alerts, diagnosis, noticed);
   return (
     <TodayAlerts
-      items={items}
-      rest={rest}
+      rows={attention.rows}
+      hidden={attention.hidden}
+      total={attention.total}
       alertsHref={alertsHref}
       diagnosis={diagnosis}
       restateDrop={!diagnosis || !diagnosisRepeatsBrief(briefKind, diagnosis)}
+      seenAbove={attention.seenAbove}
     />
   );
 }

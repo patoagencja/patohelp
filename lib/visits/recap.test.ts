@@ -285,10 +285,15 @@ describe("what the recap says", () => {
     ];
     const recap = buildRecap({ ...base, ecommerce: false, snapshot, alerts });
     assert.deepEqual(recap?.alerts, [
-      { text: "2 nowe alerty", tone: "bad" },
+      // Two of the three open now are new: the strip names the total too.
+      { text: "2 nowe alerty", tone: "bad", of: 3 },
       { text: "1 zamknięty", tone: "good" },
     ]);
     assert.equal(recap?.target, "alerts");
+
+    // All of them new: the count is the total, nothing to add.
+    const fresh = buildRecap({ ...base, ecommerce: false, snapshot: "", alerts: alerts.slice(1) });
+    assert.deepEqual(fresh?.alerts, [{ text: "2 nowe alerty", tone: "bad" }]);
 
     const calm = buildRecap({ ...base, ecommerce: false, snapshot, alerts: [] });
     assert.deepEqual(calm?.alerts, [{ text: "2 alerty zamknięte", tone: "good" }]);

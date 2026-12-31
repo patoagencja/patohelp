@@ -59,8 +59,9 @@ export default async function DemoTodayPage() {
   const brief = buildBrief({ picked, today, hour });
   const note = briefNote(picked?.kind ?? null, picked?.source ?? null, false);
 
-  const { items: alerts, rest } = alertItems(getDemoAlerts(src));
   const diagnosis = getDemoDropDiagnosis(src);
+  // The demo has no health notice (its sources never break).
+  const attention = alertItems(getDemoAlerts(src), diagnosis);
 
   const ab = getDemoAbView(src, "7d");
   // The demo Kalendarz's occasions, its own events included.
@@ -77,11 +78,13 @@ export default async function DemoTodayPage() {
       <h1 className="sr-only">Dziś - {DEMO_BRAND}</h1>
       <TodayBrief brief={brief} note={note ? `${note} Dane przykładowe.` : null} link={briefLink(picked?.kind ?? null, BASE)} />
       <TodayAlerts
-        items={alerts}
-        rest={rest}
+        rows={attention.rows}
+        hidden={attention.hidden}
+        total={attention.total}
         alertsHref={`${BASE}/alerty`}
         diagnosis={diagnosis}
         restateDrop={!diagnosis || !diagnosisRepeatsBrief(picked?.kind ?? null, diagnosis)}
+        seenAbove={attention.seenAbove}
       />
       <TodayActions items={actions} calmHref={BASE} withTests />
       <TodayBest items={bestItems(demoBest(src, ab.tests.flatMap((t) => t.ads), yesterday), BASE, true)} />

@@ -18,6 +18,7 @@ import { DropDiagnosisRow } from "@/components/dashboard/drop-diagnosis";
 import { CreativeThumb } from "@/components/dashboard/creatives/creative-thumb";
 import { Shimmer } from "@/components/dashboard/skeletons";
 import { Ping, StatusChip, type PingTone } from "@/components/ui/primitives";
+import type { SeenAbove } from "@/lib/alerts/overview-story";
 import type { DropDiagnosis } from "@/lib/diagnose/drop";
 import type { Brief, BriefPart } from "@/lib/today/brief";
 import { plural, type WeekRecap } from "@/lib/today/marks";
@@ -219,31 +220,39 @@ function Calm({ title, text }: { title: string; text: string }) {
 /**
  * "Na co uważać": Pilne + Ważne alerts, at most three, each opening Alerty -
  * and, when the key result dropped, "Dlaczego spadło?" right after the
- * Pilne ones (an outage still comes first).
+ * Pilne ones (an outage still comes first), standing in for the streak
+ * alert it explains. The order comes from alertItems (lib/alerts/
+ * overview-story planToday); `total` is every open alert, the same number
+ * as the bell and Przegląd's status pill, here and on "Wszystkie alerty".
  */
 export function TodayAlerts({
-  items,
-  rest,
+  rows,
+  hidden,
+  total,
   alertsHref,
   diagnosis = null,
   restateDrop = true,
+  seenAbove = null,
 }: {
-  items: TodayAlertItem[];
-  rest: number;
+  /** null: the "Dlaczego spadło?" row. */
+  rows: Array<TodayAlertItem | null>;
+  /** Open alerts not listed here. */
+  hidden: number;
+  total: number;
   alertsHref: string;
   diagnosis?: DropDiagnosis | null;
   /** false: the brief above already gives yesterday's fall (see diagnosisRepeatsBrief). */
   restateDrop?: boolean;
+  /** The diagnosis's leading cause is a row above or the health notice. */
+  seenAbove?: SeenAbove | null;
 }) {
-  const total = items.length + rest;
-  const urgent = items.filter((a) => a.severity === "critical");
-  const ordered = diagnosis ? [...urgent, null, ...items.filter((a) => a.severity !== "critical")] : items;
+  const ordered = diagnosis ? rows : rows.filter((a): a is TodayAlertItem => a !== null);
   return (
     <Section
       id="dzis-uwaga"
       title="Na co uważać"
       hint={total > 0 ? `${total} ${plPlural(total, "sprawa", "sprawy", "spraw")} do sprawdzenia` : null}
-      footer={rest > 0 ? { href: alertsHref, label: `Wszystkie alerty (+${rest})` } : null}
+      footer={hidden > 0 ? { href: alertsHref, label: `Wszystkie alerty (${total})` } : null}
       delay={0.15}
     >
       {ordered.length === 0 ? (
@@ -254,7 +263,7 @@ export function TodayAlerts({
             if (a === null) {
               return diagnosis ? (
                 <li key="dlaczego-spadlo">
-                  <DropDiagnosisRow diagnosis={diagnosis} restate={restateDrop} />
+                  <DropDiagnosisRow diagnosis={diagnosis} restate={restateDrop} seenAbove={seenAbove} />
                 </li>
               ) : null;
             }

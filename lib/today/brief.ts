@@ -393,23 +393,6 @@ export function netProfitLine(input: { isShop: boolean; net: number | null }): B
 
 // ------------------------------------------------------ picking the lists
 
-/**
- * "Na co uważać": the alerts that need a look (Pilne, then Ważne - the
- * header bell's rule), at most `max`, in the order given within a level;
- * `rest` says how many more wait on Alerty.
- */
-export function pickAttention<T extends { severity: string }>(
-  alerts: readonly T[],
-  max = 3
-): { shown: T[]; rest: number } {
-  const worth = alerts.filter((a) => a.severity === "critical" || a.severity === "high");
-  const ordered = [
-    ...worth.filter((a) => a.severity === "critical"),
-    ...worth.filter((a) => a.severity === "high"),
-  ];
-  return { shown: ordered.slice(0, max), rest: Math.max(0, ordered.length - max) };
-}
-
 /** Where a "Co dziś robimy" action comes from ("calendar": a reminder from lib/calendar/reminders). */
 export type ActionSource = "goal" | "test" | "calendar" | "budget";
 

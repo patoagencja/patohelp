@@ -175,6 +175,11 @@ export interface DropCause {
   action: string;
   /** Only for id "tracking". */
   tracking?: TrackingKind;
+  /**
+   * Only for tracking "incomplete": the source still filling in, so the
+   * overview can tell it is the gap the health notice already names.
+   */
+  source?: "ads" | "ga4" | "shop";
 }
 
 export interface DropDiagnosis extends DropFinding {
@@ -702,6 +707,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
       likely: {
         id: "tracking",
         tracking: "incomplete",
+        source: own,
         score: INCOMPLETE_SCORE,
         title: copy.title,
         short: copy.short,

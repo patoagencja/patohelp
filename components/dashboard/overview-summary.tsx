@@ -12,6 +12,7 @@ import { OverviewAiCard } from "@/components/dashboard/overview-ai-card";
 import { CountUp } from "@/components/ui/count-up";
 import { StatusChip, type PingTone } from "@/components/ui/primitives";
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import { attentionSummary } from "@/lib/alerts/overview-story";
 import type { HeroFigures } from "@/lib/dashboard/hero";
 import type { AiSummary } from "@/lib/dashboard/overview";
 import type { OverviewStatus, Story } from "@/lib/dashboard/story";
@@ -19,6 +20,13 @@ import { cn, formatDateWarsaw, formatNumberPL } from "@/lib/utils";
 
 /** "2026-09-29" -> "29.09" (period dates are already Warsaw days). */
 const ddmm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+
+/** "7 dni (24.12–30.12)": how long, both ends counted, then which days. */
+function periodText(from: string, to: string): string {
+  const dates = `${ddmm(from)}–${ddmm(to)}`;
+  const n = Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / 86_400_000) + 1;
+  return Number.isFinite(n) && n > 0 ? `${n} ${n === 1 ? "dzień" : "dni"} (${dates})` : dates;
+}
 
 const STATUS_PING: Record<OverviewStatus["tone"], PingTone> = {
   good: "live",
@@ -41,26 +49,24 @@ export function StatusPill({ status }: { status: OverviewStatus | null }) {
   return <StatusChip tone={STATUS_PING[status.tone]}>{status.text}</StatusChip>;
 }
 
-/** Alerts worth a look (FYI-level ones stay on the Alerty page). */
+/**
+ * Alerts worth a look (FYI-level ones stay on the Alerty page): the status
+ * pill's count, the bell's and the alert line's "Wszystkie N".
+ */
 export function attentionOf(alerts: Anomaly[]): { attention: number; urgent: boolean } {
-  const worth = alerts.filter((a) => a.severity !== "medium");
-  return {
-    attention: worth.length,
-    urgent: worth.some((a) => a.severity === "critical"),
-  };
+  return attentionSummary(alerts);
 }
 
 /**
- * One line, only when there is something to check: the most important open
- * alert and a link to the full list. No "Brak alertów" box when all is well -
- * the status pill already says so.
+ * One line, only when there is something to check: one open alert (the
+ * most important, picked by planOverview - never the drop "Dlaczego
+ * spadło?" tells below) and a link to the full list with the status pill's
+ * own count, so the hero shows one number, not "7" and "i jeszcze 6". No
+ * "Brak alertów" box when all is well - the status pill already says so.
  */
-export function AlertLine({ alerts, href }: { alerts: Anomaly[]; href: string }) {
-  const worth = alerts.filter((a) => a.severity !== "medium");
-  if (worth.length === 0) return null;
-  const top = worth.find((a) => a.severity === "critical") ?? worth[0];
-  const more = worth.length - 1;
-  const urgent = top.severity === "critical";
+export function AlertLine({ lead, total, href }: { lead: Anomaly | null; total: number; href: string }) {
+  if (!lead) return null;
+  const urgent = lead.severity === "critical";
   return (
     <Link
       href={href}
@@ -81,14 +87,19 @@ export function AlertLine({ alerts, href }: { alerts: Anomaly[]; href: string })
       </span>
       <span className="min-w-0 flex-1">
         <span className="sr-only">Do sprawdzenia: </span>
-        <span className="font-medium text-foreground">{top.title}</span>
-        <span className="text-muted-foreground"> · {top.scopeLabel}</span>
-        {more > 0 ? (
-          <span className="text-muted-foreground"> · i jeszcze{"\u00a0"}{more}</span>
-        ) : null}
+        <span className="font-medium text-foreground">{lead.title}</span>
+        <span className="text-muted-foreground"> · {lead.scopeLabel}</span>
       </span>
       <span className="flex min-h-10 shrink-0 items-center gap-1 rounded-full bg-card px-3.5 text-[13px] font-medium text-foreground shadow-sm transition-colors group-hover:bg-anchor group-hover:text-anchor-foreground">
-        <span className="hidden sm:inline">Zobacz</span>
+        {total > 1 ? (
+          <>
+            {/* A phone shows just the count, next to the arrow. */}
+            <span className="sr-only sm:not-sr-only">Wszystkie </span>
+            <span className="tabular-nums">{total}</span>
+          </>
+        ) : (
+          <span className="sr-only sm:not-sr-only">Zobacz</span>
+        )}
         <ArrowRight className="h-3.5 w-3.5" aria-hidden />
       </span>
     </Link>
@@ -100,11 +111,12 @@ export function aiSummaryForCard(aiSummary?: AiSummary | null): { text: string; 
   if (!aiSummary) return null;
   return {
     text: aiSummary.summaryText.replace(/[–—]/g, "-"),
-    // Its own fixed 7-day window, not the range above - say which days, or
-    // its numbers look like they contradict the tiles.
+    // Its own fixed 7-day window, not the range above - say how long and
+    // which days, or its "-52%" looks like it contradicts the tiles and the
+    // "Dlaczego spadło?" card's 3 days.
     meta: `Komentarz tygodnia${
       aiSummary.periodStart && aiSummary.periodEnd
-        ? ` · ${ddmm(aiSummary.periodStart)}–${ddmm(aiSummary.periodEnd)}`
+        ? ` · ${periodText(aiSummary.periodStart, aiSummary.periodEnd)}`
         : ""
     } · ${formatDateWarsaw(aiSummary.generatedAt, "d MMM")}`,
   };

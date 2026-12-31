@@ -1,4 +1,5 @@
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import { attentionAlerts } from "@/lib/alerts/overview-story";
 import type { PlanRow } from "@/components/dashboard/plan-card";
 import { plPlural, type Story } from "@/lib/dashboard/story";
 
@@ -92,7 +93,8 @@ function boardAnswer(story: Story): QuickAnswer | null {
 /** "Co jest do sprawdzenia?" - open alerts worth a look (not the FYI ones). */
 function alertsAnswer(alerts: Anomaly[] | null): QuickAnswer | null {
   if (!alerts) return null;
-  const worth = alerts.filter((a) => a.severity !== "medium");
+  // The status pill's count (lib/alerts/overview-story).
+  const worth = attentionAlerts(alerts);
   const question = "Co jest do sprawdzenia?";
   if (worth.length === 0)
     return {

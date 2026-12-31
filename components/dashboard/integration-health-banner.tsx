@@ -2,6 +2,7 @@ import { cache } from "react";
 import Link from "next/link";
 
 import { HealthNotice } from "@/components/dashboard/health-notice";
+import { noticedSourceOf, type NoticedSource } from "@/lib/alerts/overview-story";
 import { CONNECTION_PROVIDERS } from "@/lib/connections/ids";
 import { confirmedLosses, type LossState } from "@/lib/connections/reminders";
 import { readLossState } from "@/lib/connections/state";
@@ -31,6 +32,23 @@ const getIdleForRequest = cache(getIdleAdSources);
 export function preloadIntegrationHealth(clientId: string): void {
   void getUnhealthyForRequest(clientId);
   void getIdleForRequest(clientId);
+}
+
+/**
+ * The sources the notice above the page says stopped delivering, from the
+ * layout's own read in this request: "Dlaczego spadło?" points at the notice
+ * instead of telling the same data gap again (lib/alerts/overview-story).
+ * Broken sources only - every viewer's notice leads with them; a source
+ * just reconnected gets its line only when nothing else is wrong (see
+ * healthNotices), so it isn't counted on. Never throws.
+ */
+export async function getNoticedSourcesForRequest(clientId: string): Promise<NoticedSource[]> {
+  const health = await getUnhealthyForRequest(clientId).catch(() => [] as ProviderHealth[]);
+  const sources = health
+    .filter((h) => !h.reconnected)
+    .map((h) => noticedSourceOf(h.provider))
+    .filter((s): s is NoticedSource => s !== null);
+  return Array.from(new Set(sources));
 }
 
 function since(h: ProviderHealth): string {

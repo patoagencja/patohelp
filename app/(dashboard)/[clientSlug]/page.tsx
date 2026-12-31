@@ -9,6 +9,7 @@ import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
 import { DailyScoreCard } from "@/components/dashboard/daily-score";
 import { DateRangePicker } from "@/components/dashboard/date-range-picker";
 import { DropDiagnosisCard } from "@/components/dashboard/drop-diagnosis";
+import { getNoticedSourcesForRequest } from "@/components/dashboard/integration-health-banner";
 import { LiveGoalTiles } from "@/components/dashboard/goal-tiles-live";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { MerSection } from "@/components/dashboard/mer-card";
@@ -36,6 +37,7 @@ import { SinceLastVisit } from "@/components/dashboard/since-last-visit";
 import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import type { Anomaly } from "@/lib/alerts/anomalies";
 import { getCurrentAlerts, getDropDiagnosis } from "@/lib/alerts/current";
+import { planOverview } from "@/lib/alerts/overview-story";
 import { getPacing, type PacingFlight } from "@/lib/alerts/pacing";
 import type { GlossaryKey } from "@/lib/dashboard/glossary";
 import {
@@ -279,7 +281,11 @@ export default async function OverviewPage({
           }
           alert={
             <Suspense fallback={null}>
-              <LiveAlertLine alerts={anomaliesPromise} href={`/${params.clientSlug}/alerty`} />
+              <LiveAlertLine
+                alerts={anomaliesPromise}
+                diagnosis={diagnosisPromise}
+                href={`/${params.clientSlug}/alerty`}
+              />
             </Suspense>
           }
           // The "Co jest do sprawdzenia?" chip needs the alerts: the card
@@ -303,7 +309,7 @@ export default async function OverviewPage({
       {/* Only when the key result dropped: why, checked on the scan's rows. */}
       <SectionBoundary name="overview/drop-diagnosis">
         <Suspense fallback={null}>
-          <LiveDropDiagnosis diagnosis={diagnosisPromise} />
+          <LiveDropDiagnosis diagnosis={diagnosisPromise} alerts={anomaliesPromise} clientId={client.id} />
         </Suspense>
       </SectionBoundary>
 
@@ -429,12 +435,46 @@ async function LiveStatus({ story, alerts }: { story: Story; alerts: Promise<Ano
   return <StatusPill status={overviewStatus(story, list ? attentionOf(list) : null)} />;
 }
 
-async function LiveDropDiagnosis({ diagnosis }: { diagnosis: Promise<DropDiagnosis | null> }) {
+/**
+ * "Dlaczego spadło?", pointing at the outage on the alert line or the data
+ * gap of the layout's health notice when that is its leading cause, instead
+ * of telling it twice (lib/alerts/overview-story planOverview).
+ */
+async function LiveDropDiagnosis({
+  diagnosis,
+  alerts,
+  clientId,
+}: {
+  diagnosis: Promise<DropDiagnosis | null>;
+  alerts: Promise<Anomaly[]>;
+  clientId: string;
+}) {
   const d = await diagnosis;
-  return d ? <DropDiagnosisCard diagnosis={d} /> : null;
+  if (!d) return null;
+  const [list, noticed] = await Promise.all([
+    alerts.catch(() => [] as Anomaly[]),
+    // The layout's own read in this request (React cache).
+    getNoticedSourcesForRequest(clientId),
+  ]);
+  const { seenAbove } = planOverview({ alerts: list, diagnosis: d, noticed });
+  return <DropDiagnosisCard diagnosis={d} seenAbove={seenAbove} />;
 }
 
-async function LiveAlertLine({ alerts, href }: { alerts: Promise<Anomaly[]>; href: string }) {
-  const list = await alerts.catch(() => [] as Anomaly[]);
-  return <AlertLine alerts={list} href={href} />;
+/**
+ * One open alert and "Wszystkie N" (the pill's count). The drop the
+ * diagnosis card tells below stays off the line, so it waits for the
+ * diagnosis too - the same request-cached scan, no extra reads.
+ */
+async function LiveAlertLine({
+  alerts,
+  diagnosis,
+  href,
+}: {
+  alerts: Promise<Anomaly[]>;
+  diagnosis: Promise<DropDiagnosis | null>;
+  href: string;
+}) {
+  const [list, d] = await Promise.all([alerts.catch(() => [] as Anomaly[]), diagnosis]);
+  const { lead, total } = planOverview({ alerts: list, diagnosis: d });
+  return <AlertLine lead={lead} total={total} href={href} />;
 }

@@ -420,6 +420,8 @@ describe("ties, missing data, honesty", () => {
     const d = diagnoseDrop(input(history(lastDay({ spend: 0.5 })), { incomplete: { ga4: true } }));
     assert.equal(d?.likely?.id, "tracking");
     assert.equal(d.likely?.tracking, "incomplete");
+    // Named, so the overview can tell it is the gap the health notice shows.
+    assert.equal(d.likely?.source, "ga4");
     assert.match(plain(d.likely?.evidence), /^Dane z Analytics nie odświeżyły się od północy/);
     assert.deepEqual(d.also, []);
     assert.deepEqual(d.ruledOut, []);

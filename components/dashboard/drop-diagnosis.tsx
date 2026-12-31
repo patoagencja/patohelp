@@ -1,5 +1,6 @@
 import { ChevronDown, ScanSearch } from "lucide-react";
 
+import type { SeenAbove } from "@/lib/alerts/overview-story";
 import type { DropCause, DropDiagnosis } from "@/lib/diagnose/drop";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,14 @@ import { cn } from "@/lib/utils";
 // top of "Na co uważać" in the shape of the alert rows. Server component:
 // the details open with a native <details>, no client JS. `lang` is for the
 // public demo's English (the diagnosis itself comes translated).
+//
+// Both name their window next to the title ("· ostatnie 3 dni"), so the
+// card's percentage is never read against the weekly comment's 7 days or a
+// streak alert's week as a contradiction. `seenAbove` (lib/alerts/
+// overview-story): the leading cause is the outage an alert above already
+// shows, or the data gap of the health notice at the top - the card then
+// points at it instead of telling it a second time (the full evidence moves
+// behind "Szczegóły").
 
 type Lang = "pl" | "en";
 
@@ -25,6 +34,10 @@ const WORDS = {
     doing: "Co robimy: ",
     unchecked: "Nie sprawdziliśmy: ",
     title: "Dlaczego spadło?",
+    seen: {
+      alert: "To ta sama awaria, o której mówi alert wyżej.",
+      notice: "To ten sam problem z danymi, o którym mówi komunikat na górze strony.",
+    },
   },
   en: {
     likely: "Most likely",
@@ -37,6 +50,10 @@ const WORDS = {
     doing: "What we're doing: ",
     unchecked: "Not checked: ",
     title: "Why did it drop?",
+    seen: {
+      alert: "It's the same outage as the alert above.",
+      notice: "It's the same data gap as the notice at the top of the page.",
+    },
   },
 } as const;
 
@@ -49,8 +66,28 @@ function LikelyTag({ lang }: { lang: Lang }) {
   );
 }
 
+/** "Dlaczego spadło?" and, quieter, the window its figures are about. */
+function Title({ d, lang }: { d: DropDiagnosis; lang: Lang }) {
+  return (
+    <>
+      {WORDS[lang].title}
+      {d.windowLabel ? <span className="font-normal text-ink-3"> · {d.windowLabel}</span> : null}
+    </>
+  );
+}
+
 /** The leading cause, or the honest "no single cause" sentence. */
-function Verdict({ d, compact, lang }: { d: DropDiagnosis; compact: boolean; lang: Lang }) {
+function Verdict({
+  d,
+  compact,
+  lang,
+  seenAbove,
+}: {
+  d: DropDiagnosis;
+  compact: boolean;
+  lang: Lang;
+  seenAbove: SeenAbove | null;
+}) {
   if (d.likely) {
     return (
       <div className="min-w-0">
@@ -61,7 +98,7 @@ function Verdict({ d, compact, lang }: { d: DropDiagnosis; compact: boolean; lan
           </span>
         </p>
         <p className={cn("mt-1.5 text-pretty leading-relaxed text-ink-2", compact ? "text-[13.5px]" : "text-sm")}>
-          {d.likely.evidence}
+          {seenAbove ? WORDS[lang].seen[seenAbove] : d.likely.evidence}
         </p>
       </div>
     );
@@ -96,9 +133,10 @@ function RuledOut({ items, also, lang }: { items: string[]; also: boolean; lang:
 /**
  * Everything behind "Szczegóły": what we do, each possible cause in full,
  * what was ruled out and what we couldn't check. `numbers`: repeat the
- * key's figures (when the card above didn't show them).
+ * key's figures (when the card above didn't show them). `evidence`: the
+ * leading cause's own evidence (when the card pointed above instead).
  */
-function Details({ d, numbers, lang }: { d: DropDiagnosis; numbers: boolean; lang: Lang }) {
+function Details({ d, numbers, evidence, lang }: { d: DropDiagnosis; numbers: boolean; evidence: boolean; lang: Lang }) {
   const causes = d.also;
   const w = WORDS[lang];
   return (
@@ -113,6 +151,7 @@ function Details({ d, numbers, lang }: { d: DropDiagnosis; numbers: boolean; lan
       </summary>
       <div className="mt-1.5 space-y-3 rounded-[18px] bg-card/70 px-4 py-3.5 text-[13.5px] leading-relaxed text-ink-2 animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none dark:bg-chip sm:px-5">
         {numbers ? <p className="text-ink-3 tabular-nums">{d.numbers}.</p> : null}
+        {evidence && d.likely ? <p>{d.likely.evidence}</p> : null}
         {d.likely ? (
           <p>
             <span className="font-medium text-foreground">{w.doing}</span>
@@ -147,13 +186,17 @@ function Details({ d, numbers, lang }: { d: DropDiagnosis; numbers: boolean; lan
  */
 export function DropDiagnosisCard({
   diagnosis: d,
+  seenAbove = null,
   className,
   lang = "pl",
 }: {
   diagnosis: DropDiagnosis;
+  /** The leading cause is already on screen above (lib/alerts/overview-story planOverview). */
+  seenAbove?: SeenAbove | null;
   className?: string;
   lang?: Lang;
 }) {
+  const seen = d.likely ? seenAbove : null;
   return (
     <section
       aria-labelledby="dlaczego-spadlo"
@@ -172,7 +215,7 @@ export function DropDiagnosisCard({
           <div className="grid gap-x-10 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
             <div className="min-w-0">
               <h2 id="dlaczego-spadlo" className="text-[12.5px] font-semibold text-ink-2">
-                {WORDS[lang].title}
+                <Title d={d} lang={lang} />
               </h2>
               <p className="mt-1 text-balance text-base font-medium leading-snug tracking-[-0.01em] text-foreground sm:text-[17px]">
                 {d.headline}.
@@ -181,10 +224,10 @@ export function DropDiagnosisCard({
             </div>
             {/* Details open under the verdict: a readable measure at 1440. */}
             <div className="min-w-0 space-y-2">
-              <Verdict d={d} compact={false} lang={lang} />
+              <Verdict d={d} compact={false} lang={lang} seenAbove={seen} />
               <AlsoLine d={d} causes={d.also} lang={lang} />
               {!d.likely ? <RuledOut items={d.ruledOut} also={d.also.length > 0} lang={lang} /> : null}
-              <Details d={d} numbers={false} lang={lang} />
+              <Details d={d} numbers={false} evidence={seen !== null} lang={lang} />
             </div>
           </div>
         </div>
@@ -202,12 +245,16 @@ export function DropDiagnosisCard({
 export function DropDiagnosisRow({
   diagnosis: d,
   restate = true,
+  seenAbove = null,
   lang = "pl",
 }: {
   diagnosis: DropDiagnosis;
   restate?: boolean;
+  /** The leading cause is a row above or the health notice (lib/alerts/overview-story planToday). */
+  seenAbove?: SeenAbove | null;
   lang?: Lang;
 }) {
+  const seen = d.likely ? seenAbove : null;
   return (
     <div className="flex items-start gap-3 rounded-[22px] bg-chip p-3.5 sm:p-4">
       <span
@@ -218,13 +265,15 @@ export function DropDiagnosisRow({
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         <div>
-          <p className="text-[12.5px] font-semibold text-warning">{WORDS[lang].title}</p>
+          <p className="text-[12.5px] font-semibold text-warning">
+            <Title d={d} lang={lang} />
+          </p>
           {restate ? <p className="break-words text-[15px] font-medium leading-snug">{d.headline}.</p> : null}
         </div>
-        <Verdict d={d} compact lang={lang} />
+        <Verdict d={d} compact lang={lang} seenAbove={seen} />
         <AlsoLine d={d} causes={d.also} lang={lang} />
         {!d.likely ? <RuledOut items={d.ruledOut} also={d.also.length > 0} lang={lang} /> : null}
-        <Details d={d} numbers lang={lang} />
+        <Details d={d} numbers evidence={seen !== null} lang={lang} />
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   VisitRecorder,
 } from "@/components/dashboard/since-last-visit-strip";
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import { attentionAlerts } from "@/lib/alerts/overview-story";
 import type { Viewer } from "@/lib/dashboard/context";
 import { loadRecapDays } from "@/lib/visits/load";
 import {
@@ -50,9 +51,8 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
-/** What the bell counts (Pilne + Ważne): the alerts worth a line. */
-const needingLook = (list: Anomaly[]) =>
-  list.filter((a) => a.severity === "critical" || a.severity === "high");
+/** What the bell and the status pill count (Pilne + Ważne): the alerts worth a line. */
+const needingLook = (list: Anomaly[]) => attentionAlerts(list);
 
 /**
  * "Co nowego od Twojej ostatniej wizyty" for Przegląd: the recap strip after

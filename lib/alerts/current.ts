@@ -4,6 +4,7 @@ import { readAlertAdsWindow } from "@/lib/alerts/ads-window";
 import { scanAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
 import { detectBudgetSpikes, type BudgetConfig } from "@/lib/alerts/budget";
 import { isSiteDownSymptom } from "@/lib/alerts/data-flow";
+import { attentionAlerts } from "@/lib/alerts/overview-story";
 import { getSiteDownAlerts } from "@/lib/alerts/site-guard-read";
 import { getLastSyncAt } from "@/lib/dashboard/context";
 import type { DropDiagnosis } from "@/lib/diagnose/drop";
@@ -141,7 +142,11 @@ const getCurrentScan = cache(async (clientId: string): Promise<CurrentScan> => {
   return { alerts: [...down, ...rest], diagnosis: scanned.diagnosis };
 });
 
-/** What the header bell counts: alerts that need a look (Pilne + Ważne). */
+/**
+ * What the header bell counts: alerts that need a look (Pilne + Ważne) -
+ * the same number as the overview's status pill and Dziś's "N spraw"
+ * (lib/alerts/overview-story).
+ */
 export function countAttentionAlerts(alerts: Anomaly[]): number {
-  return alerts.filter((a) => a.severity === "critical" || a.severity === "high").length;
+  return attentionAlerts(alerts).length;
 }

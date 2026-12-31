@@ -1,4 +1,5 @@
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import { attentionAlerts } from "@/lib/alerts/overview-story";
 import { analyzeBudgetWaste, campaignUnits, type WasteResult } from "@/lib/budget-waste/analyze";
 import type { CampaignRow } from "@/lib/dashboard/metrics";
 import { diagnoseDrop, type DropDiagnosis } from "@/lib/diagnose/drop";
@@ -41,7 +42,7 @@ export function getDemoBudgetWaste(campaigns: CampaignRow[], lang: DemoLang = "p
 }
 
 /** What the bell counts (Pilne + Ważne), as the live recap does. */
-const needingLook = (list: Anomaly[]) => list.filter((a) => a.severity === "critical" || a.severity === "high");
+const needingLook = (list: Anomaly[]) => attentionAlerts(list);
 
 /**
  * "Co nowego od Twojej ostatniej wizyty": always shown in the demo, from a

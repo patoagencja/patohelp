@@ -6,6 +6,7 @@ import { METRIC_LABEL } from "@/components/dashboard/goal-tiles";
 import { paceWords } from "@/components/dashboard/season/budget-page";
 import type { AbAd, AbView } from "@/lib/ab/types";
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import { planToday, type NoticedSource, type SeenAbove } from "@/lib/alerts/overview-story";
 import { weekdayLabel } from "@/lib/calendar/events";
 import { occasionPlanHref } from "@/lib/calendar/plan";
 import type { Reminder } from "@/lib/calendar/reminders";
@@ -19,7 +20,6 @@ import { budgetMarkKey, calendarMarkKey, goalMarkKey, testMarkKey } from "@/lib/
 import {
   groupNumber,
   pickActions,
-  pickAttention,
   plural,
   zl,
   type ActionSource,
@@ -51,18 +51,44 @@ export interface TodayAlertItem {
   where: string;
 }
 
-/** "Na co uważać": the alerts that need a look, at most three. */
-export function alertItems(alerts: readonly Anomaly[]): { items: TodayAlertItem[]; rest: number } {
-  const { shown, rest } = pickAttention(alerts);
+export interface TodayAlertList {
+  /** In order; null is the "Dlaczego spadło?" row. */
+  rows: Array<TodayAlertItem | null>;
+  /** Open alerts left for "Wszystkie alerty". */
+  hidden: number;
+  /** Every open Pilne + Ważne alert: the bell's and Przegląd's pill's number. */
+  total: number;
+  /** The diagnosis row points at a row above or the health notice instead of repeating it. */
+  seenAbove: SeenAbove | null;
+}
+
+/**
+ * "Na co uważać": the alerts that need a look, at most three, and where
+ * "Dlaczego spadło?" goes among them - without the streak alert it
+ * explains (lib/alerts/overview-story planToday). `noticed`: the sources
+ * the health notice at the top of the page names.
+ */
+export function alertItems(
+  alerts: readonly Anomaly[],
+  diagnosis: DropDiagnosis | null = null,
+  noticed: readonly NoticedSource[] = []
+): TodayAlertList {
+  const plan = planToday({ alerts, diagnosis, noticed });
   return {
-    items: shown.map((a) => ({
-      id: a.id,
-      severity: a.severity === "critical" ? "critical" : "high",
-      label: SEVERITY_LABEL.pl[a.severity],
-      title: explainAlert(a).headline,
-      where: alertWhereLine(a),
-    })),
-    rest,
+    rows: plan.rows.map((a) =>
+      a === null
+        ? null
+        : {
+            id: a.id,
+            severity: a.severity === "critical" ? "critical" : "high",
+            label: SEVERITY_LABEL.pl[a.severity],
+            title: explainAlert(a).headline,
+            where: alertWhereLine(a),
+          }
+    ),
+    hidden: plan.hidden,
+    total: plan.total,
+    seenAbove: plan.seenAbove,
   };
 }
 

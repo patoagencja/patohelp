@@ -32,6 +32,8 @@ const WORDS = {
     record: "Nowy rekord: ",
     details: "Zobacz szczegóły",
     ok: "OK, ukryj podsumowanie do następnej przerwy w wizytach",
+    /** After the new alerts: the same total as the status pill below. */
+    of: (n: number) => `z ${n} do sprawdzenia`,
   },
   en: {
     region: "What's new since your last visit",
@@ -39,6 +41,7 @@ const WORDS = {
     record: "New record: ",
     details: "See details",
     ok: "OK, hide the summary until the next gap between visits",
+    of: (n: number) => `of ${n} to check`,
   },
 } as const;
 
@@ -84,12 +87,17 @@ export function SinceLastVisitStrip({
     </span>
   ));
   if (recap.alerts.length > 0) {
+    // Each note keeps together; a long "5 nowych alertów (z 7 do
+    // sprawdzenia), 1 zamknięty" may wrap between them on a phone.
     parts.push(
-      <span key="alerts" className="whitespace-nowrap">
+      <span key="alerts">
         {recap.alerts.map((a, i) => (
           <Fragment key={a.text}>
             {i > 0 ? ", " : null}
-            <span className={cn("font-medium", a.tone === "bad" ? "text-negative" : "text-positive")}>{a.text}</span>
+            <span className="whitespace-nowrap">
+              <span className={cn("font-medium", a.tone === "bad" ? "text-negative" : "text-positive")}>{a.text}</span>
+            </span>
+            {a.of ? <span className="whitespace-nowrap"> ({w.of(a.of)})</span> : null}
           </Fragment>
         ))}
       </span>

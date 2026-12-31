@@ -11,7 +11,6 @@ import {
   greeting,
   netProfitLine,
   pickActions,
-  pickAttention,
   pickBriefSource,
   plural,
   topBy,
@@ -267,23 +266,6 @@ describe("the brief", () => {
 });
 
 describe("picking the lists", () => {
-  test("attention: urgent first, informational left out, at most three", () => {
-    const alerts = [
-      { id: "a", severity: "high" },
-      { id: "b", severity: "medium" },
-      { id: "c", severity: "critical" },
-      { id: "d", severity: "high" },
-      { id: "e", severity: "high" },
-    ];
-    const { shown, rest } = pickAttention(alerts);
-    assert.deepEqual(
-      shown.map((a) => a.id),
-      ["c", "a", "d"]
-    );
-    assert.equal(rest, 1);
-    assert.deepEqual(pickAttention([{ severity: "medium" }]), { shown: [], rest: 0 });
-  });
-
   test("actions: one of each kind first, in priority order", () => {
     const picked = pickActions({ test: ["t1", "t2", "t3"], goal: ["g1"], budget: ["b1"] });
     assert.deepEqual(

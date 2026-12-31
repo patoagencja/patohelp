@@ -16,7 +16,6 @@ import { OverviewAiCard } from "@/components/dashboard/overview-ai-card";
 import {
   aiSummaryForCard,
   AlertLine,
-  attentionOf,
   GoodNews,
   OverviewSummary,
   StatusPill,
@@ -30,6 +29,7 @@ import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import { TopCreatives } from "@/components/dashboard/top-creatives";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pill } from "@/components/ui/pill";
+import { planOverview } from "@/lib/alerts/overview-story";
 import { buildHero, heroKicker } from "@/lib/dashboard/hero";
 import { buildQuickAnswers } from "@/lib/dashboard/quick-answers";
 import type { GlossaryKey } from "@/lib/dashboard/glossary";
@@ -104,6 +104,9 @@ export default async function DemoFullOverview({
     .filter((k): k is GlossaryKey => ["spend", "clicks", "sessions", "cpc"].includes(k));
   const today = src.today;
   const work = demoAgencyWork(today, d.autoEvents);
+  // Who tells what (lib/alerts/overview-story): the drop once, by the
+  // diagnosis card; one count. The demo has no health notice.
+  const plan = planOverview({ alerts: d.alerts, diagnosis });
 
   return (
     <>
@@ -139,8 +142,8 @@ export default async function DemoFullOverview({
         hero={buildHero({ kpis: d.kpis, ecommerce: d.ecommerce })}
         kicker={heroKicker(today, d.rangeLabel)}
         range={period}
-        status={<StatusPill status={overviewStatus(story, attentionOf(d.alerts))} />}
-        alert={<AlertLine alerts={d.alerts} href="/demo-full/alerty" />}
+        status={<StatusPill status={overviewStatus(story, { attention: plan.total, urgent: plan.urgent })} />}
+        alert={<AlertLine lead={plan.lead} total={plan.total} href="/demo-full/alerty" />}
         ai={
           <OverviewAiCard
             className="w-full"
@@ -151,7 +154,7 @@ export default async function DemoFullOverview({
       />
 
       {/* Only when the key result dropped: why, checked on the demo's days. */}
-      {diagnosis ? <DropDiagnosisCard diagnosis={diagnosis} /> : null}
+      {diagnosis ? <DropDiagnosisCard diagnosis={diagnosis} seenAbove={plan.seenAbove} /> : null}
 
       <OverviewMetrics
         facts={story.facts}
