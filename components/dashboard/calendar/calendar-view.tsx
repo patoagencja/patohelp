@@ -34,8 +34,14 @@ export const DETAIL_DAYS = 90;
  * Two columns of cards, rows aligned (each card's plan line at its bottom)
  * - until a plan is open: then every card keeps its own height, so the
  * neighbour of a long checklist doesn't stretch into an empty panel.
+ * grid-cols-1 (= minmax(0,1fr)) + min-w-0: the plan line's one-line
+ * summary is truncated, and an auto track would grow to its full length
+ * and push the cards past a phone screen.
  */
-const CARD_GRID = "grid gap-4 lg:grid-cols-2 [&:has(details[open])]:items-start";
+const CARD_GRID = "grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0 [&:has(details[open])]:items-start";
+
+/** The small labels on a card (size, "Własne", "Do potwierdzenia"): the panel's sentence-case chip. */
+const TAG = "inline-flex h-6 items-center rounded-full px-2.5 text-[11.5px] font-medium";
 
 const SIZE_LABEL: Record<EventSize, string> = {
   duze: "Duża okazja",
@@ -240,10 +246,7 @@ function groupByMonth(items: Array<{ occ: Occurrence; cd: Countdown }>) {
 
 function OwnTag() {
   return (
-    <span
-      className="rounded-full bg-lime-soft px-2 py-0.5 font-mono text-[11px] font-normal tracking-[0.08em] text-foreground"
-      title="Wydarzenie dodane dla tego klienta"
-    >
+    <span className={cn(TAG, "bg-lime-soft text-foreground")} title="Wydarzenie dodane dla tego klienta">
       Własne
     </span>
   );
@@ -251,10 +254,10 @@ function OwnTag() {
 
 function SectionTitle({ id, title, count }: { id: string; title: string; count: number }) {
   return (
-    <h2 id={id} className="flex items-center gap-3 px-1">
+    <h2 id={id} className="flex items-center gap-3">
       <span className="text-[22px] font-medium tracking-[-0.03em]">{title}</span>
       <span aria-hidden className="h-px flex-1 bg-line" />
-      <span className="kick">{count}</span>
+      <span className="kick tabular-nums">{count}</span>
     </h2>
   );
 }
@@ -266,7 +269,7 @@ function BranchFilter({ base, picked }: { base: string; picked: Branch[] }) {
     "inline-flex min-h-9 items-center rounded-full px-3.5 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
     <nav aria-label="Branże" className="space-y-2" data-print-hide>
-      <p className="px-1 text-sm text-muted-foreground">Pokaż wydarzenia dla branż:</p>
+      <p className="text-sm text-muted-foreground">Pokaż wydarzenia dla branż:</p>
       <ul className="flex flex-wrap gap-2">
         <li>
           <Link
@@ -360,14 +363,8 @@ function EventCard({
           </p>
           <p className="mt-1 flex flex-wrap justify-end gap-1">
             {own ? <OwnTag /> : null}
-            <span className="rounded-full bg-chip px-2 py-0.5 font-mono text-[11px] tracking-[0.08em] text-ink-2">
-              {SIZE_LABEL[occ.size]}
-            </span>
-            {occ.approximate ? (
-              <span className="rounded-full bg-chip px-2 py-0.5 font-mono text-[11px] tracking-[0.08em] text-ink-2">
-                Do potwierdzenia
-              </span>
-            ) : null}
+            <span className={cn(TAG, "bg-chip text-ink-2")}>{SIZE_LABEL[occ.size]}</span>
+            {occ.approximate ? <span className={cn(TAG, "bg-chip text-ink-2")}>Do potwierdzenia</span> : null}
           </p>
         </div>
       </div>

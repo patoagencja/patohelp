@@ -116,7 +116,7 @@ export function GlossarySearch({ groups }: { groups: GlossaryGroupView[] }) {
           // Index-based id: group titles contain spaces, which would split
           // aria-labelledby into two (missing) ids.
           <section key={g.title} aria-labelledby={`slownik-grupa-${gi}`}>
-            <h2 id={`slownik-grupa-${gi}`} className="mb-4 flex items-center gap-3 px-1">
+            <h2 id={`slownik-grupa-${gi}`} className="mb-4 flex items-center gap-3">
               <span className="text-[22px] font-medium tracking-[-0.03em]">{g.title}</span>
               <span aria-hidden className="h-px flex-1 bg-line" />
               <span className="kick">{g.entries.length}</span>
