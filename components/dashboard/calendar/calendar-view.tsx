@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { CalendarDays, Truck } from "lucide-react";
+import { CalendarDays, ExternalLink, Truck } from "lucide-react";
 
+import { CustomEventEditButton, CustomEventsHeaderAction } from "@/components/dashboard/calendar/custom-events";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import type { CustomEvent } from "@/lib/calendar/custom";
 import {
   BRANCHES,
   MONTHS,
@@ -31,6 +33,14 @@ const SIZE_LABEL: Record<EventSize, string> = {
   male: "Mała okazja",
 };
 
+/** The client's own events and, for the agency, how to manage them. */
+export type CalendarCustom = {
+  /** By occurrence id (customByOccurrenceId). */
+  byId: Record<string, CustomEvent>;
+  /** Agency only: add / edit / delete. Null for clients (read-only). */
+  manage: { clientSlug: string; state: "ok" | "missing" | "failed" } | null;
+};
+
 /**
  * The marketing calendar: what is coming in the next 12 months, which
  * phase we are in and when the next one starts. Plain links for the branch
@@ -43,6 +53,7 @@ export function CalendarView({
   picked,
   showDelivery,
   yearAgo = {},
+  custom,
 }: {
   base: string;
   today: string;
@@ -52,6 +63,8 @@ export function CalendarView({
   showDelivery: boolean;
   /** Last year's edition per `${id}-${day}` (lib/calendar/year-ago); absent while it loads. */
   yearAgo?: Record<string, YearAgo>;
+  /** The client's own events (step 4); absent = built-in occasions only. */
+  custom?: CalendarCustom;
 }) {
   const withState = events.map((occ) => ({ occ, cd: countdown(occ, today) }));
   // "Now": occasions running or already in one of their phases.
@@ -62,6 +75,8 @@ export function CalendarView({
   const soon = later.filter(({ cd }) => cd.state === "wkrotce" && cd.daysToEvent <= DETAIL_DAYS);
   const far = later.filter(({ cd }) => cd.state === "wkrotce" && cd.daysToEvent > DETAIL_DAYS);
   const months = groupByMonth(soon);
+  const manage = custom?.manage ?? null;
+  const own = (occ: Occurrence) => custom?.byId[occ.id];
 
   return (
     <div className="space-y-8">
@@ -69,6 +84,9 @@ export function CalendarView({
         eyebrow={<span className="kick">Kalendarz · najbliższe 12 miesięcy</span>}
         title="Kalendarz marketingowy"
         description="Co nadchodzi, kiedy zacząć przygotowania i co zrobić teraz. Terminy faz to sugestie z praktyki, nie sztywne reguły."
+        actions={
+          manage ? <CustomEventsHeaderAction clientSlug={manage.clientSlug} today={today} state={manage.state} /> : null
+        }
       />
 
       <BranchFilter base={base} picked={picked} />
@@ -94,7 +112,16 @@ export function CalendarView({
           <SectionTitle id="kal-teraz" title="Teraz" count={now.length} />
           <div className="grid gap-4 lg:grid-cols-2">
             {now.map(({ occ, cd }) => (
-              <EventCard key={`${occ.id}-${occ.day}`} occ={occ} cd={cd} today={today} showDelivery={showDelivery} yearAgo={yearAgo[`${occ.id}-${occ.day}`]} />
+              <EventCard
+                key={`${occ.id}-${occ.day}`}
+                occ={occ}
+                cd={cd}
+                today={today}
+                showDelivery={showDelivery}
+                yearAgo={yearAgo[`${occ.id}-${occ.day}`]}
+                own={own(occ)}
+                manageSlug={manage?.clientSlug ?? null}
+              />
             ))}
           </div>
         </section>
@@ -105,7 +132,16 @@ export function CalendarView({
           <SectionTitle id={`kal-${m.key}`} title={m.title} count={m.items.length} />
           <div className="grid gap-4 lg:grid-cols-2">
             {m.items.map(({ occ, cd }) => (
-              <EventCard key={`${occ.id}-${occ.day}`} occ={occ} cd={cd} today={today} showDelivery={showDelivery} yearAgo={yearAgo[`${occ.id}-${occ.day}`]} />
+              <EventCard
+                key={`${occ.id}-${occ.day}`}
+                occ={occ}
+                cd={cd}
+                today={today}
+                showDelivery={showDelivery}
+                yearAgo={yearAgo[`${occ.id}-${occ.day}`]}
+                own={own(occ)}
+                manageSlug={manage?.clientSlug ?? null}
+              />
             ))}
           </div>
         </section>
@@ -115,21 +151,32 @@ export function CalendarView({
         <section aria-labelledby="kal-dalej" className="space-y-4">
           <SectionTitle id="kal-dalej" title="Dalej w roku" count={far.length} />
           <ul className="glass divide-y divide-[var(--line)] rounded-card px-[22px]">
-            {far.map(({ occ, cd }) => (
+            {far.map(({ occ, cd }) => {
+              const mine = own(occ);
+              return (
               <li key={`${occ.id}-${occ.day}`} className="flex items-center justify-between gap-4 py-3.5">
                 <div className="min-w-0">
-                  <p className="text-[15px] font-medium">{occ.name}</p>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-medium">
+                    {occ.name}
+                    {mine ? <OwnTag /> : null}
+                  </p>
                   <p className="text-sm text-muted-foreground">
                     {occ.approximate ? "ok. " : ""}
                     {rangeLabel(occ.start, occ.end, today)}
                     {cd.state === "wkrotce" ? ` · przygotowanie od ${dayLabel(cd.next.start)}` : ""}
                   </p>
                 </div>
-                <p className="shrink-0 text-[15px] tabular-nums text-ink-2">
-                  {cd.state === "wkrotce" ? inDays(cd.daysToEvent) : ""}
-                </p>
+                <div className="flex shrink-0 items-center gap-1">
+                  <p className="text-[15px] tabular-nums text-ink-2">
+                    {cd.state === "wkrotce" ? inDays(cd.daysToEvent) : ""}
+                  </p>
+                  {manage && mine ? (
+                    <CustomEventEditButton clientSlug={manage.clientSlug} today={today} event={mine} compact />
+                  ) : null}
+                </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ) : null}
@@ -149,6 +196,17 @@ function groupByMonth(items: Array<{ occ: Occurrence; cd: Countdown }>) {
     group.items.push(it);
   }
   return out;
+}
+
+function OwnTag() {
+  return (
+    <span
+      className="rounded-full bg-lime-soft px-2 py-0.5 font-mono text-[11px] font-normal tracking-[0.08em] text-foreground"
+      title="Wydarzenie dodane dla tego klienta"
+    >
+      Własne
+    </span>
+  );
 }
 
 function SectionTitle({ id, title, count }: { id: string; title: string; count: number }) {
@@ -224,12 +282,18 @@ function EventCard({
   today,
   showDelivery,
   yearAgo,
+  own,
+  manageSlug,
 }: {
   occ: Occurrence;
   cd: Countdown;
   today: string;
   showDelivery: boolean;
   yearAgo?: YearAgo;
+  /** Set when this is one of the client's own events. */
+  own?: CustomEvent;
+  /** Agency: the slug to edit `own` under; null = read-only. */
+  manageSlug: string | null;
 }) {
   const status = statusLine(cd);
   const activeKey = cd.state === "faza" ? cd.phase.key : cd.state === "trwa" ? "szczyt" : null;
@@ -247,11 +311,12 @@ function EventCard({
             {occ.start === occ.end ? ` · ${weekdayLabel(occ.start)}` : ""}
           </p>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="max-w-[50%] shrink-0 text-right">
           <p className="text-[22px] font-medium leading-none tracking-[-0.03em] tabular-nums">
             {cd.state === "trwa" ? "trwa" : inDays(cd.daysToEvent)}
           </p>
           <p className="mt-1 flex flex-wrap justify-end gap-1">
+            {own ? <OwnTag /> : null}
             <span className="rounded-full bg-chip px-2 py-0.5 font-mono text-[11px] tracking-[0.08em] text-ink-2">
               {SIZE_LABEL[occ.size]}
             </span>
@@ -264,7 +329,9 @@ function EventCard({
         </div>
       </div>
 
-      <p className="mt-3 text-[15px] leading-relaxed text-ink-2">{occ.note}</p>
+      {occ.note ? (
+        <p className={cn("mt-3 text-[15px] leading-relaxed text-ink-2", own && "whitespace-pre-line")}>{occ.note}</p>
+      ) : null}
 
       <div className="mt-4 rounded-[16px] bg-chip px-4 py-3">
         <p className="text-[15px] font-medium">
@@ -305,6 +372,25 @@ function EventCard({
       ) : null}
 
       {yearAgo ? <YearAgoLine data={yearAgo} /> : null}
+      {own && (own.url || manageSlug) ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          {own.url ? (
+            <a
+              href={own.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Strona wydarzenia
+              <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden />
+              <span className="sr-only">(otwiera się w nowej karcie)</span>
+            </a>
+          ) : (
+            <span aria-hidden />
+          )}
+          {manageSlug ? <CustomEventEditButton clientSlug={manageSlug} today={today} event={own} /> : null}
+        </div>
+      ) : null}
     </article>
   );
 }

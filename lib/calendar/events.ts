@@ -43,6 +43,8 @@ export type EventDef = {
   deliveryCutoffDays?: number;
   /** Set by someone else (Amazon, couriers, ministries): shown as approximate. */
   approximate?: boolean;
+  /** A one-off (a client's own event, lib/calendar/custom.ts): only this year, never repeated. */
+  onlyInYear?: number;
 };
 
 export type PhaseKey = "przygotowanie" | "rozgrzewka" | "start" | "szczyt";
@@ -442,6 +444,7 @@ export function upcoming(today: string, picked: Branch[] = [], horizonDays = 365
   for (const def of events) {
     if (!matchesBranches(def.branches, picked)) continue;
     for (const y of [year - 1, year, year + 1]) {
+      if (def.onlyInYear !== undefined && y !== def.onlyInYear) continue;
       const occ = occurrence(def, y);
       if (occ.end < today || occ.start > limit) continue;
       out.push(occ);
