@@ -65,7 +65,7 @@ export function AlertLine({ alerts, href }: { alerts: Anomaly[]; href: string })
     <Link
       href={href}
       className={cn(
-        "group flex min-h-14 items-center gap-3 rounded-[20px] py-2 pl-3.5 pr-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group flex min-h-14 items-center gap-3 rounded-[22px] py-2 pl-2.5 pr-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         urgent
           ? "bg-negative-soft hover:bg-negative-soft/70"
           : "bg-warning-soft hover:bg-warning-soft/70"
@@ -73,11 +73,11 @@ export function AlertLine({ alerts, href }: { alerts: Anomaly[]; href: string })
     >
       <span
         className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-card shadow-sm",
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-card shadow-card",
           urgent ? "text-negative" : "text-warning"
         )}
       >
-        <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+        <AlertTriangle className="h-4 w-4" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
         <span className="sr-only">Do sprawdzenia: </span>

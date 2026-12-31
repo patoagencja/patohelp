@@ -34,13 +34,13 @@ export function HealthNotice({ line, children }: { line: NoticeLine; children?: 
   return (
     <div
       role={warning ? "status" : undefined}
-      className={cn("rounded-[24px]", warning ? "bg-warning-soft/60 dark:bg-warning-soft/50" : "bg-chip")}
+      className={cn("rounded-[22px]", warning ? "bg-warning-soft/60 dark:bg-warning-soft/50" : "bg-chip")}
     >
-      <div className="flex min-h-12 items-center gap-3 py-1.5 pl-1.5 pr-1.5 sm:pr-2">
+      <div className="flex min-h-12 items-center gap-3 py-1.5 pl-2.5 pr-1.5 sm:pr-2">
         <span
           aria-hidden
           className={cn(
-            "grid h-9 w-9 shrink-0 place-items-center rounded-full bg-card/80 dark:bg-chip",
+            "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-card shadow-card",
             warning ? "text-warning" : "text-ink-2"
           )}
         >

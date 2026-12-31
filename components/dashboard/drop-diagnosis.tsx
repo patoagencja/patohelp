@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 
 // "Dlaczego spadło?" (lib/diagnose/drop.ts): one calm card that appears only
 // when the key result dropped. Przegląd shows it as a compact strip in the
-// health notice's style (chip surface, one round icon); Dziś puts it at the
+// shape of the page's other notices (the recap strip, the alert line, the
+// health notice: chip surface, 22px radius, one 32px round icon); Dziś puts it at the
 // top of "Na co uważać" in the shape of the alert rows. Server component:
 // the details open with a native <details>, no client JS. `lang` is for the
 // public demo's English (the diagnosis itself comes translated).
@@ -158,16 +159,16 @@ export function DropDiagnosisCard({
       aria-labelledby="dlaczego-spadlo"
       data-present-hide
       data-print-hide
-      className={cn("rounded-[24px] bg-chip animate-rise [--d:.55s]", className)}
+      className={cn("rounded-[22px] bg-chip animate-rise [--d:.55s]", className)}
     >
-      <div className="flex items-start gap-3 p-1.5 pr-4 sm:gap-3.5 sm:pr-6">
+      <div className="flex items-start gap-3 py-2 pl-2.5 pr-4 sm:pr-6">
         <span
           aria-hidden
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-card/80 text-warning dark:bg-chip"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-card text-warning shadow-card"
         >
           <ScanSearch className="h-4 w-4" strokeWidth={2} />
         </span>
-        <div className="min-w-0 flex-1 py-1.5">
+        <div className="min-w-0 flex-1 py-1">
           <div className="grid gap-x-10 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
             <div className="min-w-0">
               <h2 id="dlaczego-spadlo" className="text-[12.5px] font-semibold text-ink-2">
