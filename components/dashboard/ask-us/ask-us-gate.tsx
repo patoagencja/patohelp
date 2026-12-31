@@ -10,7 +10,11 @@ import { getViewer } from "@/lib/dashboard/context";
  * for it; until it lands the cards simply show no button.
  */
 export async function AskUsGate({ clientId, clientSlug }: { clientId: string; clientSlug: string }) {
-  const [viewer, state] = await Promise.all([getViewer(), getAskUsState(clientId)]);
-  if (!viewer.userId || viewer.isAgency || !state.available) return null;
+  // The viewer is the layout's own read (request-cached, already in by the
+  // time this streams): agency page views skip the count entirely.
+  const viewer = await getViewer();
+  if (!viewer.userId || viewer.isAgency) return null;
+  const state = await getAskUsState(clientId);
+  if (!state.available) return null;
   return <AskUsHost clientSlug={clientSlug} initialCount={state.count} />;
 }
