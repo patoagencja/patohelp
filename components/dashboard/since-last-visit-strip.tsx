@@ -25,29 +25,58 @@ const Dot = () => (
   </>
 );
 
+const WORDS = {
+  pl: {
+    region: "Co nowego od Twojej ostatniej wizyty",
+    since: "Od Twojej wizyty",
+    record: "Nowy rekord: ",
+    details: "Zobacz szczegóły",
+    ok: "OK, ukryj podsumowanie do następnej przerwy w wizytach",
+  },
+  en: {
+    region: "What's new since your last visit",
+    since: "Since your visit",
+    record: "New record: ",
+    details: "See details",
+    ok: "OK, hide the summary until the next gap between visits",
+  },
+} as const;
+
 /**
  * "Co nowego od Twojej ostatniej wizyty": one friendly line above the hero,
  * not a banner - a soft chip row with what happened since the user was last
  * here, "Zobacz szczegóły" and "OK". Hidden while presenting and in print.
+ * The public demo passes `remember={false}` (no visit log: "OK" only hides
+ * the strip), its own `detailsHref` and, for English, `lang`.
  */
 export function SinceLastVisitStrip({
   recap,
   clientSlug,
   alertIds,
+  remember = true,
+  detailsHref,
+  lang = "pl",
 }: {
   recap: Recap;
   clientSlug: string;
   /** Attention alerts now (stored on "OK"); null = unknown. */
   alertIds: string[] | null;
+  /** false: "OK" hides the strip in this page only and saves nothing. */
+  remember?: boolean;
+  /** Where "Zobacz szczegóły" goes instead of Alerty / Przegląd over the window. */
+  detailsHref?: string;
+  lang?: "pl" | "en";
 }) {
   const [hidden, setHidden] = useState(false);
   const [, startTransition] = useTransition();
   if (hidden) return null;
 
+  const w = WORDS[lang];
   const href =
-    recap.target === "alerts"
+    detailsHref ??
+    (recap.target === "alerts"
       ? `/${clientSlug}/alerty`
-      : `/${clientSlug}?from=${recap.from}&to=${recap.to}`;
+      : `/${clientSlug}?from=${recap.from}&to=${recap.to}`);
 
   const parts: ReactNode[] = recap.facts.map((f) => (
     <span key={f.label} className="whitespace-nowrap">
@@ -77,7 +106,7 @@ export function SinceLastVisitStrip({
         title={recap.record.title}
         className="text-foreground md:inline-block md:max-w-[19rem] md:truncate md:align-bottom"
       >
-        <span className="sr-only">Nowy rekord: </span>
+        <span className="sr-only">{w.record}</span>
         <span className="whitespace-nowrap">
           <Trophy aria-hidden className="mr-1 inline h-3.5 w-3.5 -translate-y-px text-ink-3" />
           {first}
@@ -90,7 +119,7 @@ export function SinceLastVisitStrip({
 
   return (
     <section
-      aria-label="Co nowego od Twojej ostatniej wizyty"
+      aria-label={w.region}
       data-present-hide
       // The page's space-y owns sibling margins; "!" pulls the hero a little
       // closer so the line reads as its lead-in, not a separate block.
@@ -104,7 +133,9 @@ export function SinceLastVisitStrip({
           <History className="h-4 w-4" />
         </span>
         <p className="min-w-0 self-center leading-relaxed text-ink-3">
-          <span className="font-medium text-foreground">Od Twojej wizyty {recap.when}:</span>{" "}
+          <span className="font-medium text-foreground">
+            {w.since} {recap.when}:
+          </span>{" "}
           {parts.map((p, i) => (
             <Fragment key={i}>
               {i > 0 ? <Dot /> : null}
@@ -118,14 +149,15 @@ export function SinceLastVisitStrip({
           href={href}
           className="group inline-flex h-10 items-center gap-1.5 rounded-full px-3 font-medium text-foreground transition-colors hover:bg-[var(--chip-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
         >
-          Zobacz szczegóły
+          {w.details}
           <ArrowRight aria-hidden className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
         </Link>
         <button
           type="button"
-          aria-label="OK, ukryj podsumowanie do następnej przerwy w wizytach"
+          aria-label={w.ok}
           onClick={() => {
             setHidden(true);
+            if (!remember) return;
             startTransition(() => {
               void dismissVisitRecap(clientSlug, alertIds);
             });
