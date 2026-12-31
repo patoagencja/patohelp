@@ -48,11 +48,11 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu. (w toku: sesja główna, 31.12)
 - Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać. (w toku: sesja główna, 31.12)
 - „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem. (w toku: sesja główna, 31.12)
-- „Gdzie przepalamy budżet” na stronie Reklamy, razem z propozycją „przenieś ok. X zł dziennie z A do B”. (w toku: sesja główna, 31.12)
 
 
 ## Zrobione
 
+- „Gdzie przepalamy budżet” na stronie Reklamy, razem z propozycją „przenieś ok. X zł dziennie z A do B”. (31.12.2026)
 - Wypalone kreacje: alert, gdy częstotliwość rośnie, a klikalność spada przez 3-5 dni. (31.12.2026)
 - Skoki kosztów: alert, gdy CPC lub CPM nagle rośnie o 40%+ przy podobnym ruchu (na tle tego samego dnia tygodnia). (31.12.2026)
 - Meta: kompletność historii per konto (klienci z wieloma kontami, DRE).
