@@ -201,33 +201,21 @@ export async function ConnectionStability({
                 {ga4Login ? <>GA4: {ga4Login}.</> : null}
               </p>
             ) : null}
+            {/* The OAuth consent is hard-blocked by Google until the app is
+                verified ("Ta aplikacja jest zablokowana"), and old tokens can be
+                revoked at any time - so the advice here is the no-login path. */}
             <p className="text-muted-foreground">
-              Jeśli Google rozłącza się co ~7 dni, aplikacja OAuth jest w trybie{" "}
-              <b>Testing</b> - Google kasuje wtedy tokeny po tygodniu. Jednorazowa
-              zmiana w Google Cloud Console:
+              Logowanie przez Google jest zablokowane, dopóki Google nie zweryfikuje aplikacji,
+              a stare połączenia mogą zostać unieważnione w każdej chwili. Podłączaj Google
+              bez logowania: <b>Google Ads</b> - karta „Google Ads - konto serwisowe” poniżej,{" "}
+              <b>GA4</b> - adres z ramki „GA4: ustawienie w admin.google.com”, który klient
+              dodaje jako Czytelnika.
             </p>
-            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
-              <li>
-                console.cloud.google.com → wybierz projekt o numerze z ramki poniżej →{" "}
-                <b>APIs &amp; Services</b> → <b>OAuth consent screen</b>.
-              </li>
-              <li>
-                Jeśli łączycie konta z domeny patoagencja.com w Google Workspace:
-                ustaw <b>User type: Internal</b> - bez weryfikacji, tokeny nie wygasają.
-              </li>
-              <li>
-                W innym razie: <b>Publishing status → Publish app</b> (In production).
-                Google może pokazać ekran „niezweryfikowana aplikacja” - dla
-                wewnętrznego użytku agencji można go przejść.
-              </li>
-              <li>
-                Połącz Google ponownie jeden raz - panel sam podmieni token u wszystkich
-                klientów podpiętych tym samym kontem Google.
-              </li>
-            </ol>
 
-            <div className="space-y-1 rounded-[18px] bg-chip p-3 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">Klient OAuth używany przez panel</p>
+            <details className="space-y-1 rounded-[18px] bg-chip p-3 text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-medium text-foreground">
+                Klient OAuth używany przez panel (stare połączenia)
+              </summary>
               {googleClients.map((c) => (
                 <p key={c.envVar} className="break-all">
                   <code>{c.envVar}</code>:{" "}
@@ -246,7 +234,7 @@ export async function ConnectionStability({
                   ? "Google Ads i GA4 używają tego samego klienta OAuth - jedno połączenie naprawia oba."
                   : "Google Ads i GA4 używają różnych klientów OAuth - każdy łączy się osobno (i każdy projekt trzeba opublikować)."}
               </p>
-            </div>
+            </details>
 
             <p className="text-muted-foreground">
               GA4 może też działać bez logowania:{" "}
