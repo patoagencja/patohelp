@@ -43,6 +43,7 @@ export function AppShell({
   menu,
   overlays,
   banner,
+  watermark,
   mainClassName,
   children,
   after,
@@ -82,6 +83,9 @@ export function AppShell({
   overlays?: React.ReactNode;
   /** Above the page inside <main> (integration health). */
   banner?: React.ReactNode;
+  /** A branded client's own watermark (<ClientWatermark>) in place of
+   *  Kaleido's - a page never carries both. */
+  watermark?: React.ReactNode;
   mainClassName?: string;
   children: React.ReactNode;
   /** After <main> (Toaster). */
@@ -103,7 +107,7 @@ export function AppShell({
         Przejdź do treści
       </a>
       <Sky />
-      <AgencyWatermark />
+      {watermark ?? <AgencyWatermark />}
       <Spotlight />
       <div className="hidden">{overlays}</div>
 
