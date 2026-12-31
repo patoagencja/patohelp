@@ -7,13 +7,17 @@ import { ChevronRight, HelpCircle, MoreHorizontal, Smartphone, X } from "lucide-
 
 import { useInstallApp } from "@/components/dashboard/install-app";
 import {
+  attentionCount,
   buildNav,
   findActive,
   findSection,
   HELP_EVENT,
+  type ApprovalsNavState,
   type NavItem,
 } from "@/components/dashboard/nav-items";
+import { NavCount } from "@/components/dashboard/nav-count";
 import { useModalFocus } from "@/components/dashboard/use-modal-focus";
+import { CountBadge } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,6 +32,7 @@ export function MobileNav({
   isEcommerce = false,
   isSeasonal = false,
   omit = [],
+  approvals,
 }: {
   clientSlug: string;
   isAgency: boolean;
@@ -35,6 +40,8 @@ export function MobileNav({
   isSeasonal?: boolean;
   /** Tab hrefs to leave out (the public demo has no report tab). */
   omit?: string[];
+  /** "Do akceptacji" with its pending count (nav-items.ts). */
+  approvals?: ApprovalsNavState | null;
 }) {
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -51,7 +58,7 @@ export function MobileNav({
   // Close the sheet whenever navigation happens.
   useEffect(() => setOpen(false), [pathname]);
 
-  const groups = buildNav({ base, isEcommerce, isSeasonal, isAgency, omit });
+  const groups = buildNav({ base, isEcommerce, isSeasonal, isAgency, omit, approvals });
   const active = findActive(groups, pathname, base);
   // Kreacje lights up the Reklamy tab: it is a part of that place.
   const section = findSection(groups, active);
@@ -74,6 +81,9 @@ export function MobileNav({
       .map((g) => ({ label: g.label, items: g.items })),
   ].filter((s) => s.items.length > 0);
   const moreActive = !!section && !primary.some((i) => i.href === section.href);
+  // Designs waiting for the client live in the sheet: their count rides on
+  // the Więcej tab, so it is seen without opening anything.
+  const moreAttention = attentionCount(sheetSections.flatMap((s) => s.items));
   const slots = primary.length + 1;
   const activeSlot = moreActive ? primary.length : primary.findIndex((i) => i.href === section?.href);
 
@@ -142,6 +152,9 @@ export function MobileNav({
                             <span className={cn("flex-1", isActive ? "font-semibold" : "font-medium")}>
                               {item.label}
                             </span>
+                            {item.badge ? (
+                              <NavCount count={item.badge} quiet={item.quietBadge} />
+                            ) : null}
                             {isActive ? (
                               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-anchor-dot" />
                             ) : null}
@@ -231,12 +244,16 @@ export function MobileNav({
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
             aria-haspopup="dialog"
+            aria-label={moreAttention > 0 ? `Więcej - do akceptacji: ${moreAttention}` : undefined}
             className={cn(
               "relative flex flex-col items-center justify-center gap-[3px] rounded-full text-[11px] font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               moreActive && !open ? "text-anchor-foreground" : open ? "text-foreground" : "text-ink-2"
             )}
           >
-            <MoreHorizontal className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+            <span className="relative">
+              <MoreHorizontal className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+              <CountBadge count={moreAttention} className="-right-2.5 -top-1.5" />
+            </span>
             <span>Więcej</span>
           </button>
         </div>

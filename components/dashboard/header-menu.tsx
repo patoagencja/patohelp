@@ -6,7 +6,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { Bell, HelpCircle, LogOut, Moon, MoreHorizontal, Printer, Search, Smartphone, Sun } from "lucide-react";
 
 import { useInstallApp } from "@/components/dashboard/install-app";
-import { buildNav, findActive, HELP_EVENT, topNavItems } from "@/components/dashboard/nav-items";
+import { NavCount } from "@/components/dashboard/nav-count";
+import {
+  attentionCount,
+  buildNav,
+  findActive,
+  HELP_EVENT,
+  topNavItems,
+  type ApprovalsNavState,
+} from "@/components/dashboard/nav-items";
 import { useThemeToggle } from "@/components/dashboard/theme-toggle";
 import { CountBadge, iconButton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -72,6 +80,7 @@ export function HeaderMenu({
   isSeasonal = false,
   isAgency = false,
   omit = [],
+  approvals,
 }: {
   /** The guided tour's targets live on the overview. */
   overviewPath: string;
@@ -83,6 +92,8 @@ export function HeaderMenu({
   isSeasonal?: boolean;
   isAgency?: boolean;
   omit?: string[];
+  /** "Do akceptacji" with its pending count (nav-items.ts). */
+  approvals?: ApprovalsNavState | null;
 }) {
   const { dark, toggle } = useThemeToggle();
   const pathname = usePathname();
@@ -155,7 +166,7 @@ export function HeaderMenu({
 
   // Everything the top bar doesn't show (Raporty, Newsy, Słowniczek, agency
   // tools): same model as the bar, the phone sheet and the palette.
-  const groups = buildNav({ base: overviewPath, isEcommerce, isSeasonal, isAgency, omit });
+  const groups = buildNav({ base: overviewPath, isEcommerce, isSeasonal, isAgency, omit, approvals });
   const inBar = new Set(topNavItems(groups).map((i) => i.href));
   const active = findActive(groups, pathname, overviewPath);
   const pages = groups
@@ -163,6 +174,10 @@ export function HeaderMenu({
     .flatMap((g) => g.items)
     .filter((i) => !inBar.has(i.href));
   const agency = groups.find((g) => g.id === "agency")?.items ?? [];
+  // Designs waiting for the client sit in this menu: the trigger carries
+  // their count so nobody has to open it to find out.
+  const attention = attentionCount(pages);
+  const triggerLabel = attention > 0 ? `Więcej opcji - do akceptacji: ${attention}` : "Więcej opcji";
 
   const startTour = useCallback(() => {
     if (pathname === overviewPath) {
@@ -188,8 +203,8 @@ export function HeaderMenu({
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Więcej opcji"
-        title="Więcej opcji"
+        aria-label={triggerLabel}
+        title={triggerLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -197,6 +212,7 @@ export function HeaderMenu({
         className={cn(iconButton, "bg-transparent", open && "bg-chip")}
       >
         <MoreHorizontal aria-hidden strokeWidth={1.8} />
+        <CountBadge count={attention} />
       </button>
 
       {open ? (
@@ -226,7 +242,8 @@ export function HeaderMenu({
                 onClick={() => close(false)}
               >
                 <Icon className="h-4 w-4 text-muted-foreground" aria-hidden />
-                {p.label}
+                <span className="flex-1">{p.label}</span>
+                {p.badge ? <NavCount count={p.badge} quiet={p.quietBadge} /> : null}
               </Link>
             );
           })}

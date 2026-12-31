@@ -22,6 +22,8 @@ import { PresentationMode } from "@/components/dashboard/presentation-mode";
 import { RefreshButton } from "@/components/dashboard/refresh-button";
 import { Snowfall } from "@/components/dashboard/season/festive";
 import { Toaster } from "@/components/ui/toaster";
+import { getApprovalsNav } from "@/lib/approvals/load";
+import { showApprovalsTab } from "@/lib/approvals/rules";
 import { isShareViewerEmail } from "@/lib/auth/login-policy";
 import { getLogoLook } from "@/lib/branding/logo-look-fetch";
 import { clientManifestPath } from "@/lib/branding/manifest";
@@ -78,7 +80,7 @@ export default async function ClientDashboardLayout({
   // whatever needs only the client starts the moment that row is in. The page
   // renders in parallel and shares both lookups (React cache).
   const clientPromise = getClientBySlug(params.clientSlug);
-  const [viewer, client, lastSyncAt, clientList, season, logoLook] = await Promise.all([
+  const [viewer, client, lastSyncAt, clientList, season, logoLook, approvalsNav] = await Promise.all([
     getViewer(),
     clientPromise,
     clientPromise.then((c) => {
@@ -102,6 +104,9 @@ export default async function ClientDashboardLayout({
     // How the logo sits on the glass (a black wordmark turns white on dark):
     // read once per logo URL and cached, so normally no wait at all.
     clientPromise.then((c) => getLogoLook(c?.logoUrl)),
+    // "Do akceptacji": pending count for the nav badge (two small counts
+    // through RLS, in parallel with the reads above; never throws).
+    clientPromise.then((c) => (c ? getApprovalsNav(c.id) : null)),
   ]);
   const isAgency = viewer.isAgency;
   const isEcommerce = client?.clientType === "ecommerce";
@@ -114,6 +119,10 @@ export default async function ClientDashboardLayout({
   const user = viewer.email ? { email: viewer.email } : null;
   const allClients = isAgency ? clientList : null;
   const checkStamp = getSyncStamp.bind(null, params.clientSlug);
+  // The agency always gets the tab (uploads, or the "update the database"
+  // note); a client once something was sent to them.
+  const approvals =
+    approvalsNav && showApprovalsTab({ isAgency, ...approvalsNav }) ? { pending: approvalsNav.pending } : null;
 
   const clientName = client?.name ?? "Pato";
   const base = `/${params.clientSlug}`;
@@ -141,7 +150,12 @@ export default async function ClientDashboardLayout({
       isAgency={isAgency}
       // "Dziś" is in the nav for shops only; on a direct link everyone else
       // still gets its name in the phone header instead of a blank.
-      unlistedPages={isEcommerce ? undefined : [{ href: `${base}/dzis`, label: "Dziś" }]}
+      unlistedPages={[
+        ...(isEcommerce ? [] : [{ href: `${base}/dzis`, label: "Dziś" }]),
+        // A client's direct link before anything was sent still gets a name.
+        { href: `${base}/akceptacja`, label: "Do akceptacji" },
+      ]}
+      approvals={approvals}
       festive={snowing}
       // A branded panel wears the client's own mark in the corner instead
       // of Kaleido's; it streams in, so a first (uncached) read never holds
@@ -219,6 +233,7 @@ export default async function ClientDashboardLayout({
           isEcommerce={isEcommerce}
           isSeasonal={isSeasonal}
           isAgency={isAgency}
+          approvals={approvals}
         />
       }
       overlays={
@@ -231,6 +246,7 @@ export default async function ClientDashboardLayout({
             isAgency={isAgency}
             isEcommerce={isEcommerce}
             isSeasonal={isSeasonal}
+            approvals={Boolean(approvals)}
             clients={allClients}
           />
           <GuidedTour isAgency={isAgency} overviewPath={base} />

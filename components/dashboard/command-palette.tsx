@@ -18,6 +18,7 @@ import {
   CalendarDays,
   CalendarRange,
   Check,
+  ClipboardCheck,
   CornerDownLeft,
   FileText,
   Globe,
@@ -200,12 +201,15 @@ export function CommandPalette({
   isSeasonal = false,
   clients = null,
   omit = [],
+  approvals = false,
 }: {
   clientSlug: string;
   isAgency: boolean;
   isEcommerce?: boolean;
   /** clients.season is set: the Sezon view exists. */
   isSeasonal?: boolean;
+  /** The "Do akceptacji" tab is in the nav (nav-items.ts). */
+  approvals?: boolean;
   /** Agency only: every client, same list the ClientSwitcher gets. */
   clients?: Array<{ slug: string; name: string }> | null;
   /** Tab hrefs to leave out (the public demo has no report tab). */
@@ -362,6 +366,9 @@ export function CommandPalette({
         ? [{ path: "kreacje/testy", label: "Testy kreacji", icon: ImageIcon, keywords: "testy ab a/b split zwyciezca wylacz skaluj zwieksz budzet porownaj reklamy meta" }]
         : []),
       { path: "witryna", label: "Witryna", icon: Globe, keywords: "strona website ga4 ruch sesje wizyty odwiedziny telefon urzadzenia zrodla odbiorcy wiek" },
+      ...(approvals
+        ? [{ path: "akceptacja", label: "Do akceptacji", icon: ClipboardCheck, keywords: "akceptacja akceptuje zatwierdz projekty kreacje grafiki filmy poprawki uwagi wyslij klientowi approval" }]
+        : []),
       { path: "alerty", label: "Alerty", icon: BellRing, keywords: "alerts powiadomienia problemy ostrzezenia pilne anomalie" },
       { path: "kalendarz", label: "Kalendarz", icon: CalendarDays, keywords: "kalendarz swieta okazje walentynki dzien matki wielkanoc black friday mikolajki ferie sezon remontowy kiedy zaczac przygotowania odliczanie dostawa" },
       { path: "raport", label: "Raport", icon: FileText, keywords: "report miesieczny" },
@@ -484,6 +491,7 @@ export function CommandPalette({
     isAgency,
     isEcommerce,
     isSeasonal,
+    approvals,
     clients,
     omit,
     currentRange,

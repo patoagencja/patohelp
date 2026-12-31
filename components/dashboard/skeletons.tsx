@@ -479,3 +479,33 @@ export function SettingsSkeleton() {
     </Page>
   );
 }
+
+/** Do akceptacji: header, the big preview with its side panel, a row of thumbnails. */
+export function ApprovalsSkeleton() {
+  return (
+    <Page label="Wczytuję projekty">
+      <PageHeroSkeleton actions="pill" />
+      <Glass className="grid gap-2 rounded-glass p-2.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(21rem,1fr)]">
+        <div className="skeleton h-[18rem] rounded-[26px] bg-chip [animation-duration:2.4s] lg:h-[36rem]" />
+        <div className="space-y-4 p-4 lg:p-6">
+          <Shimmer className="h-3 w-40" />
+          <Shimmer className="h-8 w-4/5 rounded-xl" />
+          <div className="flex gap-2">
+            <Shimmer className="h-8 w-28" />
+            <Shimmer className="h-8 w-24" />
+          </div>
+          <Shimmer className="h-24 w-full rounded-[18px]" />
+          <div className="grid grid-cols-2 gap-2 pt-6">
+            <Shimmer className="h-11" />
+            <Shimmer className="h-11" />
+          </div>
+        </div>
+      </Glass>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="skeleton aspect-square rounded-[20px] bg-chip [animation-duration:2.4s]" />
+        ))}
+      </div>
+    </Page>
+  );
+}

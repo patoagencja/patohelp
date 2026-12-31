@@ -3,6 +3,7 @@ import {
   BookOpen,
   CalendarDays,
   CalendarRange,
+  ClipboardCheck,
   FileText,
   FlaskConical,
   Globe,
@@ -36,7 +37,24 @@ export type NavItem = {
    * menu stays at four items.
    */
   children?: NavItem[];
+  /** A count next to the label (designs waiting in "Do akceptacji"). */
+  badge?: number;
+  /**
+   * The count is information, not a call to act (the agency waiting on the
+   * client): shown in the menus, never bubbled up to the "…" / Więcej
+   * buttons.
+   */
+  quietBadge?: boolean;
 };
+
+/**
+ * "Do akceptacji" in the nav (lib/approvals): `pending` designs wait for the
+ * client's decision. Absent = no tab (a client nobody sent designs to, or
+ * the migration hasn't run).
+ */
+export interface ApprovalsNavState {
+  pending: number;
+}
 
 export type NavGroup = {
   id: "main" | "more" | "agency";
@@ -67,6 +85,11 @@ export const HELP_EVENT = "pato:help";
  * Alerty, Newsy, Słowniczek and Połączenia are under
  * "Więcej" (alerts are also one tap away via the header bell); agency tools
  * are a separate group at the bottom. Routes are unchanged.
+ *
+ * "Do akceptacji" (lib/approvals) leads "Więcej" when shown: always for
+ * the agency, for a client once designs were sent. Its pending count rides
+ * on the "…" / Więcej buttons for the client (attentionCount); for the
+ * agency it is a quiet count in the menu only.
  */
 export function buildNav({
   base,
@@ -74,6 +97,7 @@ export function buildNav({
   isSeasonal = false,
   isAgency,
   omit = [],
+  approvals,
 }: {
   base: string;
   isEcommerce: boolean;
@@ -81,6 +105,8 @@ export function buildNav({
   isSeasonal?: boolean;
   isAgency: boolean;
   omit?: string[];
+  /** Set when the "Do akceptacji" tab is shown (see ApprovalsNavState). */
+  approvals?: ApprovalsNavState | null;
 }): NavGroup[] {
   const keep = (i: NavItem) => !omit.includes(i.href);
 
@@ -125,6 +151,20 @@ export function buildNav({
   ];
 
   const more: NavItem[] = [
+    // First under "Więcej": when designs wait, it is the one thing there
+    // the client has to act on (its count also lights up "…" / Więcej).
+    ...(approvals
+      ? [
+          {
+            href: `${base}/akceptacja`,
+            label: "Do akceptacji",
+            short: "Akceptacja",
+            icon: ClipboardCheck,
+            badge: approvals.pending,
+            quietBadge: isAgency,
+          },
+        ]
+      : []),
     ...(isEcommerce ? [reports] : []),
     { href: `${base}/alerty`, label: "Alerty", icon: BellRing },
     // What is coming and when to start preparing: holidays and shopping
@@ -157,6 +197,14 @@ export function buildNav({
     { id: "agency", label: "Agencja", items: agency.filter(keep) },
   ];
   return groups.filter((g) => g.items.length > 0);
+}
+
+/**
+ * What the "…" menu / phone "Więcej" button should flag: the counts that ask
+ * the viewer to act, among the given items (quiet ones left out).
+ */
+export function attentionCount(items: NavItem[]): number {
+  return items.reduce((sum, i) => sum + (!i.quietBadge && i.badge && i.badge > 0 ? i.badge : 0), 0);
 }
 
 /** Every item, children flattened after their parent. */

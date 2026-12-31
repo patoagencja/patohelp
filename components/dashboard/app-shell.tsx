@@ -1,5 +1,6 @@
 import { PageName, TopNav, type UnlistedPage } from "@/components/dashboard/top-nav";
 import { MobileNav } from "@/components/dashboard/mobile-nav";
+import type { ApprovalsNavState } from "@/components/dashboard/nav-items";
 import { AgencySignature, AgencyWatermark } from "@/components/ui/agency-mark";
 import { Sky } from "@/components/ui/sky";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -32,6 +33,7 @@ export function AppShell({
   isAgency,
   omit,
   unlistedPages,
+  approvals,
   brand,
   phoneBrand,
   live,
@@ -66,6 +68,8 @@ export function AppShell({
    * the phone header still names them - it reads its title from the nav.
    */
   unlistedPages?: UnlistedPage[];
+  /** "Do akceptacji" in the nav with its pending count; absent = no tab. */
+  approvals?: ApprovalsNavState | null;
   /** Client mark for the bar (md+). */
   brand: React.ReactNode;
   /** Smaller mark for the phone header. */
@@ -126,6 +130,7 @@ export function AppShell({
                 isEcommerce={isEcommerce}
                 isSeasonal={isSeasonal}
                 isAgency={isAgency}
+                approvals={approvals}
                 unlisted={unlistedPages}
                 className="truncate text-[15px] font-semibold"
               />
@@ -139,6 +144,7 @@ export function AppShell({
             isSeasonal={isSeasonal}
             isAgency={isAgency}
             omit={omit}
+            approvals={approvals}
             className="order-last hidden w-full justify-between md:flex xl:order-none xl:w-auto xl:min-w-0 xl:shrink xl:justify-start xl:overflow-x-auto xl:[scrollbar-width:none]"
           />
 
@@ -158,6 +164,7 @@ export function AppShell({
           isEcommerce={isEcommerce}
           isSeasonal={isSeasonal}
           omit={omit}
+          approvals={approvals}
         />
       </div>
 

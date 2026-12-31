@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
-import { buildNav, findActive, findSection, topNavItems } from "@/components/dashboard/nav-items";
+import {
+  buildNav,
+  findActive,
+  findSection,
+  topNavItems,
+  type ApprovalsNavState,
+} from "@/components/dashboard/nav-items";
 import { SegmentedTrack, segmentedItem } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +26,7 @@ export function TopNav({
   isSeasonal = false,
   isAgency,
   omit = [],
+  approvals,
   className,
 }: {
   base: string;
@@ -27,13 +34,14 @@ export function TopNav({
   isSeasonal?: boolean;
   isAgency: boolean;
   omit?: string[];
+  approvals?: ApprovalsNavState | null;
   className?: string;
 }) {
   const pathname = usePathname();
   const sp = useSearchParams();
   // The public demo keeps its language switch across tabs.
   const suffix = sp.get("lang") === "en" ? "?lang=en" : "";
-  const groups = buildNav({ base, isEcommerce, isSeasonal, isAgency, omit });
+  const groups = buildNav({ base, isEcommerce, isSeasonal, isAgency, omit, approvals });
   const items = topNavItems(groups);
   const section = findSection(groups, findActive(groups, pathname, base));
 
@@ -68,6 +76,7 @@ export function PageName({
   isEcommerce,
   isSeasonal = false,
   isAgency,
+  approvals,
   unlisted = [],
   className,
 }: {
@@ -75,12 +84,13 @@ export function PageName({
   isEcommerce: boolean;
   isSeasonal?: boolean;
   isAgency: boolean;
+  approvals?: ApprovalsNavState | null;
   /** Named here though not in the nav, so their header isn't left blank. */
   unlisted?: UnlistedPage[];
   className?: string;
 }) {
   const pathname = usePathname();
-  const item = findActive(buildNav({ base, isEcommerce, isSeasonal, isAgency }), pathname, base);
+  const item = findActive(buildNav({ base, isEcommerce, isSeasonal, isAgency, approvals }), pathname, base);
   const name =
     (item ? item.short ?? item.label : null) ??
     unlisted.find((p) => pathname === p.href || pathname.startsWith(`${p.href}/`))?.label;
