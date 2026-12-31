@@ -212,8 +212,11 @@ export async function propagateCredentials(
     if (Date.now() > deadline) return;
 
     const creds = readCreds(row);
-    // A GA4 service account never expires and is not tied to the login.
-    if (creds !== "unreadable" && row.provider === "ga4" && isServiceAccountCredentials(creds)) {
+    // A service account (GA4 or Google Ads, same {"mode":"service_account"}
+    // blob) never expires and is not tied to the login: a fresh OAuth token
+    // must never replace it - it has no refresh_token, so it would read as
+    // "broken" below.
+    if (creds !== "unreadable" && row.provider !== "meta_ads" && isServiceAccountCredentials(creds)) {
       return;
     }
     const stored = creds === "unreadable" ? null : creds;

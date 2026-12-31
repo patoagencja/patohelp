@@ -54,6 +54,7 @@ import {
   type ActiveDayCache,
 } from "@/lib/integrations/sync-state";
 import {
+  adsServiceAccountConfigured,
   getCampaignMetrics,
   getDeliveryDays,
   getPurchaseMetrics,
@@ -62,9 +63,17 @@ import {
   syncImpressionShareSnapshot,
   syncSearchTermsSnapshot,
   withQueryTimeout,
+  type GoogleAdsAuth,
   type GoogleCampaignMetric,
   type GooglePurchaseMetric,
 } from "@/lib/integrations/google-ads";
+import {
+  adsAuthKind,
+  deadTokenMessage,
+  parseGoogleAdsCredentials,
+  shouldTryServiceAccount,
+} from "@/lib/integrations/google-ads-auth";
+import { recoverWithServiceAccount } from "@/lib/integrations/google-ads-recovery";
 import { addDaysIso } from "@/lib/season/config";
 import { historyDaysFor } from "@/lib/season/history";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -136,6 +145,12 @@ const MERGE_GAP_DAYS = 7;
 /** A scan that found no pre-purchase-only rows is trusted this long. */
 const PURCHASE_SCAN_TTL_MS = 7 * 24 * 3_600_000;
 const STATE_KEY = "google_ads";
+/**
+ * A dead refresh token (invalid_grant) is checked against the service
+ * account at most this many times per client per run: each check is a
+ * query or two, and the first readable account switches the client.
+ */
+const MAX_RECOVERY_PROBES = 3;
 
 interface GoogleAccount {
   id: string;
@@ -264,7 +279,7 @@ async function sync(request: Request) {
   let accountsDeferred = 0;
   const snapshotJobs: Array<{
     clientId: string;
-    refreshToken: string;
+    auth: GoogleAdsAuth;
     accounts: GoogleAccount[];
     currencies: Map<string, string | null>;
   }> = [];
@@ -289,7 +304,10 @@ async function sync(request: Request) {
       .single();
 
     try {
-      const { refresh_token } = JSON.parse(
+      // Refresh token OR service account: google-ads.ts picks the way from
+      // the blob. `let`: a dead refresh token may be swapped for the service
+      // account mid-run (below), and every later query uses that.
+      let auth: GoogleAdsAuth = parseGoogleAdsCredentials(
         decrypt(integration.credentials_encrypted as string)
       );
       const eligible = eligibleIds.has(clientId);
@@ -399,9 +417,9 @@ async function sync(request: Request) {
         // by side with the metrics so a range costs one query's time; if
         // the segmented query fails the old totals stay, marked as such.
         const [metricsRes, purchasesRes] = await Promise.allSettled([
-          getCampaignMetrics(refresh_token, account.id, range.since, range.until, videoOnly),
+          getCampaignMetrics(auth, account.id, range.since, range.until, videoOnly),
           eligible
-            ? getPurchaseMetrics(refresh_token, account.id, range.since, range.until, videoOnly)
+            ? getPurchaseMetrics(auth, account.id, range.since, range.until, videoOnly)
             : Promise.resolve(null),
         ]);
         if (metricsRes.status === "rejected") throw metricsRes.reason;
@@ -528,6 +546,18 @@ async function sync(request: Request) {
       const freshOk = new Set<string>();
       const deferred: string[] = [];
       let attempted = 0;
+      const syncFresh = async (account: GoogleAccount) => {
+        await syncRange(account, { since, until });
+        freshOk.add(account.id);
+      };
+      // A dead refresh token (invalid_grant) is not retried against Google's
+      // OAuth app - it is blocked for good. When the service account reads
+      // the account, the client moves to it (stored) and the run carries on
+      // with it; accounts that failed on the dead token before that get one
+      // more try as the service account.
+      let recoveryProbes = 0;
+      let switchedToServiceAccount = false;
+      const deadToken: Array<{ account: GoogleAccount; err: unknown }> = [];
       for (const account of accounts) {
         // The first account always runs: a started client does real work,
         // so its row never records a "sync" in which nothing was asked.
@@ -537,10 +567,49 @@ async function sync(request: Request) {
         }
         attempted += 1;
         try {
-          await syncRange(account, { since, until });
-          freshOk.add(account.id);
+          await syncFresh(account);
         } catch (accErr) {
-          accountFailed(account, accErr);
+          const deadRefreshToken =
+            !switchedToServiceAccount &&
+            shouldTryServiceAccount({
+              authKind: adsAuthKind(auth),
+              error: describeError(accErr),
+              serviceAccountConfigured: adsServiceAccountConfigured(),
+            });
+          if (!deadRefreshToken) {
+            accountFailed(account, accErr);
+            continue;
+          }
+          let switched: GoogleAdsAuth | null = null;
+          let note: string | null = null;
+          if (recoveryProbes < MAX_RECOVERY_PROBES) {
+            recoveryProbes += 1;
+            ({ switched, note } = await recoverWithServiceAccount(admin, clientId, auth, accErr, account.id));
+          }
+          if (!switched) {
+            deadToken.push({ account, err: new Error(deadTokenMessage(note, describeError(accErr))) });
+            continue;
+          }
+          auth = switched;
+          switchedToServiceAccount = true;
+          try {
+            await syncFresh(account);
+          } catch (retryErr) {
+            accountFailed(account, retryErr);
+          }
+        }
+      }
+      for (const { account, err } of deadToken) {
+        if (!switchedToServiceAccount) {
+          accountFailed(account, err);
+        } else if (pastDeadline()) {
+          deferred.push(account.id);
+        } else {
+          try {
+            await syncFresh(account);
+          } catch (retryErr) {
+            accountFailed(account, retryErr);
+          }
         }
       }
       accountsDeferred += deferred.length;
@@ -584,7 +653,7 @@ async function sync(request: Request) {
       // sync_runs row stuck on "running".
       snapshotJobs.push({
         clientId,
-        refreshToken: refresh_token,
+        auth,
         accounts,
         currencies,
       });
@@ -675,7 +744,7 @@ async function sync(request: Request) {
             if (pending.length && !cachedActiveDays(state.active, until, account.id, pending[0], historyEnd)) {
               try {
                 const active = await getDeliveryDays(
-                  refresh_token,
+                  auth,
                   account.id,
                   pending[0],
                   historyEnd,
@@ -852,7 +921,7 @@ async function sync(request: Request) {
       await syncSearchTermsSnapshot(
         admin,
         job.clientId,
-        job.refreshToken,
+        job.auth,
         job.accounts,
         until,
         pricePerUnit
@@ -869,7 +938,7 @@ async function sync(request: Request) {
       await syncImpressionShareSnapshot(
         admin,
         job.clientId,
-        job.refreshToken,
+        job.auth,
         job.accounts,
         until,
         pricePerUnit

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 
 import { describeError } from "@/lib/integrations/errors";
 import {
+  describeGa4Error,
+  ga4DelegationSetup,
   getServiceAccountEmail,
   listAccessibleProperties,
   verifyPropertyAccess,
@@ -14,6 +16,7 @@ import {
 import { requireAgencyClientAccess } from "@/lib/integrations/guard";
 import { upsertIntegration } from "@/lib/integrations/oauth-flow";
 import { selectedGa4Properties } from "@/lib/integrations/ga4-merge";
+import { serviceAccountTokenProblem } from "@/lib/integrations/service-account-key";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -44,8 +47,19 @@ export async function saveGa4ServiceAccount(formData: FormData) {
   try {
     await verifyPropertyAccess(credentials, propertyId);
   } catch (err) {
-    console.error("[ga4/service-account] access check failed", describeError(err));
-    redirect(`${back}?error=ga4_sa_denied`);
+    console.error("[ga4/service-account] access check failed", describeGa4Error(err, credentials, propertyId));
+    // A sign-in problem (delegation not authorised yet, a wrong impersonated
+    // address, a dead key) is the agency's to fix - not "add the Viewer".
+    const problem = serviceAccountTokenProblem(describeError(err), ga4DelegationSetup().subject);
+    const code =
+      problem === "delegation_unauthorized"
+        ? "ga4_sa_delegation"
+        : problem === "subject_invalid"
+          ? "ga4_sa_subject"
+          : problem === "key_invalid"
+            ? "ga4_sa_key"
+            : "ga4_sa_denied";
+    redirect(`${back}?error=${code}`);
   }
 
   const admin = createAdminClient();

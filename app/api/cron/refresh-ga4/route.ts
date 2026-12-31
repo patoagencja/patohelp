@@ -15,6 +15,7 @@ import {
   getSessionsByDevice,
   getSessionsBySourceMedium,
   getTopPages,
+  describeGa4Error,
   parseGa4Credentials,
   type DateRange,
   type Ga4Auth,
@@ -142,12 +143,15 @@ export async function GET(request: Request) {
       .select("id")
       .single();
 
+    // Kept outside the try: the error message depends on the auth kind.
+    let authForErrors: Ga4Auth | null = null;
     try {
       // Refresh-token OR service-account credentials - ga4.ts picks the
       // auth client from the blob itself.
       const ga4Auth = parseGa4Credentials(
         decrypt(integration.credentials_encrypted as string)
       );
+      authForErrors = ga4Auth;
 
       // Backfill the client's whole history window (a year; seasonal
       // clients ~15 months, so the whole previous season is there) whenever
@@ -454,7 +458,9 @@ export async function GET(request: Request) {
         propertyIds,
       });
     } catch (err) {
-      const message = describeError(err);
+      // A refused service account names its fix (key, delegation) instead
+      // of Google's invalid_grant, which read as "reconnect".
+      const message = describeGa4Error(err, authForErrors);
       console.error("[cron/refresh-ga4] integration failed", message);
       await admin
         .from("sync_runs")

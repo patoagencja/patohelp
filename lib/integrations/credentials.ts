@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { decrypt } from "@/lib/integrations/encryption";
-import type { GoogleOAuthCredentials } from "@/lib/integrations/google-identity";
+import type { GoogleAdsCredentials } from "@/lib/integrations/google-ads-auth";
 import type { IntegrationProvider } from "@/lib/types";
 
 // Shape of the decrypted credential blob per provider. Stored as encrypted
@@ -15,7 +15,8 @@ export interface MetaCredentials {
    *  reconnect find every client authorised with the same login. */
   identity?: { id: string; name: string | null } | null;
 }
-export type GoogleAdsCredentials = GoogleOAuthCredentials;
+/** Refresh token or service account (lib/integrations/google-ads-auth.ts). */
+export type { GoogleAdsCredentials };
 export interface TikTokCredentials {
   access_token: string;
 }

@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card";
 import { decrypt } from "@/lib/integrations/encryption";
 import {
+  ga4DelegationSetup,
   getServiceAccountEmail,
   isServiceAccountCredentials,
   type Ga4Property,
@@ -30,7 +31,13 @@ const ERRORS: Record<string, string> = {
   ga4_sa_missing:
     "Na serwerze brakuje zmiennej GA4_SERVICE_ACCOUNT_JSON (ani GOOGLE_SERVICE_ACCOUNT_JSON) albo jest nieczytelna - zobacz kroki poniżej.",
   ga4_sa_denied:
-    "Konto usługi nie ma jeszcze dostępu do tej usługi GA4. Sprawdź, czy dodałeś jego e-mail jako Wyświetlający (Viewer) w TEJ usłudze i czy numer usługi się zgadza. Dostęp działa zwykle od razu, czasem po kilku minutach.",
+    "Ten adres nie ma jeszcze dostępu do tej usługi GA4. Klient musi dodać go jako Czytelnika / Wyświetlającego (Viewer) w TEJ usłudze - sprawdź też, czy numer usługi się zgadza. Dostęp działa zwykle od razu, czasem po kilku minutach.",
+  ga4_sa_delegation:
+    "Upoważnienie w admin.google.com jeszcze nie ustawione: konto serwisowe nie może działać jako adres z GA4_IMPERSONATE_EMAIL. Ustaw je w admin.google.com (identyfikator klienta i zakres są w Ustawieniach → Połączenia bez rozłączeń) - działa po kilku minutach.",
+  ga4_sa_subject:
+    "Adres z GA4_IMPERSONATE_EMAIL nie jest użytkownikiem domeny agencji (Cloud Identity / Workspace) - popraw zmienną na Vercelu.",
+  ga4_sa_key:
+    "Klucz konta serwisowego jest nieważny (usunięty albo wyłączony) - wygeneruj nowy klucz JSON i podmień zmienną na Vercelu.",
   ga4_sa_taken:
     "Ta usługa GA4 jest już podpięta u innego klienta. Sprawdź numer - jedna usługa może należeć tylko do jednego klienta.",
 };
@@ -53,6 +60,8 @@ export default async function Ga4ServiceAccountPage({
   }
 
   const email = getServiceAccountEmail();
+  // With delegation clients add an ordinary agency address, not the service account's.
+  const impersonating = !!ga4DelegationSetup().subject;
 
   const { data } = await createAdminClient()
     .from("integrations")
@@ -123,7 +132,7 @@ export default async function Ga4ServiceAccountPage({
             <>
               <ol className="list-decimal space-y-2 pl-5 text-muted-foreground">
                 <li>
-                  Skopiuj e-mail konta usługi:
+                  {impersonating ? "Skopiuj adres agencji:" : "Skopiuj e-mail konta usługi:"}
                   <span className="mt-1.5 flex flex-wrap items-center gap-2">
                     <code className="break-all rounded-[10px] bg-chip px-2.5 py-1.5 text-foreground">
                       {email}

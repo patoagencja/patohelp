@@ -2,13 +2,51 @@
 // account discovery and campaign metrics. Google reports money in micros
 // (1 unit = 1_000_000 micros); we convert to bigint minor units (grosze) with
 // Math.round(micros / 10_000).
+//
+// Two ways to authenticate, chosen per integration by its stored blob
+// (lib/integrations/google-ads-auth.ts): the agency's OAuth refresh token, or
+// the agency service account (GOOGLE_ADS_SERVICE_ACCOUNT_JSON, else
+// GOOGLE_SERVICE_ACCOUNT_JSON) added to the agency MCC. The library only
+// knows refresh tokens, so for the service account its REST queries get our
+// own JWT access token (Customer.getAccessToken) and the account listing is
+// one REST call of ours.
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { GoogleAdsApi } from "google-ads-api";
+import { googleAdsVersion } from "google-ads-api/build/src/version";
+import { google } from "googleapis";
 
-import { googleScopesFor } from "@/lib/integrations/google-identity";
+import { describeError } from "@/lib/integrations/errors";
+import {
+  adsRefreshToken,
+  adsServiceAccountMessage,
+  classifyAdsServiceAccountError,
+  isAdsServiceAccount,
+  isCustomerNotEnabled,
+  isPerCustomerProblem,
+  missingKeyMessage,
+  serviceAccountLoginIds,
+  tokenExpiry,
+  tokenIsFresh,
+  withGoogleDetail,
+  type AdsServiceAccountProblem,
+  type CachedToken,
+  type GoogleAdsAuth,
+  type GoogleAdsServiceAccountCredentials,
+} from "@/lib/integrations/google-ads-auth";
+import { GOOGLE_SCOPE_ADS, googleScopesFor } from "@/lib/integrations/google-identity";
 import { candidateLoginIds, managerLoginsOf } from "@/lib/integrations/google-logins";
+import {
+  ADS_SERVICE_ACCOUNT_ENV,
+  jwtOptions,
+  readServiceAccountKeyFrom,
+  serviceAccountTokenMessage,
+  serviceAccountTokenProblem,
+  type ServiceAccountTokenProblem,
+} from "@/lib/integrations/service-account-key";
 import type { createAdminClient } from "@/lib/supabase/admin";
+
+export type { GoogleAdsAuth } from "@/lib/integrations/google-ads-auth";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -101,10 +139,14 @@ function withTimeout<T>(work: Promise<T>, ms: number, customerId: string): Promi
 // until one is accepted. Throws the last error if all fail.
 async function queryWithFallback(
   client: GoogleAdsApi,
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string,
   gaql: string
 ): Promise<Array<Record<string, unknown>>> {
+  if (isAdsServiceAccount(auth)) {
+    return (await serviceAccountQuery(client, customerId, gaql)).rows;
+  }
+  const refreshToken = requireRefreshToken(auth);
   let lastErr: unknown;
   for (const login of candidateLogins(customerId)) {
     try {
@@ -126,6 +168,261 @@ async function queryWithFallback(
     }
   }
   throw lastErr;
+}
+
+function requireRefreshToken(auth: GoogleAdsAuth): string {
+  const token = adsRefreshToken(auth);
+  if (!token) throw new Error("Brak refresh_token Google Ads - połącz Google Ads ponownie.");
+  return token;
+}
+
+// --- Service account -----------------------------------------------------------
+
+/** What the service-account path failed on, in the agency's words (google-ads-auth.ts). */
+export class GoogleAdsServiceAccountError extends Error {
+  readonly problem: AdsServiceAccountProblem | ServiceAccountTokenProblem | "missing_key";
+  readonly customerId: string | null;
+  constructor(
+    message: string,
+    problem: AdsServiceAccountProblem | ServiceAccountTokenProblem | "missing_key",
+    customerId: string | null = null
+  ) {
+    super(message);
+    this.name = "GoogleAdsServiceAccountError";
+    this.problem = problem;
+    this.customerId = customerId;
+  }
+}
+
+/** The library wants a refresh token; the service-account path never lets it use one. */
+const SERVICE_ACCOUNT_PLACEHOLDER = "service-account";
+
+function readAdsKey() {
+  return readServiceAccountKeyFrom(process.env, ADS_SERVICE_ACCOUNT_ENV);
+}
+
+export interface AdsServiceAccountSetup {
+  /** A readable key is set. */
+  configured: boolean;
+  /**
+   * The address the agency adds to its MCC: the service account itself.
+   * Never an impersonated user - that one would have to accept a Google Ads
+   * e-mail invite; a service account needs none.
+   */
+  email: string | null;
+  /** Cloud project of the key: it must be the developer token's project. */
+  projectId: string | null;
+  envVar: string | null;
+  problem: "missing" | "invalid" | null;
+}
+
+/** The Ads service account as configured in env - no secrets, no API call. */
+export function adsServiceAccountSetup(): AdsServiceAccountSetup {
+  const lookup = readAdsKey();
+  return {
+    configured: !!lookup.key,
+    email: lookup.key?.client_email ?? null,
+    projectId: lookup.key?.project_id ?? null,
+    envVar: lookup.envVar,
+    problem: lookup.problem,
+  };
+}
+
+export function adsServiceAccountConfigured(): boolean {
+  return !!readAdsKey().key;
+}
+
+/** The blob a google_ads integration stores to use the service account; null without a key. */
+export function adsServiceAccountCredentials(): GoogleAdsServiceAccountCredentials | null {
+  const email = adsServiceAccountSetup().email;
+  return email ? { mode: "service_account", client_email: email } : null;
+}
+
+/** Google's refusal, mapped to what the agency must do; anything else unchanged. */
+function serviceAccountFailure(err: unknown, customerId: string | null): unknown {
+  if (err instanceof GoogleAdsServiceAccountError || err instanceof GoogleAdsTimeoutError) return err;
+  const raw = describeError(err);
+  const tokenProblem = serviceAccountTokenProblem(raw, null);
+  if (tokenProblem) {
+    return new GoogleAdsServiceAccountError(
+      withGoogleDetail(
+        serviceAccountTokenMessage(tokenProblem, { product: "Google Ads", subject: null, envVar: readAdsKey().envVar }),
+        raw
+      ),
+      tokenProblem,
+      customerId
+    );
+  }
+  const problem = classifyAdsServiceAccountError(raw);
+  if (!problem) return err;
+  const mcc = (process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID ?? "").replace(/\D/g, "") || null;
+  return new GoogleAdsServiceAccountError(
+    withGoogleDetail(adsServiceAccountMessage(problem, { customerId, mcc }), raw),
+    problem,
+    customerId
+  );
+}
+
+// One access token per warm instance, renewed shortly before it expires: a
+// cron running dozens of queries signs once, not per query. A pending
+// request is shared so parallel queries don't each sign.
+let saToken: CachedToken | null = null;
+let saTokenPending: Promise<string> | null = null;
+
+async function serviceAccountAccessToken(): Promise<string> {
+  if (tokenIsFresh(saToken, Date.now())) return saToken!.token;
+  if (saTokenPending) return saTokenPending;
+  saTokenPending = (async () => {
+    const lookup = readAdsKey();
+    if (!lookup.key) {
+      throw new GoogleAdsServiceAccountError(missingKeyMessage(lookup.problem, lookup.envVar), "missing_key");
+    }
+    // Direct access, never `subject`: the service account itself is the MCC user.
+    const jwt = new google.auth.JWT(jwtOptions(lookup.key, GOOGLE_SCOPE_ADS, null));
+    try {
+      const creds = await jwt.authorize();
+      if (!creds.access_token) throw new Error("Google returned no access_token for the service account");
+      saToken = { token: creds.access_token, expiresAt: tokenExpiry(creds.expiry_date, Date.now()) };
+      return saToken.token;
+    } catch (err) {
+      saToken = null;
+      throw serviceAccountFailure(err, null);
+    }
+  })().finally(() => {
+    saTokenPending = null;
+  });
+  return saTokenPending;
+}
+
+/**
+ * A GAQL query as the service account, trying the agency MCC as
+ * login-customer-id first, then the stored manager, then direct access.
+ * Returns the login that answered.
+ */
+async function serviceAccountQuery(
+  client: GoogleAdsApi,
+  customerId: string,
+  gaql: string,
+  logins: string[] = serviceAccountLoginIds(
+    customerId,
+    managerLogins.get(customerId),
+    process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID
+  )
+): Promise<{ rows: Array<Record<string, unknown>>; login: string }> {
+  // Signing first: a key or delegation problem fails once, not once per login.
+  await serviceAccountAccessToken();
+  let lastErr: unknown;
+  for (const login of logins) {
+    try {
+      const customer = client.Customer({
+        customer_id: customerId,
+        login_customer_id: login,
+        refresh_token: SERVICE_ACCOUNT_PLACEHOLDER,
+      });
+      // customer.query() runs over REST with whatever this returns.
+      customer.getAccessToken = serviceAccountAccessToken;
+      const cap = queryCap.getStore();
+      const work = customer.query(gaql);
+      const rows = (await (cap ? withTimeout(work, cap, customerId) : work)) as Array<Record<string, unknown>>;
+      return { rows, login };
+    } catch (err) {
+      if (err instanceof GoogleAdsTimeoutError || err instanceof GoogleAdsServiceAccountError) throw err;
+      const raw = describeError(err);
+      // This login reached a cancelled account: the next login's "no
+      // permission" must not hide that.
+      if (isCustomerNotEnabled(raw)) throw err;
+      lastErr = err;
+      // A project-level refusal (API off, wrong project) answers the same
+      // for every login: asking again only costs time.
+      const problem = classifyAdsServiceAccountError(raw);
+      if (problem && !isPerCustomerProblem(problem)) break;
+    }
+  }
+  throw serviceAccountFailure(lastErr, customerId);
+}
+
+/** Google Ads REST error body -> one line with its messages and codes. */
+function restErrorText(body: unknown, status: number): string {
+  const error = (body as { error?: Record<string, unknown> } | null)?.error;
+  if (!error) return `HTTP ${status}`;
+  const parts: string[] = [];
+  for (const d of (error.details as Array<Record<string, unknown>> | undefined) ?? []) {
+    for (const e of (d.errors as Array<Record<string, unknown>> | undefined) ?? []) {
+      const code = e.errorCode && typeof e.errorCode === "object" ? Object.values(e.errorCode as object).join(",") : "";
+      parts.push([code, e.message].filter(Boolean).join(": "));
+    }
+    if (typeof d.reason === "string") parts.push(d.reason);
+  }
+  if (typeof error.message === "string") parts.push(error.message);
+  return parts.filter(Boolean).join("; ") || `HTTP ${status}`;
+}
+
+/** customers:listAccessibleCustomers as the service account (the library's call is refresh-token only). */
+async function listAccessibleViaServiceAccount(): Promise<string[]> {
+  const token = await serviceAccountAccessToken();
+  const res = await fetch(`https://googleads.googleapis.com/${googleAdsVersion}/customers:listAccessibleCustomers`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "developer-token": process.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? "",
+    },
+    cache: "no-store",
+  });
+  const body = (await res.json().catch(() => null)) as { resourceNames?: string[] } | null;
+  if (!res.ok) throw serviceAccountFailure(new Error(restErrorText(body, res.status)), null);
+  return (body?.resourceNames ?? []).map((r) => r.split("/")[1]).filter(Boolean);
+}
+
+/** Ids of the customers `auth` reaches directly (no manager hop). */
+async function directCustomerIds(client: GoogleAdsApi, auth: GoogleAdsAuth): Promise<string[]> {
+  if (isAdsServiceAccount(auth)) return listAccessibleViaServiceAccount();
+  const { resource_names } = await client.listAccessibleCustomers(requireRefreshToken(auth));
+  return resource_names.map((r) => r.split("/")[1]).filter(Boolean);
+}
+
+export type CustomerProbe =
+  /** status: set for a linked account that is cancelled / not enabled. */
+  | { readable: true; account: GoogleAdsAccount & { status?: string | null } }
+  | { readable: false; error: GoogleAdsServiceAccountError | null };
+
+/**
+ * Whether the service account reads one customer: as a user of the agency
+ * MCC first (login-customer-id = GOOGLE_ADS_LOGIN_CUSTOMER_ID), then
+ * directly. One light query. `readable: false` = no access to THIS customer
+ * (or it is a manager, which has no campaigns); a problem that would fail
+ * every customer (key, delegation, project, API off) is thrown instead.
+ */
+export async function probeCustomerViaServiceAccount(customerId: string): Promise<CustomerProbe> {
+  const id = customerId.replace(/\D/g, "");
+  try {
+    const { rows, login } = await serviceAccountQuery(
+      apiClient(),
+      id,
+      "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer LIMIT 1",
+      serviceAccountLoginIds(id, null, process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID)
+    );
+    const c = (rows[0] as { customer?: Record<string, unknown> } | undefined)?.customer;
+    if (c?.manager === true) return { readable: false, error: null };
+    return {
+      readable: true,
+      account: {
+        id,
+        name: String(c?.descriptive_name || id),
+        currency: String(c?.currency_code ?? ""),
+        timezone: String(c?.time_zone ?? ""),
+        ...(login !== id ? { login_customer_id: login } : {}),
+      },
+    };
+  } catch (err) {
+    if (err instanceof GoogleAdsServiceAccountError && isPerCustomerProblem(err.problem)) {
+      return { readable: false, error: err };
+    }
+    // Reached but cancelled: still linked (as in listAgencyCustomers), so
+    // it reads as inactive, not as lost access.
+    if (isCustomerNotEnabled(describeError(err))) {
+      return { readable: true, account: { id, name: id, currency: "", timezone: "", status: "CUSTOMER_NOT_ENABLED" } };
+    }
+    throw err;
+  }
 }
 
 export interface GoogleAdsAccount {
@@ -227,15 +524,14 @@ export async function exchangeCodeForTokens(code: string): Promise<{
 }
 
 /**
- * Ids of the customers the refresh token reaches directly - a single cheap
- * call (no per-customer query), used to verify access before reusing a token
- * for another client.
+ * Ids of the customers `auth` (refresh token or service account) reaches
+ * directly - a single cheap call (no per-customer query), used to verify
+ * access before reusing a token for another client.
  */
 export async function listAccessibleCustomerIds(
-  refreshToken: string
+  auth: GoogleAdsAuth
 ): Promise<string[]> {
-  const { resource_names } = await apiClient().listAccessibleCustomers(refreshToken);
-  return resource_names.map((r) => r.split("/")[1]).filter(Boolean);
+  return directCustomerIds(apiClient(), auth);
 }
 
 // An agency MCC can hold hundreds of client accounts; the picker lists them
@@ -243,7 +539,7 @@ export async function listAccessibleCustomerIds(
 const MAX_MANAGED_ACCOUNTS = 500;
 
 /**
- * All customer accounts the refresh token can reach, with basic metadata.
+ * All customer accounts `auth` can reach, with basic metadata.
  * Google lists only DIRECT access: logged in through the agency's manager
  * (MCC) - the usual setup for a new client - the picker used to show just
  * the MCC, which has no campaigns of its own, and never the client's
@@ -251,20 +547,19 @@ const MAX_MANAGED_ACCOUNTS = 500;
  * each with the manager to log in as.
  */
 export async function listAccessibleCustomers(
-  refreshToken: string
+  auth: GoogleAdsAuth
 ): Promise<GoogleAdsAccount[]> {
   const client = apiClient();
-  const { resource_names } = await client.listAccessibleCustomers(refreshToken);
+  const directIds = await directCustomerIds(client, auth);
 
   const accounts: GoogleAdsAccount[] = [];
   const managers: string[] = [];
 
-  for (const resourceName of resource_names) {
-    const customerId = resourceName.split("/")[1];
+  for (const customerId of directIds) {
     try {
       const rows = await queryWithFallback(
         client,
-        refreshToken,
+        auth,
         customerId,
         "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer LIMIT 1"
       );
@@ -292,7 +587,7 @@ export async function listAccessibleCustomers(
     try {
       const rows = await queryWithFallback(
         client,
-        refreshToken,
+        auth,
         managerId,
         "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone FROM customer_client WHERE customer_client.level >= 1 AND customer_client.manager = FALSE AND customer_client.status = 'ENABLED'"
       );
@@ -334,12 +629,11 @@ const DESCRIBE_DIRECT_MAX = 25;
  * campaigns). `status` is set for a linked account that is not enabled.
  */
 export async function listAgencyCustomers(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   mccId: string | null
 ): Promise<{ accounts: Array<GoogleAdsAccount & { status?: string | null }>; mccReachable: boolean }> {
   const client = apiClient();
-  const { resource_names } = await client.listAccessibleCustomers(refreshToken);
-  const direct = resource_names.map((r) => r.split("/")[1]).filter(Boolean);
+  const direct = await directCustomerIds(client, auth);
   const mcc = mccId ? digitsOnly(mccId) : "";
   const mccReachable = !!mcc && direct.includes(mcc);
   const accounts = new Map<string, GoogleAdsAccount & { status?: string | null }>();
@@ -347,7 +641,7 @@ export async function listAgencyCustomers(
   if (mccReachable) {
     const rows = await queryWithFallback(
       client,
-      refreshToken,
+      auth,
       mcc,
       "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.status FROM customer_client WHERE customer_client.level >= 1"
     );
@@ -375,7 +669,7 @@ export async function listAgencyCustomers(
     try {
       const rows = await queryWithFallback(
         client,
-        refreshToken,
+        auth,
         customerId,
         "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer LIMIT 1"
       );
@@ -401,7 +695,7 @@ export async function listAgencyCustomers(
  * day, so a single query covers the whole range.
  */
 export async function getCampaignMetrics(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string,
   since: string,
   until: string,
@@ -431,7 +725,7 @@ export async function getCampaignMetrics(
       ${videoOnly ? "AND campaign.advertising_channel_type = 'VIDEO'" : ""}
   `;
 
-  const rows = await queryWithFallback(client, refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(client, auth, customerId, gaql);
 
   return (rows as Array<Record<string, any>>).map((row) => ({
     campaign_id: String(row.campaign?.id ?? ""),
@@ -469,7 +763,7 @@ export interface GooglePurchaseMetric {
  * ads_daily from before the removal and need the same purchase-only value.
  */
 export async function getPurchaseMetrics(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string,
   since: string,
   until: string,
@@ -487,7 +781,7 @@ export async function getPurchaseMetrics(
       AND segments.conversion_action_category = 'PURCHASE'
       ${videoOnly ? "AND campaign.advertising_channel_type = 'VIDEO'" : ""}
   `;
-  const rows = await queryWithFallback(apiClient(), refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(apiClient(), auth, customerId, gaql);
   const byKey = new Map<string, GooglePurchaseMetric>();
   for (const row of rows as Array<Record<string, any>>) {
     const campaignId = String(row.campaign?.id ?? "");
@@ -511,7 +805,7 @@ export async function getPurchaseMetrics(
  * as active here; the cron remembers such days once fetched empty.)
  */
 export async function getDeliveryDays(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string,
   since: string,
   until: string,
@@ -534,7 +828,7 @@ export async function getDeliveryDays(
     FROM customer
     WHERE segments.date BETWEEN '${since}' AND '${until}'
   `;
-  const rows = await queryWithFallback(apiClient(), refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(apiClient(), auth, customerId, gaql);
   const days = new Set<string>();
   for (const row of rows as Array<Record<string, any>>) {
     const d = row.segments?.date;
@@ -561,7 +855,7 @@ export interface GoogleAdGroupMetric {
  * Performance Max has no ad groups, so its goals stay campaign-level.
  */
 export async function getAdGroupMetrics(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string,
   since: string,
   until: string,
@@ -592,7 +886,7 @@ export async function getAdGroupMetrics(
       ${onlyCampaign ? `AND campaign.id = ${onlyCampaign}` : ""}
   `;
 
-  const rows = await queryWithFallback(client, refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(client, auth, customerId, gaql);
 
   return (rows as Array<Record<string, any>>).map((row) => ({
     campaign_id: String(row.campaign?.id ?? ""),
@@ -613,7 +907,7 @@ export async function getAdGroupMetrics(
  * another of the client's accounts.
  */
 export async function getCampaignAdGroupList(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string,
   campaignId: string
 ): Promise<Array<{ id: string; name: string; status: string | null }>> {
@@ -625,7 +919,7 @@ export async function getCampaignAdGroupList(
     WHERE campaign.id = ${campaignId}
       AND ad_group.status != 'REMOVED'
   `;
-  const rows = await queryWithFallback(apiClient(), refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(apiClient(), auth, customerId, gaql);
   return (rows as Array<Record<string, any>>)
     .filter((row) => row.ad_group?.id != null)
     .map((row) => ({
@@ -655,7 +949,7 @@ export interface GoogleSearchTermMetric {
  * (term, campaign) because that's the grain we store.
  */
 export async function getSearchTermMetrics(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string
 ): Promise<GoogleSearchTermMetric[]> {
   const client = apiClient();
@@ -674,7 +968,7 @@ export async function getSearchTermMetrics(
     LIMIT 500
   `;
 
-  const rows = await queryWithFallback(client, refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(client, auth, customerId, gaql);
 
   const byKey = new Map<string, GoogleSearchTermMetric>();
   for (const row of rows as Array<Record<string, any>>) {
@@ -715,7 +1009,7 @@ export async function getSearchTermMetrics(
 export async function syncSearchTermsSnapshot(
   admin: AdminClient,
   clientId: string,
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   accounts: Array<{ id: string; video_only?: boolean }>,
   periodEnd: string,
   /**
@@ -747,7 +1041,7 @@ export async function syncSearchTermsSnapshot(
       continue;
     }
     try {
-      const terms = await getSearchTermMetrics(refreshToken, account.id);
+      const terms = await getSearchTermMetrics(auth, account.id);
       succeeded += 1;
       for (const t of terms) {
         rows.push({
@@ -834,7 +1128,7 @@ function shareOrNull(v: unknown): number | null {
  * ("<10%") and 0.9001 (">90%") - the reader decides how to present them.
  */
 export async function getImpressionShareMetrics(
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   customerId: string
 ): Promise<GoogleImpressionShareMetric[]> {
   const client = apiClient();
@@ -855,7 +1149,7 @@ export async function getImpressionShareMetrics(
       AND metrics.impressions > 0
   `;
 
-  const rows = await queryWithFallback(client, refreshToken, customerId, gaql);
+  const rows = await queryWithFallback(client, auth, customerId, gaql);
 
   return (rows as Array<Record<string, any>>)
     .map((row) => ({
@@ -881,7 +1175,7 @@ export async function getImpressionShareMetrics(
 export async function syncImpressionShareSnapshot(
   admin: AdminClient,
   clientId: string,
-  refreshToken: string,
+  auth: GoogleAdsAuth,
   accounts: Array<{ id: string; video_only?: boolean }>,
   periodEnd: string,
   /** As in syncSearchTermsSnapshot. */
@@ -909,7 +1203,7 @@ export async function syncImpressionShareSnapshot(
       continue;
     }
     try {
-      const metrics = await getImpressionShareMetrics(refreshToken, account.id);
+      const metrics = await getImpressionShareMetrics(auth, account.id);
       succeeded += 1;
       for (const m of metrics) {
         rows.push({

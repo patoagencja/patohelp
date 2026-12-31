@@ -29,6 +29,9 @@ export function describeError(err: unknown): string {
  */
 export function isTokenError(message: string | null | undefined): boolean {
   if (!message) return false;
+  // A service-account message may quote Google's invalid_grant (a deleted
+  // key, an unknown impersonated user): there is no token to reconnect.
+  if (isServiceAccountMessage(message)) return false;
   const m = message.toLowerCase();
   return (
     m.includes("invalid_grant") ||
@@ -41,6 +44,16 @@ export function isTokenError(message: string | null | undefined): boolean {
     m.includes("session has been invalidated") ||
     m.includes("error validating access token")
   );
+}
+
+/**
+ * A message we wrote about a Google service account (google-ads-auth.ts,
+ * service-account-key.ts): each says "konto serwisowe" in some grammatical
+ * form, and Google's own (English) errors never contain the stem. Its fix is
+ * the agency's setup (MCC, admin.google.com, the key), never a reconnect.
+ */
+export function isServiceAccountMessage(message: string | null | undefined): boolean {
+  return !!message && message.toLowerCase().includes("serwisow");
 }
 
 /**

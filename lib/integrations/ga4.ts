@@ -6,7 +6,8 @@
 //  - Service account ({"mode":"service_account"}): a JWT signed with the key in
 //    GA4_SERVICE_ACCOUNT_JSON (or the shared GOOGLE_SERVICE_ACCOUNT_JSON).
 //    Never expires; the client adds the service account's email as a Viewer
-//    on their GA4 property.
+//    on their GA4 property - or, with GA4_IMPERSONATE_EMAIL (domain-wide
+//    delegation), that ordinary agency address instead.
 import { google } from "googleapis";
 
 import {
@@ -15,9 +16,17 @@ import {
   GOOGLE_SCOPE_GA4,
   type GoogleOAuthCredentials,
 } from "@/lib/integrations/google-identity";
+import { describeError } from "@/lib/integrations/errors";
 import {
   GA4_SERVICE_ACCOUNT_ENV,
+  ga4PropertyDeniedMessage,
+  grantEmail,
+  isGa4PropertyDenied,
+  jwtOptions,
+  readGa4Impersonation,
   readServiceAccountKeyFrom,
+  serviceAccountTokenMessage,
+  serviceAccountTokenProblem,
   type ServiceAccountKey,
 } from "@/lib/integrations/service-account-key";
 
@@ -74,9 +83,56 @@ function readServiceAccountKey(): ServiceAccountKey | null {
   return readServiceAccountKeyFrom(process.env, GA4_SERVICE_ACCOUNT_ENV).key;
 }
 
-/** Email to add as Viewer in a GA4 property, or null when not configured. */
+/**
+ * The address clients add as Viewer in their GA4 property: the user in
+ * GA4_IMPERSONATE_EMAIL when delegation is on, otherwise the service
+ * account's own e-mail. Null when no key is configured.
+ */
 export function getServiceAccountEmail(): string | null {
-  return readServiceAccountKey()?.client_email ?? null;
+  return grantEmail(readServiceAccountKey(), readGa4Impersonation(process.env).subject);
+}
+
+/** GA4 delegation facts for the agency's settings card (no secrets, no API call). */
+export function ga4DelegationSetup(): {
+  /** The service account's numeric client id (what admin.google.com asks for). */
+  clientId: string | null;
+  serviceAccountEmail: string | null;
+  /** GA4_IMPERSONATE_EMAIL, when set and valid. */
+  subject: string | null;
+  /** GA4_IMPERSONATE_EMAIL is set but not an e-mail. */
+  subjectInvalid: boolean;
+  scope: string;
+} {
+  const key = readServiceAccountKey();
+  const imp = readGa4Impersonation(process.env);
+  return {
+    clientId: key?.client_id ?? null,
+    serviceAccountEmail: key?.client_email ?? null,
+    subject: imp.subject,
+    subjectInvalid: imp.invalid,
+    scope: GOOGLE_SCOPE_GA4,
+  };
+}
+
+/**
+ * A GA4 failure as the agency should read it, for a service-account
+ * integration: refused at Google's token endpoint (delegation not authorised
+ * in admin.google.com, an unknown impersonated user, a deleted key), or the
+ * address isn't a Viewer on the property - each says what to fix instead of
+ * Google's raw text (invalid_grant read as "reconnect").
+ */
+export function describeGa4Error(err: unknown, auth: Ga4Auth | null, propertyId?: string | null): string {
+  const raw = describeError(err);
+  if (!isServiceAccountCredentials(auth)) return raw;
+  const subject = readGa4Impersonation(process.env).subject;
+  const problem = serviceAccountTokenProblem(raw, subject);
+  const detail = ` (Google: ${raw.slice(0, 180)})`;
+  if (problem) {
+    const envVar = readServiceAccountKeyFrom(process.env, GA4_SERVICE_ACCOUNT_ENV).envVar;
+    return `${serviceAccountTokenMessage(problem, { product: "GA4", subject, envVar })}${detail}`;
+  }
+  if (isGa4PropertyDenied(raw)) return `${ga4PropertyDeniedMessage(getServiceAccountEmail(), propertyId)}${detail}`;
+  return raw;
 }
 
 // One JWT client per warm instance: it caches its access token, so a cron
@@ -93,11 +149,12 @@ function serviceAccountClient() {
       "GA4 ustawione na konto usługi, ale brak poprawnej zmiennej GA4_SERVICE_ACCOUNT_JSON (ani GOOGLE_SERVICE_ACCOUNT_JSON) na serwerze."
     );
   }
-  jwtClient = new google.auth.JWT({
-    email: key.client_email,
-    key: key.private_key,
-    scopes: [GOOGLE_SCOPE_GA4],
-  });
+  // With delegation the token acts as that domain user, who holds the GA4
+  // access (analytics.readonly covers the Data API reports and the Admin
+  // API's accountSummaries.list); the service account itself needs none.
+  jwtClient = new google.auth.JWT(
+    jwtOptions(key, GOOGLE_SCOPE_GA4, readGa4Impersonation(process.env).subject)
+  );
   return jwtClient;
 }
 

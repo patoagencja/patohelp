@@ -8,7 +8,9 @@ import {
   getAdGroupMetrics,
   getCampaignAdGroupList,
   rememberManagerLogins,
+  type GoogleAdsAuth,
 } from "@/lib/integrations/google-ads";
+import { adsAuthKind } from "@/lib/integrations/google-ads-auth";
 import { hasClicksAllColumnStrict, intOrZero } from "@/lib/integrations/link-clicks";
 import { extractConversions, getAdsetInsights, getCampaignAdsetList } from "@/lib/integrations/meta-ads";
 import type { createAdminClient } from "@/lib/supabase/admin";
@@ -251,7 +253,8 @@ export async function syncMetaAdsets(
 export async function syncGoogleAdGroups(
   admin: AdminClient,
   clientId: string,
-  refreshToken: string,
+  /** Refresh token or the stored blob (service account included). */
+  auth: GoogleAdsAuth,
   accounts: Array<{ id: string; video_only?: boolean; currency?: string }>,
   shouldStop: () => boolean,
   campaignId?: string,
@@ -269,7 +272,7 @@ export async function syncGoogleAdGroups(
     if (shouldStop()) break;
     try {
       const metrics = await getAdGroupMetrics(
-        refreshToken,
+        auth,
         account.id,
         since,
         until,
@@ -382,7 +385,8 @@ export async function syncAdsetsForClient(
           : await syncGoogleAdGroups(
               admin,
               clientId,
-              creds.refresh_token,
+              // The whole blob: a service account has no refresh_token.
+              creds,
               accounts,
               shouldStop,
               opts.campaignId,
@@ -440,7 +444,7 @@ export async function listCampaignAdsets(
     .eq("provider", provider)
     .maybeSingle();
   if (error || !integration) return { adsets: [], errors: [error?.message ?? "Brak integracji."] };
-  let creds: { access_token?: string; refresh_token?: string };
+  let creds: { access_token?: string; refresh_token?: string; mode?: string };
   try {
     creds = JSON.parse(decrypt(integration.credentials_encrypted as string));
   } catch (err) {
@@ -464,14 +468,14 @@ export async function listCampaignAdsets(
     }
   }
 
-  if (!creds.refresh_token) return { adsets: [], errors: ["Brak tokenu Google."] };
+  if (adsAuthKind(creds) === "missing") return { adsets: [], errors: ["Brak tokenu Google."] };
   // The campaign lives in one of the client's accounts (DRE has three):
   // ask each selected one, the others just return nothing.
   rememberManagerLogins(integration.account_ids);
   const accounts = ((integration.account_ids ?? []) as StoredAccount[]).filter((a) => a.selected === true);
   const settled = await Promise.allSettled(
     accounts.map((a) =>
-      getCampaignAdGroupList(creds.refresh_token as string, a.id, campaignId)
+      getCampaignAdGroupList(creds as GoogleAdsAuth, a.id, campaignId)
     )
   );
   const byId = new Map<string, ListedAdset>();
