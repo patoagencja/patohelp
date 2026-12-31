@@ -13,7 +13,8 @@ import { canReadBusiness } from "@/lib/integrations/meta-ads";
 // to anything: they grant one of these read access in their own account.
 //  - Meta: a Business Manager system user token (never expires).
 //  - Google Ads: the agency's own Google refresh token that reaches the MCC.
-//  - GA4: the service account in GOOGLE_SERVICE_ACCOUNT_JSON (env, no token).
+//  - GA4: the service account in GA4_SERVICE_ACCOUNT_JSON, else the shared
+//    GOOGLE_SERVICE_ACCOUNT_JSON (env, no token).
 // Tokens live encrypted in agency_credentials (migration 0049, service role
 // only). Before that migration they are found among stored integrations,
 // so nothing here needs the table to work.

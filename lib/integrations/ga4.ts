@@ -4,8 +4,9 @@
 //  - OAuth (default): offline access + refresh token stored encrypted per
 //    client, same shape as Google Ads. Dies with the agency's Google login.
 //  - Service account ({"mode":"service_account"}): a JWT signed with the key in
-//    GOOGLE_SERVICE_ACCOUNT_JSON. Never expires; the client adds the service
-//    account's email as a Viewer on their GA4 property.
+//    GA4_SERVICE_ACCOUNT_JSON (or the shared GOOGLE_SERVICE_ACCOUNT_JSON).
+//    Never expires; the client adds the service account's email as a Viewer
+//    on their GA4 property.
 import { google } from "googleapis";
 
 import {
@@ -14,6 +15,11 @@ import {
   GOOGLE_SCOPE_GA4,
   type GoogleOAuthCredentials,
 } from "@/lib/integrations/google-identity";
+import {
+  GA4_SERVICE_ACCOUNT_ENV,
+  readServiceAccountKeyFrom,
+  type ServiceAccountKey,
+} from "@/lib/integrations/service-account-key";
 
 function clientId(): string {
   return process.env.GA4_CLIENT_ID!;
@@ -57,30 +63,15 @@ export function parseGa4Credentials(json: string): Ga4Credentials {
   return JSON.parse(json) as Ga4Credentials;
 }
 
-interface ServiceAccountKey {
-  client_email: string;
-  private_key: string;
-}
-
 /**
- * GOOGLE_SERVICE_ACCOUNT_JSON holds the downloaded JSON key. Accept it raw or
- * base64-encoded (some dashboards mangle multi-line values), and fix private
- * keys whose newlines arrived as literal "\n". Null when unset/unreadable.
+ * GA4's service account key: GA4_SERVICE_ACCOUNT_JSON, else the shared
+ * GOOGLE_SERVICE_ACCOUNT_JSON (lib/integrations/service-account-key.ts).
+ * GA4 has its own variable because its address is what clients add to
+ * their property - it may be a different, nicer-named account than the one
+ * Google Ads must use from the developer token's project.
  */
 function readServiceAccountKey(): ServiceAccountKey | null {
-  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
-  if (!raw) return null;
-  try {
-    const text = raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-    const parsed = JSON.parse(text) as Partial<ServiceAccountKey>;
-    if (!parsed.client_email || !parsed.private_key) return null;
-    return {
-      client_email: parsed.client_email,
-      private_key: parsed.private_key.replace(/\\n/g, "\n"),
-    };
-  } catch {
-    return null;
-  }
+  return readServiceAccountKeyFrom(process.env, GA4_SERVICE_ACCOUNT_ENV).key;
 }
 
 /** Email to add as Viewer in a GA4 property, or null when not configured. */
@@ -99,7 +90,7 @@ function serviceAccountClient() {
     // Not a token problem - say exactly what is missing so the health banner
     // doesn't tell anyone to "reconnect".
     throw new Error(
-      "GA4 ustawione na konto usługi, ale brak poprawnej zmiennej GOOGLE_SERVICE_ACCOUNT_JSON na serwerze."
+      "GA4 ustawione na konto usługi, ale brak poprawnej zmiennej GA4_SERVICE_ACCOUNT_JSON (ani GOOGLE_SERVICE_ACCOUNT_JSON) na serwerze."
     );
   }
   jwtClient = new google.auth.JWT({

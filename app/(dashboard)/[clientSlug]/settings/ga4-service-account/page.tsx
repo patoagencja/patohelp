@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   ga4_sa_property: "Podaj numer usługi GA4 - same cyfry, np. 312345678.",
   ga4_sa_missing:
-    "Na serwerze brakuje zmiennej GOOGLE_SERVICE_ACCOUNT_JSON (albo jest nieczytelna) - zobacz kroki poniżej.",
+    "Na serwerze brakuje zmiennej GA4_SERVICE_ACCOUNT_JSON (ani GOOGLE_SERVICE_ACCOUNT_JSON) albo jest nieczytelna - zobacz kroki poniżej.",
   ga4_sa_denied:
     "Konto usługi nie ma jeszcze dostępu do tej usługi GA4. Sprawdź, czy dodałeś jego e-mail jako Wyświetlający (Viewer) w TEJ usłudze i czy numer usługi się zgadza. Dostęp działa zwykle od razu, czasem po kilku minutach.",
   ga4_sa_taken:
@@ -187,7 +187,8 @@ export default async function Ga4ServiceAccountPage({
               </p>
               <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
                 <li>
-                  console.cloud.google.com → projekt panelu → <b>IAM i administracja</b> →{" "}
+                  console.cloud.google.com → dowolny projekt agencji (jego nazwa jest widoczna
+                  w adresie, który dodają klienci) → <b>IAM i administracja</b> →{" "}
                   <b>Konta usługi</b> → <b>Utwórz konto usługi</b> (bez ról w projekcie).
                 </li>
                 <li>
@@ -200,8 +201,8 @@ export default async function Ga4ServiceAccountPage({
                 </li>
                 <li>
                   Vercel → projekt → Settings → Environment Variables → dodaj{" "}
-                  <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> = cała zawartość pliku JSON →
-                  Redeploy.
+                  <code>GA4_SERVICE_ACCOUNT_JSON</code> = cała zawartość pliku JSON →
+                  Redeploy. (Bez niej GA4 użyje wspólnej <code>GOOGLE_SERVICE_ACCOUNT_JSON</code>.)
                 </li>
                 <li>Wróć tutaj - pojawi się e-mail do dodania w GA4.</li>
               </ol>

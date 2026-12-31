@@ -245,7 +245,7 @@ export async function ConnectionStability({
               >
                 połącz przez konto usługi (nie wygasa)
               </a>
-              {serviceAccountEmail ? null : " - wymaga zmiennej GOOGLE_SERVICE_ACCOUNT_JSON"}.
+              {serviceAccountEmail ? null : " - wymaga zmiennej GA4_SERVICE_ACCOUNT_JSON (albo GOOGLE_SERVICE_ACCOUNT_JSON)"}.
             </p>
           </CardContent>
         </Card>

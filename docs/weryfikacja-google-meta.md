@@ -41,8 +41,8 @@ konta reklamowego, a Wy przypisujecie to konto użytkownikowi systemowemu.
 ### 3. GA4: konto serwisowe
 Klient dodaje adres konta serwisowego jako **Czytelnik** w swoim GA4
 (Administracja → Dostęp do usługi → +). Nie wygasa i żaden admin Google
-Workspace go nie zablokuje. Wymaga zmiennej `GOOGLE_SERVICE_ACCOUNT_JSON`
-w Vercel (sprawdź, czy jest ustawiona).
+Workspace go nie zablokuje. Wymaga zmiennej `GA4_SERVICE_ACCOUNT_JSON`
+(albo wspólnej `GOOGLE_SERVICE_ACCOUNT_JSON`) w Vercel (sprawdź, czy jest ustawiona).
 
 ## W tym tygodniu - domena
 
