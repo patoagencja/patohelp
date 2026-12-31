@@ -56,17 +56,24 @@ function parseStoredMargins(payload: unknown): StoredMargins | null {
 /** Everything net profit needs to know about the client, in two round trips run together. */
 export async function readNetProfitConfig(admin: SupabaseClient, clientId: string): Promise<NetProfitConfig> {
   const [ecom, states] = await Promise.all([
-    admin.from("ecom_settings").select("gross_margin_pct").eq("client_id", clientId).maybeSingle(),
+    admin.from("ecom_settings").select("gross_margin_pct, revenue_includes_vat").eq("client_id", clientId).maybeSingle(),
     readClientSyncStates(admin, clientId, [RATES_KEY, MARGINS_KEY]),
   ]);
   const marginAvailable = !ecom.error;
   if (ecom.error && !isMissingTableError(ecom.error)) console.warn("[net-profit] margin read failed", ecom.error.message);
   const raw = ecom.data?.gross_margin_pct;
   const margin = raw === null || raw === undefined ? null : Number(raw);
+  const storedPayload = states?.get(RATES_KEY);
+  const rates = storedRates(storedPayload);
+  // A shop whose E-commerce settings say revenue comes without VAT starts at
+  // 0%, not the 23% default - otherwise Wynik would take VAT off net amounts
+  // and disagree with Przegląd. A VAT set on Wynik still wins.
+  const vatSet = typeof (storedPayload as { vatPct?: unknown } | undefined)?.vatPct === "number";
+  if (!vatSet && ecom.data?.revenue_includes_vat === false) rates.vatPct = 0;
   return {
     settings: {
       ...DEFAULT_SETTINGS,
-      ...storedRates(states?.get(RATES_KEY)),
+      ...rates,
       marginPct: margin !== null && Number.isFinite(margin) && margin > 0 ? margin : null,
     },
     marginAvailable,

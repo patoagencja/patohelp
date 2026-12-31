@@ -221,6 +221,16 @@ export async function finalizeCreativeUpload(input: z.input<typeof FinalizeInput
   // it keeps its parent's zestaw whatever the form sent.
   let version: { parent_id: string; version: number; batch_name: string | null } | null = null;
   if (parentId) {
+    // A replayed finalize (a retry after a lost answer) finds its own row
+    // first: the parent re-check below would now see that row as the newer
+    // version and discard() the very file it points at.
+    const already = await db
+      .from("creative_approvals")
+      .select("id")
+      .eq("client_id", guard.clientId)
+      .eq("storage_path", path)
+      .maybeSingle();
+    if (already.data?.id) return { ok: true, id: String(already.data.id) };
     const parent = await loadRevisable(db, guard.clientId, parentId);
     if (!parent.ok || parent.value.batchId !== parts.batchId) {
       await discard();
