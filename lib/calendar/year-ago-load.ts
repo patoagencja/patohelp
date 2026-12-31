@@ -1,16 +1,84 @@
-import { loadDashboardData } from "@/lib/dashboard/metrics";
-import { getShopSales } from "@/lib/shop/sales";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { getAdsDayTotals } from "@/lib/dashboard/ads-totals";
+import { syncCached } from "@/lib/dashboard/sync-cache";
+import { shopPushStamp } from "@/lib/season/load";
+import { getShopDayTotals } from "@/lib/shop/sales";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 
 import { EVENTS, addDays, occurrence, type Occurrence } from "./events";
-import { computeYearAgo, spanOf, yearAgoWindow, type PrimaryKind, type YearAgo, type YearAgoDay } from "./year-ago";
+import { computeYearAgo, spanOf, yearAgoDays, yearAgoWindow, type PrimaryKind, type YearAgo, type YearAgoDay } from "./year-ago";
 
 /** Older than this the sync keeps no history, so it isn't worth reading. */
 const MAX_LOOKBACK_DAYS = 480;
 
+type Ga4DayRow = { date: string; sessions: number | string | null; revenue_minor_units?: number | string | null };
+
+/** GA4 daily totals (dimension columns null) over [start, end], as the overview reads them. */
+async function readGa4DayTotals(db: SupabaseClient, clientId: string, start: string, end: string) {
+  const read = (columns: string) =>
+    fetchAll<Ga4DayRow>((from, to) =>
+      db
+        .from("ga4_daily")
+        .select(columns)
+        .eq("client_id", clientId)
+        .is("source_medium", null)
+        .is("device_category", null)
+        .is("page_path", null)
+        .gte("date", start)
+        .lte("date", end)
+        .order("date", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+        .overrideTypes<Ga4DayRow[], { merge: false }>()
+    );
+  // Revenue columns arrive with migration 0016; without them, visits only.
+  const rows = await read("date, sessions, revenue_minor_units").catch(() => read("date, sessions"));
+  return rows.map((r) => ({
+    date: String(r.date).slice(0, 10),
+    sessions: Number(r.sessions),
+    revenue: Number(r.revenue_minor_units ?? 0),
+  }));
+}
+
+/**
+ * The span's days from stored daily totals: ads per day and platform
+ * (ads_daily_totals), GA4's daily totals and, for shops, the shop's own
+ * daily revenue - three narrow reads, nothing per campaign or product.
+ */
+async function readYearAgoDays(
+  clientId: string,
+  isShop: boolean,
+  start: string,
+  end: string
+): Promise<{ kind: PrimaryKind; days: YearAgoDay[] }> {
+  const admin = createAdminClient();
+  const [ads, ga4, shop] = await Promise.all([
+    getAdsDayTotals(admin, clientId, start, end),
+    readGa4DayTotals(admin, clientId, start, end),
+    // A failed or missing shop table falls back to GA4.
+    isShop ? getShopDayTotals(clientId, start, end).catch(() => null) : Promise.resolve(null),
+  ]);
+  return yearAgoDays({
+    start,
+    end,
+    isShop,
+    ads,
+    ga4,
+    shop: shop?.available ? shop.days : [],
+  });
+}
+
 /**
  * Last year's numbers for the given occasions, keyed by `${id}-${day}`.
- * One read of stored daily totals over the span the windows need (the
- * overview's own loader, cached per sync stamp) - never the ad platforms.
+ * One read of stored daily totals over the span the windows need, cached
+ * per sync stamp (and, for shops, the last shop push: those don't move the
+ * sync stamp) - never the ad platforms. It used to borrow the overview's
+ * loader over a custom ~year-long range: campaign totals, chart markers
+ * and the comparison period were read and computed for a page that only
+ * needs four numbers a day, and the shop's every product row was read on
+ * every view.
  * Shops are measured in their own sales (then GA4 revenue), everyone else
  * in visits (then ad clicks): engagement clients never get sales words.
  * Call ONLY with a client id resolved through RLS (getClientBySlug).
@@ -34,35 +102,10 @@ export async function loadYearAgo(
   const start = span.start < floor ? floor : span.start;
   if (start > span.end) return {};
 
-  const [data, shop] = await Promise.all([
-    loadDashboardData(clientId, "30d", start, span.end),
-    // A failed or missing shop table falls back to GA4.
-    isShop ? getShopSales(clientId, start, span.end).catch(() => null) : Promise.resolve(null),
-  ]);
-
-  const shopRevenue = new Map((shop?.available ? shop.days : []).map((d) => [d.date, d.revenue]));
-  const total = (pick: (t: (typeof data.trend)[number]) => number) => data.trend.reduce((s, t) => s + pick(t), 0);
-  const kind: PrimaryKind = isShop
-    ? shopRevenue.size > 0 || total((t) => t.revenueMinorUnits) > 0
-      ? "sales"
-      : "sessions"
-    : total((t) => t.sessions) > 0
-      ? "sessions"
-      : "clicks";
-
-  const days: YearAgoDay[] = data.trend.map((t) => ({
-    date: t.date,
-    primary:
-      kind === "sales"
-        ? shopRevenue.size > 0
-          ? (shopRevenue.get(t.date) ?? 0)
-          : t.revenueMinorUnits
-        : kind === "sessions"
-          ? t.sessions
-          : t.clicks,
-    spend: t.spendMinorUnits,
-    clicks: t.clicks,
-  }));
+  const shopStamp = isShop ? await shopPushStamp(clientId) : null;
+  const { kind, days } = await syncCached("year-ago-v1", clientId, [start, span.end, isShop, shopStamp], () =>
+    readYearAgoDays(clientId, isShop, start, span.end)
+  );
 
   const out: Record<string, YearAgo> = {};
   for (const { occ, win } of wins) {

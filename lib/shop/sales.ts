@@ -134,6 +134,65 @@ export async function getShopSales(clientId: string, start: string, end: string)
   return { available: true, days, byMarket, byProduct, rows };
 }
 
+export interface ShopDayTotals {
+  /** False until migration 0038 (ALL_RECENT_8.sql) has run. */
+  available: boolean;
+  /** Same as ShopSales.days: totals per date with rows, ascending. */
+  days: Array<{ date: string } & ShopSalesTotals>;
+}
+
+/**
+ * getShopSales(...).days without the rest: callers that only need a day's
+ * totals (Dziś's brief, the calendar's "Rok temu") read three columns per
+ * row instead of every column, and keep no per-product rows. A day is
+ * stored at one level of detail (per market/product or one "all" row), so
+ * its rows still have to be summed - same rows, same sums as getShopSales.
+ */
+export async function getShopDayTotals(clientId: string, start: string, end: string): Promise<ShopDayTotals> {
+  const admin = createAdminClient();
+
+  // Same probe as getShopSales (a missing table must stay "not available").
+  const probe = await admin.from("shop_sales_daily").select("date").eq("client_id", clientId).limit(1);
+  if (probe.error) {
+    if (isMissingTableError(probe.error)) return { available: false, days: [] };
+    throw new Error(`shop_sales_daily read failed: ${probe.error.message}`);
+  }
+  if (!probe.data?.length) return { available: true, days: [] };
+
+  const raw = await fetchAllByDateChunks<{ date: string; orders: number; revenue_minor_units: number | string }>(
+    start,
+    end,
+    CHUNK_DAYS,
+    (chunkStart, chunkEnd) => (from, to) =>
+      admin
+        .from("shop_sales_daily")
+        .select("date, orders, revenue_minor_units")
+        .eq("client_id", clientId)
+        .gte("date", chunkStart)
+        .lte("date", chunkEnd)
+        // The primary key's order: a total order for paging, as getShopSales.
+        .order("date")
+        .order("market")
+        .order("product")
+        .range(from, to)
+  );
+
+  // Rows arrive date-ordered, so the map keeps date order.
+  const byDate = new Map<string, ShopSalesTotals>();
+  for (const r of raw) {
+    const t = byDate.get(r.date);
+    const orders = Number(r.orders) || 0;
+    const revenue = Number(r.revenue_minor_units) || 0;
+    if (t) {
+      t.orders += orders;
+      t.revenue += revenue;
+    } else {
+      byDate.set(r.date, { orders, revenue });
+    }
+  }
+  return { available: true, days: Array.from(byDate, ([date, t]) => ({ date, ...t })) };
+}
+
 export interface ShopSalesCoverage {
   /** False until migration 0038 (ALL_RECENT_8.sql) has run. */
   available: boolean;

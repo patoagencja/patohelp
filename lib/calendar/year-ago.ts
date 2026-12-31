@@ -139,6 +139,82 @@ export function computeYearAgo(win: YearAgoWindow, days: YearAgoDay[], kind: Pri
   };
 }
 
+/** What the loader read for the span: stored daily totals, nothing per campaign or product. */
+export type YearAgoInputs = {
+  /** The span read, inclusive; every day in it gets a YearAgoDay. */
+  start: string;
+  end: string;
+  isShop: boolean;
+  /** Ad totals per day and platform (summed per day here). */
+  ads: ReadonlyArray<{ date: string; spend: number; clicks: number }>;
+  /** GA4 daily-total rows (summed per day here); revenue 0 for engagement clients. */
+  ga4: ReadonlyArray<{ date: string; sessions: number; revenue: number }>;
+  /** The shop's own revenue per day it reported ([] when there is no shop feed). */
+  shop: ReadonlyArray<{ date: string; revenue: number }>;
+};
+
+/**
+ * Every day of the span as the cards measure it, and what the headline
+ * counts: shops in their own sales (then GA4 revenue, then visits),
+ * everyone else in visits (then ad clicks) - engagement clients never get
+ * sales words. A day without rows is a zero day, as on the overview's chart.
+ */
+export function yearAgoDays(input: YearAgoInputs): { kind: PrimaryKind; days: YearAgoDay[] } {
+  const ads = new Map<string, { spend: number; clicks: number }>();
+  for (const r of input.ads) {
+    if (r.date < input.start || r.date > input.end) continue;
+    const t = ads.get(r.date);
+    if (t) {
+      t.spend += r.spend;
+      t.clicks += r.clicks;
+    } else ads.set(r.date, { spend: r.spend, clicks: r.clicks });
+  }
+  const ga4 = new Map<string, { sessions: number; revenue: number }>();
+  for (const r of input.ga4) {
+    if (r.date < input.start || r.date > input.end) continue;
+    const t = ga4.get(r.date);
+    if (t) {
+      t.sessions += r.sessions;
+      t.revenue += r.revenue;
+    } else ga4.set(r.date, { sessions: r.sessions, revenue: r.revenue });
+  }
+  const shopRevenue = new Map(input.shop.map((d) => [d.date, d.revenue]));
+
+  const trend: Array<{ date: string; spend: number; clicks: number; sessions: number; revenue: number }> = [];
+  for (let d = input.start; d <= input.end; d = addDays(d, 1)) {
+    trend.push({
+      date: d,
+      spend: ads.get(d)?.spend ?? 0,
+      clicks: ads.get(d)?.clicks ?? 0,
+      sessions: ga4.get(d)?.sessions ?? 0,
+      revenue: ga4.get(d)?.revenue ?? 0,
+    });
+  }
+  const total = (pick: (t: (typeof trend)[number]) => number) => trend.reduce((s, t) => s + pick(t), 0);
+  const kind: PrimaryKind = input.isShop
+    ? shopRevenue.size > 0 || total((t) => t.revenue) > 0
+      ? "sales"
+      : "sessions"
+    : total((t) => t.sessions) > 0
+      ? "sessions"
+      : "clicks";
+
+  const days = trend.map((t) => ({
+    date: t.date,
+    primary:
+      kind === "sales"
+        ? shopRevenue.size > 0
+          ? (shopRevenue.get(t.date) ?? 0)
+          : t.revenue
+        : kind === "sessions"
+          ? t.sessions
+          : t.clicks,
+    spend: t.spend,
+    clicks: t.clicks,
+  }));
+  return { kind, days };
+}
+
 /** "+38%", "-12%", "bez zmian" (within ±2%). */
 export function signedPct(n: number): string {
   if (Math.abs(n) <= 2) return "bez zmian";
