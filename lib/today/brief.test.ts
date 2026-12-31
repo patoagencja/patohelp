@@ -9,6 +9,7 @@ import {
   daysFromTrend,
   eachDay,
   greeting,
+  netProfitLine,
   pickActions,
   pickAttention,
   pickBriefSource,
@@ -323,5 +324,24 @@ describe("picking the lists", () => {
     ];
     assert.equal(topBy(rows, (r) => r.v)?.n, "b");
     assert.equal(topBy([{ v: 0 }], (r) => r.v), null);
+  });
+});
+
+describe("net profit line", () => {
+  test("yesterday's net profit in one line, a loss said plainly", () => {
+    const plainText = (parts: ReturnType<typeof netProfitLine>) => (parts ?? []).map((p) => (typeof p === "string" ? p : p.hl)).join("");
+    assert.equal(
+      plainText(netProfitLine({ isShop: true, net: 124_000 })),
+      `Zysk netto za wczoraj: 1${NBSP}240${NBSP}zł po VAT, towarze i wszystkich reklamach.`
+    );
+    assert.equal(
+      plainText(netProfitLine({ isShop: true, net: -34_000 })),
+      `Zysk netto za wczoraj: −340${NBSP}zł - po wszystkich kosztach dzień był na minusie.`
+    );
+  });
+
+  test("never for engagement clients, nor without a figure", () => {
+    assert.equal(netProfitLine({ isShop: false, net: 124_000 }), null);
+    assert.equal(netProfitLine({ isShop: true, net: null }), null);
   });
 });

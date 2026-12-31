@@ -180,6 +180,7 @@ export function DailyNetPageView({
           saveSettings={netProfit.saveSettings}
           saveMargins={netProfit.saveMargins}
           readOnlyNote={netProfit.readOnlyNote}
+          lyWord={seasonLabel && range.preset === "season" ? "poprzedni sezon" : "rok temu"}
         />
       ) : null}
 

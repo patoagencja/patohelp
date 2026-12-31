@@ -1,7 +1,23 @@
 import { getAdsDayTotals } from "@/lib/dashboard/ads-totals";
 import { syncCached } from "@/lib/dashboard/sync-cache";
 import { blackFriday } from "@/lib/ecom/insights";
-import { buildNetProfit, profitRowsOf } from "@/lib/net-profit/calc";
+import {
+  campaignProfits,
+  type CampaignProfitResult,
+  campaignWindow,
+  daySpans,
+  productProfitTable,
+} from "@/lib/net-profit/breakdown";
+import {
+  buildNetProfit,
+  type DayProfit,
+  type NetProfitView,
+  netProfitYearAgo,
+  type ProfitTotals,
+  profitRowsOf,
+  sumProfits,
+} from "@/lib/net-profit/calc";
+import { loadCampaignClaims } from "@/lib/net-profit/campaigns-data";
 import {
   buildMarginIndex,
   type DayMix,
@@ -9,6 +25,8 @@ import {
   type MarginIndex,
   type MatchSummary,
   matchSummary,
+  type ProductMix,
+  productMix,
   type ProductSaleRow,
 } from "@/lib/net-profit/margins";
 import { type NetProfitConfig, readNetProfitConfig } from "@/lib/net-profit/store";
@@ -20,15 +38,19 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 
 import {
+  addDaysIso,
   type ApiChannel,
   buildDailyNetView,
   type CompareMode,
   type DailyNetView,
+  datesBetween,
+  diffDaysIso,
   MANUAL_CHANNELS,
   mergeDayInputs,
   type NetRange,
   PROVIDER_CHANNEL,
   readWindows,
+  sideOf,
   yearsOf,
 } from "./calc";
 import { cellKey } from "./paste";
@@ -57,6 +79,8 @@ interface SyncedDays {
   mixes: Record<string, DayMix>;
   /** How the file's margins meet the products sold in the range; null without a product split. */
   products: MatchSummary | null;
+  /** The range's finished days by product, for the product table; null without a product split. */
+  productMix: ProductMix | null;
 }
 
 /** The margins file as the cached read needs it: the index, and its upload stamp for the cache key. */
@@ -73,13 +97,19 @@ interface MarginsInput {
  * replaces its days first), so summing a day's rows never counts an order
  * twice. Cached per sync stamp and shop push like the season view.
  */
-async function readSyncedDays(clientId: string, windows: Window[], margins: MarginsInput): Promise<SyncedDays> {
+async function readSyncedDays(
+  clientId: string,
+  windows: Window[],
+  margins: MarginsInput,
+  /** Last finished day of the range: the product table stops there, as the card's total does. */
+  productEnd: string
+): Promise<SyncedDays> {
   const shopStamp = await shopPushStamp(clientId);
   return syncCached(
-    "daily-net-v2",
+    "daily-net-v3",
     clientId,
     // The margins file is edited by people: its upload stamp keys the mix.
-    [...windows.flatMap((w) => [w.start, w.end]), shopStamp, margins.stamp],
+    [...windows.flatMap((w) => [w.start, w.end]), shopStamp, margins.stamp, productEnd],
     async () => {
       const admin = createAdminClient();
       const [coverage, shop, ads] = await Promise.all([
@@ -112,6 +142,7 @@ async function readSyncedDays(clientId: string, windows: Window[], margins: Marg
       });
       const index = margins.index ?? buildMarginIndex([]);
       const summary = matchSummary(rangeRows, index, 300);
+      const finishedRows = rangeRows.filter((r) => r.date <= productEnd);
       return {
         shopAvailable: shop.every((s) => s.available) && coverage?.available !== false,
         shopFirst: coverage?.minDate ?? null,
@@ -120,6 +151,7 @@ async function readSyncedDays(clientId: string, windows: Window[], margins: Marg
         api,
         mixes: dayMixes([...productRows.values()], index),
         products: summary.productCount > 0 ? summary : null,
+        productMix: finishedRows.some((r) => r.product !== "") ? productMix(finishedRows, index) : null,
       };
     }
   );
@@ -215,22 +247,61 @@ export async function loadDailyNet(
     index: rules.length ? buildMarginIndex(rules) : null,
     stamp: config.margins ? `${config.margins.uploadedAt}:${rules.length}` : "none",
   };
-  const [synced, manual] = await Promise.all([readSyncedDays(clientId, windows, margins), manualRead]);
+  const yesterday = addDaysIso(today, -1);
+  const productEnd = range.end < yesterday ? range.end : yesterday;
+  const [synced, manual] = await Promise.all([readSyncedDays(clientId, windows, margins, productEnd), manualRead]);
   const days = mergeDayInputs(synced.revenue, synced.api, manual.values);
   const view = buildDailyNetView(range, mode, today, days, yearsOf(range).map(blackFriday));
   const { margins: file, ...configRest } = config;
+  const profit = configFailed ? null : buildNetProfit(profitRowsOf(view.rows), synced.mixes, config.settings);
   return {
     ...view,
     shop: { available: synced.shopAvailable, first: synced.shopFirst, last: synced.shopLast },
     manual,
     tiktokApiDates: view.rows.filter((r) => r.spend.source.tiktok === "api").map((r) => r.date),
     netProfit: {
-      view: configFailed ? null : buildNetProfit(profitRowsOf(view.rows), synced.mixes, config.settings),
+      view: profit,
       products: synced.products,
+      productTable: profit ? productProfitTable(synced.productMix, profit.settings) : null,
+      yearAgo: profit ? netProfitYearAgo(view.rows, synced.mixes, config.settings) : null,
+      campaigns: profit ? campaignSection(clientId, view, profit, range.start, productEnd) : null,
       config: { ...configRest, file: file ? describeFile(file) : null },
       failed: configFailed || undefined,
     },
   };
+}
+
+/**
+ * "Zysk netto na kampaniach" for the finished days with shop sales - the
+ * days the card's total is made of. A promise: the page streams it in under
+ * the card. Periods too short or too long resolve at once, without a read.
+ */
+function campaignSection(
+  clientId: string,
+  view: DailyNetView,
+  profit: NetProfitView,
+  start: string,
+  productEnd: string
+): Promise<CampaignProfitResult | null> | CampaignProfitResult | null {
+  if (profit.total.revenue <= 0) return null;
+  const dates = view.rows.filter((r) => !r.partial && r.revenue !== null).map((r) => r.date);
+  const window = campaignWindow(dates.length, start <= productEnd ? diffDaysIso(start, productEnd) + 1 : 0);
+  if (window === "long") return { status: "long" };
+  if (window === "short") return { status: "short", days: dates.length };
+  return loadCampaignClaims(clientId, daySpans(dates))
+    .then((claims) =>
+      campaignProfits({
+        shop: true,
+        claims,
+        revenue: profit.total.revenue,
+        rates: profit.settings,
+        blendedMarginPct: profit.blendedMarginPct,
+      })
+    )
+    .catch((err): CampaignProfitResult => {
+      console.error("[wynik] campaign claims read failed", err);
+      return { status: "failed" };
+    });
 }
 
 function describeFile(file: NonNullable<NetProfitConfig["margins"]>): MarginsFileInfo {
@@ -244,4 +315,59 @@ function describeFile(file: NonNullable<NetProfitConfig["margins"]>): MarginsFil
     }
   }
   return { fileName: file.fileName, uploadedAt: file.uploadedAt, rules: file.rules.length, products, categories };
+}
+
+// ------------------------------------------------- outside the Wynik page
+
+export interface NetProfitDays {
+  /** Net profit per day with shop sales (finished days only - callers pass past days). */
+  byDate: Record<string, DayProfit>;
+}
+
+/**
+ * Net profit per day over [start, end] for the weekly e-mail and Dziś, the
+ * Wynik page's model on a short window: the shop's own sales, every ad
+ * channel (integrations and hand-entered costs), the margins file. Null when
+ * net profit isn't set up (no default margin, settings unreadable) or the
+ * shop sales table isn't there. Service-role reads: call ONLY with a client
+ * id that was verified (the cron's own client list, getClientBySlug).
+ */
+export async function loadNetProfitDays(clientId: string, start: string, end: string): Promise<NetProfitDays | null> {
+  const admin = createAdminClient();
+  const config = await readNetProfitConfig(admin, clientId);
+  if (!config.storeOk || config.settings.marginPct === null) return null;
+  const window = [{ start, end }];
+  const [shop, ads, manual] = await Promise.all([
+    getShopSales(clientId, start, end),
+    getAdsDayTotals(admin, clientId, start, end),
+    // Hand-entered costs are a part of the ads; without them the figure would be too high.
+    getManualCosts(clientId, window),
+  ]);
+  if (!shop.available) return null;
+  const revenue: Record<string, number> = {};
+  for (const d of shop.days) revenue[d.date] = d.revenue;
+  const api: Record<string, Partial<Record<ApiChannel, number>>> = {};
+  for (const r of ads) {
+    const channel = PROVIDER_CHANNEL[r.provider];
+    if (channel) (api[r.date] ??= {})[channel] = r.spend;
+  }
+  const days = mergeDayInputs(revenue, api, manual.values);
+  const rules = config.margins?.rules ?? [];
+  const mixes = rules.length
+    ? dayMixes(
+        shop.rows.map((r) => ({ date: r.date, product: r.product, revenue: r.revenue })),
+        buildMarginIndex(rules)
+      )
+    : {};
+  const rows = datesBetween(start, end).map((date) => {
+    const side = sideOf(date, days);
+    return { date, revenue: side.revenue, ads: side.spend.total, partial: false };
+  });
+  const view = buildNetProfit(rows, mixes, config.settings);
+  return view ? { byDate: view.byDate } : null;
+}
+
+/** The days of [start, end] summed (days without shop sales add nothing). */
+export function netProfitTotal(days: NetProfitDays, start: string, end: string): ProfitTotals {
+  return sumProfits(datesBetween(start, end).flatMap((d) => (days.byDate[d] ? [days.byDate[d]] : [])));
 }

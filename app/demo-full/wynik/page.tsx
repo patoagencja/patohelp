@@ -1,7 +1,9 @@
 import { DailyNetPageView } from "@/components/dashboard/daily-net/daily-net-page";
 import {
+  addDaysIso,
   buildDailyNetView,
   datesBetween,
+  diffDaysIso,
   mergeDayInputs,
   parseCompareMode,
   readWindows,
@@ -12,8 +14,22 @@ import { cellKey } from "@/lib/daily-net/paste";
 import { DEMO_PRODUCTS } from "@/lib/demo/brand";
 import { blackFridayOf, demoRng, type DemoSource } from "@/lib/demo/source";
 import { getDemoSource } from "@/lib/demo/profile/store";
-import { buildNetProfit, type NetProfitSettings, profitRowsOf } from "@/lib/net-profit/calc";
-import { buildMarginIndex, dayMixes, type MarginRule, matchSummary, type ProductSaleRow } from "@/lib/net-profit/margins";
+import {
+  type CampaignClaim,
+  campaignProfits,
+  type CampaignProfitResult,
+  campaignWindow,
+  productProfitTable,
+} from "@/lib/net-profit/breakdown";
+import { buildNetProfit, type NetProfitSettings, type NetProfitView, netProfitYearAgo, profitRowsOf } from "@/lib/net-profit/calc";
+import {
+  buildMarginIndex,
+  dayMixes,
+  type MarginRule,
+  matchSummary,
+  productMix,
+  type ProductSaleRow,
+} from "@/lib/net-profit/margins";
 import type { NetProfitData } from "@/lib/net-profit/types";
 
 // Public showcase of "Wynik dzień po dniu": the live page's view, fed by the
@@ -67,6 +83,51 @@ function sampleProductRows(src: DemoSource, revenue: Record<string, number>): Pr
   return out;
 }
 
+/**
+ * The campaigns' purchase value as Meta and Google would report it: each
+ * campaign's purchases at the day's average order - so campaigns that buy
+ * cheap clicks but few orders come out at a loss, as they would live.
+ */
+function demoCampaigns(
+  src: DemoSource,
+  view: ReturnType<typeof buildDailyNetView>,
+  profit: NetProfitView,
+  start: string,
+  productEnd: string
+): CampaignProfitResult | null {
+  if (profit.total.revenue <= 0) return null;
+  const dates = view.rows.filter((r) => !r.partial && r.revenue !== null).map((r) => r.date);
+  const window = campaignWindow(dates.length, start <= productEnd ? diffDaysIso(start, productEnd) + 1 : 0);
+  if (window === "long") return { status: "long" };
+  if (window === "short") return { status: "short", days: dates.length };
+  const claims: CampaignClaim[] = src.campaigns.map((c) => {
+    let spend = 0;
+    let value = 0;
+    for (const date of dates) {
+      const a = src.campaignDay(c.id, date);
+      const d = src.day(date);
+      if (!a || !d) continue;
+      spend += a.spend;
+      value += d.orders > 0 ? (a.conversions * d.revenue) / d.orders : 0;
+    }
+    return {
+      platform: c.provider === "meta_ads" ? "meta" : "google",
+      campaignId: c.id,
+      name: c.namePl,
+      spend,
+      knownSpend: spend,
+      value: Math.round(value),
+    };
+  });
+  return campaignProfits({
+    shop: true,
+    claims,
+    revenue: profit.total.revenue,
+    rates: profit.settings,
+    blendedMarginPct: profit.blendedMarginPct,
+  });
+}
+
 function demoNetProfit(
   src: DemoSource,
   view: ReturnType<typeof buildDailyNetView>,
@@ -80,9 +141,18 @@ function demoNetProfit(
     index,
     300
   );
+  const mixes = dayMixes(rows, index);
+  const profit = buildNetProfit(profitRowsOf(view.rows), mixes, DEMO_SETTINGS);
+  // The card's days: finished ones (today is partial).
+  const yesterday = addDaysIso(src.today, -1);
+  const productEnd = range.end < yesterday ? range.end : yesterday;
+  const finished = rows.filter((r) => r.date >= range.start && r.date <= productEnd);
   return {
-    view: buildNetProfit(profitRowsOf(view.rows), dayMixes(rows, index), DEMO_SETTINGS),
+    view: profit,
     products: summary.productCount ? summary : null,
+    productTable: profit ? productProfitTable(productMix(finished, index), profit.settings) : null,
+    yearAgo: profit ? netProfitYearAgo(view.rows, mixes, DEMO_SETTINGS) : null,
+    campaigns: profit ? demoCampaigns(src, view, profit, range.start, productEnd) : null,
     config: {
       settings: DEMO_SETTINGS,
       marginAvailable: true,

@@ -21,6 +21,7 @@ import {
   TodayBest,
   TodayBrief,
   TodayColumn,
+  TodayNetLine,
   TodaySectionSkeleton,
 } from "@/components/dashboard/today/today-view";
 import { loadAbView } from "@/lib/ab/load";
@@ -32,7 +33,8 @@ import { activeReminders } from "@/lib/calendar/reminders";
 import { getActiveGoals } from "@/lib/dashboard/campaign-goals";
 import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
 import { loadDashboardData } from "@/lib/dashboard/metrics";
-import { addDays, buildBrief, pickBriefSource, type BriefKind } from "@/lib/today/brief";
+import { loadNetProfitDays } from "@/lib/daily-net/load";
+import { addDays, buildBrief, netProfitLine, pickBriefSource, type BriefKind } from "@/lib/today/brief";
 import { loadSeasonBudgetToday, loadShopDays, loadYesterdayBest } from "@/lib/today/load";
 import { countMarked, hiddenKeys, weekRecap, withoutMarked } from "@/lib/today/marks";
 import { getTodayMarks } from "@/lib/today/marks-store";
@@ -86,6 +88,16 @@ export default async function TodayPage({ params }: { params: { clientSlug: stri
           brief={brief}
           note={briefNote(picked?.kind ?? null, picked?.source ?? null, withVisits)}
           link={briefLink(picked?.kind ?? null, base)}
+          extra={
+            // Net profit is computed from the shop's own sales feed: only when the brief speaks it.
+            isShop && picked?.source === "shop" ? (
+              <SectionBoundary name="today/net-profit">
+                <Suspense fallback={null}>
+                  <LiveNetLine clientId={client.id} base={base} yesterday={addDays(today, -1)} />
+                </Suspense>
+              </SectionBoundary>
+            ) : null
+          }
         />
 
         <SectionBoundary name="today/alerts">
@@ -191,6 +203,19 @@ async function LiveActions({
       recap={marks ? weekRecap(marks, today, viewer.userId) : null}
     />
   );
+}
+
+/**
+ * "Zysk netto za wczoraj" (Wynik's model on one day). Nothing until the
+ * shop's margins are set, and nothing when the shop hasn't sent yesterday
+ * yet; a failed read just leaves the line out.
+ */
+async function LiveNetLine({ clientId, base, yesterday }: { clientId: string; base: string; yesterday: string }) {
+  const days = await loadNetProfitDays(clientId, yesterday, yesterday).catch(() => null);
+  const net = days?.byDate[yesterday]?.net ?? null;
+  const parts = netProfitLine({ isShop: true, net });
+  if (!parts || net === null) return null;
+  return <TodayNetLine parts={parts} href={`${base}/wynik#zysk-netto`} loss={net < 0} />;
 }
 
 async function LiveBest({

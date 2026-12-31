@@ -376,6 +376,21 @@ export function buildBrief(input: {
   };
 }
 
+/**
+ * "Zysk netto za wczoraj" under the brief (lib/net-profit): what stayed of
+ * yesterday's sales after VAT, the goods, returns, fees and every ad
+ * channel. Shops whose net profit is set up and whose own sales feed has
+ * yesterday; null for everyone else - engagement clients never see profit.
+ */
+export function netProfitLine(input: { isShop: boolean; net: number | null }): BriefPart[] | null {
+  const { isShop, net } = input;
+  if (!isShop || net === null || !Number.isFinite(net)) return null;
+  const figure = `${net < 0 ? "−" : ""}${zl(Math.abs(net))}`;
+  return net < 0
+    ? ["Zysk netto za wczoraj: ", { hl: figure }, " - po wszystkich kosztach dzień był na minusie."]
+    : ["Zysk netto za wczoraj: ", { hl: figure }, " po VAT, towarze i wszystkich reklamach."];
+}
+
 // ------------------------------------------------------ picking the lists
 
 /**

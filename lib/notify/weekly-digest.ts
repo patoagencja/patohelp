@@ -15,6 +15,8 @@ import {
 } from "@/lib/dashboard/overview";
 import { getRecords, type RecordIcon, type RecordItem } from "@/lib/dashboard/records";
 import { buildStory, type Story, type StoryFact, type Tone } from "@/lib/dashboard/story";
+import { loadNetProfitDays, netProfitTotal } from "@/lib/daily-net/load";
+import { type WeeklyNetLine, weeklyNetLine } from "@/lib/net-profit/breakdown";
 import {
   KALEIDO_FOOTER,
   NO_EMAIL_BRAND,
@@ -121,6 +123,8 @@ export interface WeeklyDigestContent {
   brand?: EmailBrand;
   /** "Najbliższe okazje": the calendar's reminders for the coming week, at most two. */
   occasions?: DigestOccasion[];
+  /** Shops with net profit set up (Wynik → Zysk netto): the week's net profit against the week before. */
+  netProfit?: WeeklyNetLine | null;
 }
 
 /** One occasion in the digest (lib/calendar/reminders, in the e-mail's words). */
@@ -245,6 +249,10 @@ export async function loadWeeklyDigest(
     .slice(0, 5)
     .map(({ date, title, category }) => ({ date, title, category }));
 
+  // Shops only, and only once the margins are set; a failed read just
+  // leaves the line out - the digest matters more.
+  const netProfit = client.ecommerce ? await weeklyNetProfit(client.id, week).catch(() => null) : null;
+
   // Pre-0031 databases (or a failed read) just send the name-only header.
   const branding = await getClientBranding(admin, client.id).catch(() => null);
   const brand = emailBrand(branding?.logoUrl, brandEmailTone(branding?.brandColor));
@@ -273,7 +281,19 @@ export async function loadWeeklyDigest(
     agencyWork,
     brand,
     occasions,
+    netProfit,
   };
+}
+
+/** The week's net profit and the week before's, from the Wynik page's model (lib/daily-net/load). */
+async function weeklyNetProfit(clientId: string, week: DigestWeek): Promise<WeeklyNetLine | null> {
+  const days = await loadNetProfitDays(clientId, week.prevStart, week.end);
+  if (!days) return null;
+  return weeklyNetLine({
+    shop: true,
+    cur: netProfitTotal(days, week.start, week.end),
+    prev: netProfitTotal(days, week.prevStart, week.prevEnd),
+  });
 }
 
 // ---- pure HTML builder ----
@@ -509,6 +529,40 @@ function spendRow(current: number, previous: number): string {
     </table>`;
 }
 
+/**
+ * "Zysk netto" under the spend: what stayed after VAT, the goods, returns,
+ * fees and every ad channel, with the change against the week before in the
+ * same "▲ o 8% więcej" form as the tiles. A loss is set in red.
+ */
+export function netProfitRow(line: WeeklyNetLine): string {
+  const value = line.negative ? TONE.bad.fg : "#0f172a";
+  let change = "";
+  if (line.change) {
+    const { fg } = TONE[line.change.tone];
+    const cut = line.change.text.indexOf(" niż ");
+    const head = cut > 0 ? line.change.text.slice(0, cut) : line.change.text;
+    const tail = cut > 0 ? line.change.text.slice(cut) : "";
+    const arrow = line.change.tone === "flat" ? "●" : line.change.tone === "good" ? "▲" : "▼";
+    change = `<div style="margin-top:6px;font-size:13px;line-height:1.45;color:#64748b"><span style="color:${fg};font-weight:700;white-space:nowrap">${arrow}&nbsp;${esc(head)}</span>${esc(tail)}${
+      line.previous ? ` (${esc(line.previous)})` : ""
+    }</div>`;
+  } else if (line.previous) {
+    change = `<div style="margin-top:6px;font-size:12px;color:#94a3b8">tydzień wcześniej: ${esc(line.previous)}</div>`;
+  }
+  const note = line.note ? ` · ${esc(line.note)}` : "";
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:1px solid #f1f5f9;margin-top:16px">
+      <tr>
+        <td valign="top" style="padding:16px 12px 0 0;font-size:14px;line-height:1.4;color:#475569">
+          Zysk netto w tym tygodniu
+          <div style="margin-top:2px;font-size:12px;color:#94a3b8">po VAT, towarze, zwrotach, prowizjach i wszystkich reklamach${note}</div>
+          ${change}
+        </td>
+        <td valign="top" align="right" style="padding:16px 0 0;font-size:18px;font-weight:800;color:${value};white-space:nowrap">${esc(line.value)}</td>
+      </tr>
+    </table>`;
+}
+
 export interface WeeklyDigestEmail {
   subject: string;
   /** Hidden inbox preview line. */
@@ -603,7 +657,7 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
           30
         )}
         <tr><td class="gridwrap" style="padding:18px 22px 0">${factsGrid(c.story.facts)}</td></tr>
-        ${section(spendRow(c.spendMinorUnits, c.prevSpendMinorUnits), 14)}
+        ${section(spendRow(c.spendMinorUnits, c.prevSpendMinorUnits) + (c.netProfit ? netProfitRow(c.netProfit) : ""), 14)}
         ${winsHtml}
         ${workHtml}
         ${recordsHtml}
@@ -624,7 +678,7 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
         <tr>
           <td class="px" style="padding:28px 32px 26px">
             <div style="border-top:1px solid #f1f5f9;padding-top:18px;font-size:12px;line-height:1.6;color:#94a3b8;text-align:center">
-              Porównanie z tygodniem ${esc(prevRange)}. Dane z kont reklamowych i Google Analytics 4.<br>
+              Porównanie z tygodniem ${esc(prevRange)}. Dane z kont reklamowych${c.netProfit ? ", ze sklepu" : ""} i Google Analytics 4.<br>
               Wysyłane automatycznie w każdy poniedziałek.
               Nie chcesz dostawać tego podsumowania? Daj znać swojemu opiekunowi w agencji.<br>
               <span style="color:#b6bfcc">${esc(KALEIDO_FOOTER)}</span>

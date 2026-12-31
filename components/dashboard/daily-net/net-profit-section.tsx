@@ -11,6 +11,7 @@ import {
 import type { NetProfitData } from "@/lib/net-profit/types";
 import { cn, formatPlnWhole } from "@/lib/utils";
 
+import { CampaignProfitSlot, ProductProfitCard, YearAgoLine } from "./net-profit-breakdown";
 import { type MarginsSaver, NetProfitSettingsPanel, type SettingsSaver } from "./net-profit-settings";
 
 // "Zysk netto" on Wynik dzień po dniu (lib/net-profit/calc.ts): the period's
@@ -114,7 +115,7 @@ function Waterfall({ view }: { view: NetProfitView }) {
   );
 }
 
-function ProfitCard({ data, view }: { data: NetProfitData; view: NetProfitView }) {
+function ProfitCard({ data, view, lyWord }: { data: NetProfitData; view: NetProfitView; lyWord: string }) {
   const t = view.total;
   const hasRules = (data.config.file?.rules ?? 0) > 0;
   return (
@@ -147,6 +148,7 @@ function ProfitCard({ data, view }: { data: NetProfitData; view: NetProfitView }
           ) : (
             <p className="mt-3 text-[13.5px] text-ink-2">W tym okresie nie ma jeszcze zakończonych dni ze sprzedażą.</p>
           )}
+          {t.days > 0 ? <YearAgoLine data={data.yearAgo} lyWord={lyWord} /> : null}
           <p className="mt-4 text-pretty text-[13.5px] leading-relaxed text-foreground">{formulaText(view.settings)}</p>
           <p className="mt-1.5 text-pretty text-[13px] leading-relaxed text-ink-2">
             {coverageText(data.products, view.settings.marginPct, hasRules)}
@@ -189,6 +191,7 @@ export function NetProfitSection({
   saveSettings,
   saveMargins,
   readOnlyNote,
+  lyWord = "rok temu",
 }: {
   data: NetProfitData;
   clientSlug: string;
@@ -196,8 +199,12 @@ export function NetProfitSection({
   saveSettings?: SettingsSaver;
   saveMargins?: MarginsSaver;
   readOnlyNote?: string;
+  /** "rok temu", or "poprzedni sezon" on a seasonal shop's season range. */
+  lyWord?: string;
 }) {
   const { view, config } = data;
+  const productTable = view ? (data.productTable ?? null) : null;
+  const campaigns = view ? (data.campaigns ?? null) : null;
   return (
     <section className="space-y-4" id="zysk-netto" aria-labelledby="zysk-netto-heading">
       <SectionHeader
@@ -216,7 +223,13 @@ export function NetProfitSection({
         </p>
       ) : (
         <>
-          {view ? <ProfitCard data={data} view={view} /> : null}
+          {view ? <ProfitCard data={data} view={view} lyWord={lyWord} /> : null}
+          {view && (productTable || campaigns) ? (
+            <div className="space-y-4">
+              {productTable ? <ProductProfitCard table={productTable} view={view} /> : null}
+              {campaigns ? <CampaignProfitSlot source={campaigns} view={view} /> : null}
+            </div>
+          ) : null}
           <NetProfitSettingsPanel
             clientSlug={clientSlug}
             settings={config.settings}

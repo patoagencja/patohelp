@@ -9,6 +9,7 @@ import {
   DEFAULT_SETTINGS,
   formulaText,
   methodNotes,
+  netProfitYearAgo,
   parsePctInput,
   pctInputValue,
   storedRates,
@@ -134,4 +135,68 @@ test("coverage sentence for each situation", () => {
   assert.match(coverageText(c, 45, false), /^Sklep przesyła sprzedaż 11 produktów - wgraj plik/);
   assert.equal(coverageText(null, 45, false), "Cała sprzedaż z marżą domyślną 45%.");
   assert.match(coverageText({ ...c, detailDays: 0, productCount: 0 }, 45.5, true), /bez podziału na produkty.*45,5%/);
+});
+
+// ------------------------------------------------------------ a year ago
+
+const yaRow = (
+  date: string,
+  revenue: number | null,
+  ads: number,
+  ly: { date: string; revenue: number | null; ads: number; hasData?: boolean },
+  partial = false
+) => ({
+  date,
+  revenue,
+  partial,
+  spend: { total: ads, hasData: ads > 0 },
+  ly: { date: ly.date, revenue: ly.revenue, spend: { total: ly.ads, hasData: ly.hasData ?? ly.ads > 0 } },
+});
+
+test("a year ago: the same days, today's rates on both sides, today and one-sided days left out", () => {
+  const s = { marginPct: 50, vatPct: 0, feePct: 0, returnPct: 0 };
+  const rows = [
+    yaRow("2026-12-01", 100_000, 10_000, { date: "2025-12-01", revenue: 80_000, ads: 10_000 }),
+    yaRow("2026-12-02", 100_000, 10_000, { date: "2025-12-02", revenue: 60_000, ads: 0, hasData: true }),
+    // No sales last year that day: out of both sides.
+    yaRow("2026-12-03", 500_000, 10_000, { date: "2025-12-03", revenue: null, ads: 10_000 }),
+    // Today: out.
+    yaRow("2026-12-04", 900_000, 0, { date: "2025-12-04", revenue: 900_000, ads: 0 }, true),
+  ];
+  // The file's margin for last year's day applies there too.
+  const mixes = { "2025-12-02": { ruledRevenue: 60_000, ruledProfit: 6_000 } };
+  const r = netProfitYearAgo(rows, mixes, s);
+  assert.ok(r && r.status === "ok");
+  assert.equal(r.basis, "matched");
+  assert.equal(r.days, 2);
+  assert.equal(r.cur.net, 50_000 - 10_000 + 50_000 - 10_000);
+  assert.equal(r.ly.net, 40_000 - 10_000 + 6_000);
+  assert.equal(r.diff, 80_000 - 36_000);
+  assert.ok(Math.abs((r.pct ?? 0) - 44_000 / 36_000) < 1e-12);
+  assert.equal(r.lyFrom, "2025-12-01");
+  assert.equal(r.lyTo, "2025-12-02");
+});
+
+test("a year ago: full basis, no percent on a loss, and the honest gaps", () => {
+  const s = { marginPct: 10, vatPct: 0, feePct: 0, returnPct: 0 };
+  const full = netProfitYearAgo(
+    [yaRow("2026-12-01", 100_000, 5_000, { date: "2025-12-01", revenue: 100_000, ads: 50_000 })],
+    {},
+    s
+  );
+  assert.ok(full && full.status === "ok");
+  assert.equal(full.basis, "full");
+  assert.equal(full.ly.net, -40_000);
+  assert.equal(full.pct, null);
+  // No sales last year at all.
+  assert.deepEqual(netProfitYearAgo([yaRow("2026-12-01", 100, 5, { date: "2025-12-01", revenue: null, ads: 5 })], {}, s), {
+    status: "no-sales",
+  });
+  // Sales last year but no ad data: last year's "net" would skip the ads.
+  assert.deepEqual(netProfitYearAgo([yaRow("2026-12-01", 100, 5, { date: "2025-12-01", revenue: 100, ads: 0 })], {}, s), {
+    status: "no-ads",
+    days: 1,
+  });
+  // Not set up.
+  assert.equal(netProfitYearAgo([], {}, { ...s, marginPct: null }), null);
 });

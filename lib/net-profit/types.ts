@@ -1,4 +1,5 @@
-import type { NetProfitSettings, NetProfitView } from "./calc";
+import type { CampaignProfitResult, ProductProfitTable } from "./breakdown";
+import type { NetProfitSettings, NetProfitView, NetProfitYearAgo } from "./calc";
 import type { MatchSummary } from "./margins";
 
 /** The margins file in force, as the page shows it (its rows stay on the server). */
@@ -19,6 +20,15 @@ export interface NetProfitData {
   view: NetProfitView | null;
   /** How the file's margins meet the range's products; null when the shop sends no product split. */
   products: MatchSummary | null;
+  /** "Zysk na produktach" over the finished days; null without a split or without a product the file prices. */
+  productTable?: ProductProfitTable | null;
+  /** Against the matched days a year back; null until the default margin is set. */
+  yearAgo?: NetProfitYearAgo | null;
+  /**
+   * "Zysk netto na kampaniach": a promise on the live page (it streams in
+   * under the card), the value itself in the demo; null when not shown.
+   */
+  campaigns?: CampaignProfitResult | Promise<CampaignProfitResult | null> | null;
   config: {
     settings: NetProfitSettings;
     /** False when ecom_settings (migration 0021) isn't there: the default margin can't be kept. */

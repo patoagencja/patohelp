@@ -592,3 +592,77 @@ export function templateCsv(products: readonly string[]): string {
   if (!products.length) lines.push("Przykładowy produkt;45", "Inny produkt;38,5");
   return `${lines.join("\r\n")}\r\n`;
 }
+
+// ---------------------------------------------------------- product table
+
+/** A product with a margin of its own from the file, as the product table shows it. */
+export interface RuledProduct {
+  name: string;
+  /** Gross revenue (grosze). */
+  revenue: number;
+  marginPct: number;
+  via: MarginVia;
+}
+
+/**
+ * The products sold in `rows`, as "Zysk na produktach" needs them: those
+ * with a margin of their own from the file, most profitable first (the
+ * first `limit`; the rest summed), and what gets the default margin -
+ * products the file doesn't have and days sent without a product split.
+ * Profit here is still revenue x margin, VAT-inclusive, as in dayMixes;
+ * lib/net-profit/breakdown takes VAT off and applies the default margin.
+ */
+export interface ProductMix {
+  top: RuledProduct[];
+  /** File-margin products beyond `limit`: how many, their revenue, and revenue x margin. */
+  moreRuled: { count: number; revenue: number; profit: number } | null;
+  /** Products without a margin in the file. */
+  unmatched: { count: number; revenue: number };
+  /** Revenue of days sent as one total, without a product split. */
+  unsplit: number;
+}
+
+export function productMix(rows: readonly ProductSaleRow[], index: MarginIndex, limit = 8): ProductMix {
+  const byProduct = new Map<string, { name: string; revenue: number }>();
+  let unsplit = 0;
+  for (const r of rows) {
+    if (!r.product) {
+      unsplit += r.revenue;
+      continue;
+    }
+    const k = matchKey(r.product);
+    const hit = byProduct.get(k);
+    if (hit) hit.revenue += r.revenue;
+    else byProduct.set(k, { name: cleanName(r.product), revenue: r.revenue });
+  }
+  const ruled: RuledProduct[] = [];
+  const unmatched = { count: 0, revenue: 0 };
+  for (const p of byProduct.values()) {
+    const m = index.size ? marginFor(index, p.name) : null;
+    if (m) ruled.push({ name: p.name, revenue: p.revenue, marginPct: m.marginPct, via: m.via });
+    else {
+      unmatched.count += 1;
+      unmatched.revenue += p.revenue;
+    }
+  }
+  // Most profit first: VAT divides every row alike, so revenue x margin orders them.
+  ruled.sort(
+    (a, b) => b.revenue * b.marginPct - a.revenue * a.marginPct || b.revenue - a.revenue || a.name.localeCompare(b.name, "pl")
+  );
+  // A product whose refunds outweigh its sales is no "top" product.
+  const top = ruled.filter((p) => p.revenue > 0).slice(0, Math.max(0, limit));
+  const shown = new Set(top);
+  const more = ruled.filter((p) => !shown.has(p));
+  return {
+    top,
+    moreRuled: more.length
+      ? {
+          count: more.length,
+          revenue: more.reduce((a, p) => a + p.revenue, 0),
+          profit: more.reduce((a, p) => a + (p.revenue * p.marginPct) / 100, 0),
+        }
+      : null,
+    unmatched,
+    unsplit,
+  };
+}

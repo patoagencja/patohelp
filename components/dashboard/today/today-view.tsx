@@ -70,11 +70,14 @@ export function TodayBrief({
   brief,
   note,
   link,
+  extra,
 }: {
   brief: Brief;
   /** Where the numbers come from (lib/today briefNote). */
   note?: string | null;
   link?: { href: string; label: string } | null;
+  /** A line streamed in under the brief (shops: yesterday's net profit, TodayNetLine). */
+  extra?: ReactNode;
 }) {
   const tone = brief.tone ? TONE[brief.tone] : null;
   return (
@@ -101,6 +104,7 @@ export function TodayBrief({
           </span>
         </p>
       ) : null}
+      {extra}
       {note || link ? (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           {note ? <p className="text-xs leading-relaxed text-ink-3">{note}</p> : <span />}
@@ -116,6 +120,42 @@ export function TodayBrief({
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Yesterday's net profit under the brief (lib/today netProfitLine): one
+ * line that opens Wynik at the net profit card. A loss reads in the
+ * negative ink; the words say it too.
+ */
+export function TodayNetLine({ parts, href, loss }: { parts: readonly BriefPart[]; href: string; loss: boolean }) {
+  // The chevron rides on the last word, so it never wraps onto a line of its own.
+  const last = parts[parts.length - 1];
+  const cut = typeof last === "string" ? last.lastIndexOf(" ") : -1;
+  const lead = typeof last === "string" && cut >= 0 ? [...parts.slice(0, -1), last.slice(0, cut + 1)] : parts;
+  const tail = typeof last === "string" && cut >= 0 ? last.slice(cut + 1) : "";
+  return (
+    <Link
+      href={href}
+      className="group mt-3.5 flex items-start gap-2.5 rounded-[14px] text-[15px] leading-snug text-ink-2 tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span aria-hidden className={cn("mt-[7px] h-2 w-2 shrink-0 rounded-full", loss ? "bg-negative" : "bg-lime")} />
+      <span>
+        {lead.map((p, i) =>
+          typeof p === "string" ? (
+            p
+          ) : (
+            <span key={i} className={cn("whitespace-nowrap font-medium", loss ? "text-negative" : "text-foreground")}>
+              {p.hl}
+            </span>
+          )
+        )}
+        <span className="whitespace-nowrap">
+          {tail}
+          <ChevronRight aria-hidden className="ml-0.5 inline h-3.5 w-3.5 -translate-y-px text-ink-3 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+        </span>
+      </span>
+    </Link>
   );
 }
 

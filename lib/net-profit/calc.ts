@@ -255,6 +255,79 @@ export function buildNetProfit(
   };
 }
 
+// ------------------------------------------------------------ a year ago
+
+/** One day of the Wynik table with its matched day a year back (lib/daily-net/calc NetRow), as the comparison reads it. */
+export interface YearAgoRow {
+  date: string;
+  revenue: number | null;
+  partial: boolean;
+  spend: { total: number; hasData: boolean };
+  ly: { date: string; revenue: number | null; spend: { total: number; hasData: boolean } };
+}
+
+export type NetProfitYearAgo =
+  | {
+      status: "ok";
+      /** "full": every day with sales this year has its match; "matched": only days with sales in both years. */
+      basis: "full" | "matched";
+      /** Days compared (sales in both years). */
+      days: number;
+      cur: ProfitTotals;
+      ly: ProfitTotals;
+      /** cur.net - ly.net. */
+      diff: number;
+      /** diff / ly.net; null unless last year's net is above zero. */
+      pct: number | null;
+      /** First and last matched day last year. */
+      lyFrom: string;
+      lyTo: string;
+    }
+  /** No sales from last year in the panel. */
+  | { status: "no-sales" }
+  /** Sales last year, but no ad costs: last year's "net" would leave the ads out. */
+  | { status: "no-ads"; days: number };
+
+/**
+ * This period's net profit against the matched days a year back (the
+ * table's "Rok temu" days), with today's margins and rates on both sides -
+ * the point is what changed in the business, not in the settings. Only
+ * days with shop sales in both years are compared (as the KPI tiles do), so
+ * a shop history that starts mid-period doesn't read as growth. Null until
+ * the default margin is set.
+ */
+export function netProfitYearAgo(
+  rows: readonly YearAgoRow[],
+  mixes: Readonly<Record<string, ProfitMix | undefined>>,
+  settings: NetProfitSettings
+): NetProfitYearAgo | null {
+  if (settings.marginPct === null || !(settings.marginPct > 0)) return null;
+  const s = { ...settings, marginPct: settings.marginPct };
+  const done = rows.filter((r) => !r.partial);
+  const both = done.filter((r) => r.revenue !== null && r.ly.revenue !== null);
+  if (both.length === 0) return { status: "no-sales" };
+  // A day with no ad rows last year may simply have had no ads; but no ad
+  // data on any of the days means the costs aren't in the panel at all.
+  if (!both.some((r) => r.ly.spend.hasData)) return { status: "no-ads", days: both.length };
+  const cur = sumProfits(both.map((r) => dayProfit(r.revenue ?? 0, r.spend.total, mixes[r.date], s)));
+  const ly = sumProfits(both.map((r) => dayProfit(r.ly.revenue ?? 0, r.ly.spend.total, mixes[r.ly.date], s)));
+  const curDays = done.filter((r) => r.revenue !== null).length;
+  const lyDays = done.filter((r) => r.ly.revenue !== null).length;
+  const lyDates = both.map((r) => r.ly.date).sort();
+  const diff = cur.net - ly.net;
+  return {
+    status: "ok",
+    basis: both.length === curDays && both.length === lyDays ? "full" : "matched",
+    days: both.length,
+    cur,
+    ly,
+    diff,
+    pct: ly.net > 0 ? diff / ly.net : null,
+    lyFrom: lyDates[0],
+    lyTo: lyDates[lyDates.length - 1],
+  };
+}
+
 // ------------------------------------------------------------------ words
 
 /** "1,5%" / "23%" */
