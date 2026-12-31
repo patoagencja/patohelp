@@ -1,8 +1,9 @@
 # Lista pomysłów do panelu
 
 Codziennie w nocy Claude bierze pierwszy punkt z „Do zrobienia”, robi go,
-sprawdza testami, przegląda wygląd na zrzutach ekranu i wystawia PR do
-akceptacji. Na produkcję wchodzi dopiero po kliknięciu „Merge”. Claude robi
+sprawdza testami, przegląda wygląd na zrzutach ekranu i - gdy wszystko
+przejdzie - wdraża od razu na produkcję (decyzja właściciela z 31.12.2026).
+Rano przychodzi powiadomienie, co weszło. Claude robi
 TYLKO to, co jest w „Do zrobienia”. Gdy ta sekcja jest pusta, dopisuje
 pomysły do „Pomysłów” i niczego nie wdraża. Plan i uzasadnienie:
 `docs/roadmap-asystent.md`.
