@@ -254,6 +254,46 @@ describe("rejected ads", () => {
     assert.equal(a.severity, "medium");
   });
 
+  test("Meta: an old, ignored rejection doesn't lend its day to a new one", () => {
+    // since.ads was set on 5.11 by an ad of a campaign that has long
+    // stopped (still listed, ignored here); a new ad was rejected on 29.12
+    // (Warsaw: 00:30) in a campaign that spends. The card - and the
+    // e-mail dedupe keyed on its day - must start at the new rejection.
+    const [a] = run(
+      [
+        snap(
+          "meta_ads",
+          [
+            entry({
+              ads: [
+                ad({ adId: "old1", campaignId: "dead", campaignName: "Lipa | Lato", updatedAt: "2026-11-05T10:00:00+0000" }),
+                ad({ adId: "new1", updatedAt: "2026-12-28T23:30:00+0000" }),
+              ],
+            }),
+          ],
+          { ads: "2026-11-05" }
+        ),
+      ],
+      [["meta_ads|120200000000000001", 40_000, 90_000]]
+    );
+    assert.equal(a.title, "Meta odrzuciła 1 reklamę");
+    assert.equal(a.since, "2026-12-29");
+    assert.equal(a.sinceLabel, "od wczoraj");
+  });
+
+  test("a rejection that keeps counting keeps its first day", () => {
+    const [a] = run(
+      [snap("meta_ads", [entry({ ads: [ad({ updatedAt: "2026-12-01T10:00:00+0000" })] })], { ads: "2026-12-03" })],
+      [["meta_ads|120200000000000001", 40_000, 90_000]]
+    );
+    assert.equal(a.since, "2026-12-03");
+    // Google gives no update time: the stored day stands.
+    const [g] = run(
+      [snap("google_ads", [entry({ accountId: "1234567890", ads: [ad({ updatedAt: null })] })], { ads: "2026-11-05" })]
+    );
+    assert.equal(g.since, "2026-11-05");
+  });
+
   test("Google: enabled ads only by the query, so no spend needed to count", () => {
     const [a] = run([
       snap("google_ads", [

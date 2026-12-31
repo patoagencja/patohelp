@@ -105,6 +105,19 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
 }
 
+const WARSAW_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Warsaw",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** The Warsaw calendar day of a timestamp ("2026-12-29T08:00:00+0000"), or null. */
+function warsawDayOf(iso: string | null | undefined): string | null {
+  const t = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isFinite(t) ? WARSAW_DAY.format(t) : null;
+}
+
 /** "od dziś", "od wczoraj", "od 28.12". */
 export function sinceLabel(since: string, today: string): string {
   if (since >= today) return "od dziś";
@@ -357,7 +370,19 @@ function adsAlert(
       return `reklama ${h.ad.adId}${name} (konto ${h.accountId}${camp}) ${h.ad.status}${why}`;
     });
   const rest = hits.length + more - listed.length;
-  const day = since && since <= input.today ? since : input.today;
+  // since.ads stays put while ANY problem ad is listed - and Meta keeps
+  // listing rejected ads of campaigns that stopped long ago (until 90 days
+  // after their last update), which this card ignores. A new rejection
+  // weeks later would inherit that old day, and notify-alerts would take an
+  // e-mail about an earlier problem as "already told". The ads that count
+  // here were rejected no earlier than their oldest update, so the day
+  // moves up to that (ads without an update time keep the stored day).
+  const stored = since && since <= input.today ? since : input.today;
+  const updated = hits.map((h) => warsawDayOf(h.ad.updatedAt));
+  const floor = updated.every((d): d is string => d !== null)
+    ? updated.reduce((a, b) => (b < a ? b : a))
+    : null;
+  const day = floor && floor > stored && floor <= input.today ? floor : stored;
   return {
     id: `ads-${platform}`,
     kind: "ads",
