@@ -324,6 +324,48 @@ export interface NetProfitDays {
   byDate: Record<string, DayProfit>;
 }
 
+/** The synced side of a short net-profit window (JSON-safe: it is cached). */
+interface NetDays {
+  /** False until the shop sales migration (0038) has run. */
+  available: boolean;
+  /** Shop revenue per day, grosze (only days the shop reported). */
+  revenue: Record<string, number>;
+  /** Integration spend per day and channel, grosze (only days with rows). */
+  api: Record<string, Partial<Record<ApiChannel, number>>>;
+  /** The shop's rows, for the per-product margins (dayMixes). */
+  rows: ProductSaleRow[];
+}
+
+/**
+ * The shop's own sales and the integrations' spend over [start, end],
+ * cached per sync stamp and shop push like Wynik's own read: Dziś asks for
+ * yesterday on every view, the Monday e-mail for two weeks. Only synced
+ * data goes in; the settings and hand-entered costs are read live.
+ */
+function readNetDays(clientId: string, start: string, end: string): Promise<NetDays> {
+  return shopPushStamp(clientId).then((shopStamp) =>
+    syncCached("net-days-v1", clientId, [start, end, shopStamp], async () => {
+      const [shop, ads] = await Promise.all([
+        getShopSales(clientId, start, end),
+        getAdsDayTotals(createAdminClient(), clientId, start, end),
+      ]);
+      const revenue: NetDays["revenue"] = {};
+      for (const d of shop.days) revenue[d.date] = d.revenue;
+      const api: NetDays["api"] = {};
+      for (const r of ads) {
+        const channel = PROVIDER_CHANNEL[r.provider];
+        if (channel) (api[r.date] ??= {})[channel] = r.spend;
+      }
+      return {
+        available: shop.available,
+        revenue,
+        api,
+        rows: shop.rows.map((r) => ({ date: r.date, product: r.product, revenue: r.revenue })),
+      };
+    })
+  );
+}
+
 /**
  * Net profit per day over [start, end] for the weekly e-mail and Dziś, the
  * Wynik page's model on a short window: the shop's own sales, every ad
@@ -334,31 +376,20 @@ export interface NetProfitDays {
  */
 export async function loadNetProfitDays(clientId: string, start: string, end: string): Promise<NetProfitDays | null> {
   const admin = createAdminClient();
+  // Settings first: most shops haven't set a margin, and then nothing else is read.
   const config = await readNetProfitConfig(admin, clientId);
   if (!config.storeOk || config.settings.marginPct === null) return null;
   const window = [{ start, end }];
-  const [shop, ads, manual] = await Promise.all([
-    getShopSales(clientId, start, end),
-    getAdsDayTotals(admin, clientId, start, end),
+  const [shop, manual] = await Promise.all([
+    readNetDays(clientId, start, end),
     // Hand-entered costs are a part of the ads; without them the figure would be too high.
+    // Read live: people edit them.
     getManualCosts(clientId, window),
   ]);
   if (!shop.available) return null;
-  const revenue: Record<string, number> = {};
-  for (const d of shop.days) revenue[d.date] = d.revenue;
-  const api: Record<string, Partial<Record<ApiChannel, number>>> = {};
-  for (const r of ads) {
-    const channel = PROVIDER_CHANNEL[r.provider];
-    if (channel) (api[r.date] ??= {})[channel] = r.spend;
-  }
-  const days = mergeDayInputs(revenue, api, manual.values);
+  const days = mergeDayInputs(shop.revenue, shop.api, manual.values);
   const rules = config.margins?.rules ?? [];
-  const mixes = rules.length
-    ? dayMixes(
-        shop.rows.map((r) => ({ date: r.date, product: r.product, revenue: r.revenue })),
-        buildMarginIndex(rules)
-      )
-    : {};
+  const mixes = rules.length ? dayMixes(shop.rows, buildMarginIndex(rules)) : {};
   const rows = datesBetween(start, end).map((date) => {
     const side = sideOf(date, days);
     return { date, revenue: side.revenue, ads: side.spend.total, partial: false };

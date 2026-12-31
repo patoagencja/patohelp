@@ -5,7 +5,7 @@ import { budgetForView } from "@/lib/season/budget-view";
 import type { SeasonBudget } from "@/lib/season/budget";
 import { seasonState } from "@/lib/season/config";
 import { getClientSeason, getClientSeasonBudget, loadSeasonView, shopPushStamp } from "@/lib/season/load";
-import { getShopSales } from "@/lib/shop/sales";
+import { getShopDayTotals, getShopSales } from "@/lib/shop/sales";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { topBy, type ShopDay } from "./brief";
@@ -27,7 +27,8 @@ import { topBy, type ShopDay } from "./brief";
 export async function loadShopDays(clientId: string, start: string, end: string): Promise<ShopDay[] | null> {
   const stamp = await shopPushStamp(clientId);
   return syncCached("today-shop-days", clientId, [start, end, stamp], async () => {
-    const sales = await getShopSales(clientId, start, end);
+    // Day totals only: three columns a row, no per-product rows kept.
+    const sales = await getShopDayTotals(clientId, start, end);
     if (!sales.available) return null;
     return sales.days.map((d) => ({ date: d.date, revenue: d.revenue, orders: d.orders }));
   });
