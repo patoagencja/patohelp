@@ -37,11 +37,11 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## W toku
 
-- Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił. (w toku: sesja główna, krok 1, 31.12)
 
 
 ## Zrobione
 
+- Reklamy na produkty bez stanu, krok 1: Merchant Center przez konto serwisowe, alert z kosztem reklam na niedostępne lub odrzucone produkty, pole ID Merchant Center w ustawieniach (31.12.2026; wymaga kroków właściciela).
 - „Zapytaj nas”: pytanie z kafelka, wykresu, kampanii albo alertu trafia mailem do agencji z linkiem do tego miejsca; lista „Pytania klientów” z „Odpisaliśmy” na /clients i „Twoje pytania” u klienta (31.12.2026; wymaga SQL 0052).
 - Akceptacja kreacji, krok 2: „Wyślij poprawioną wersję” (wersje z historią komentarzy), mail do klienta o nowym zestawie i przypomnienie po N dniach, akceptacja całego zestawu naraz, sprzątanie osieroconych plików w Storage. (31.12.2026; wymaga SQL 0053)
 - Zysk netto, krok 2: zysk na produktach i (szacunkowo) na kampaniach, porównanie z rokiem temu, linijka w mailu tygodniowym i w „Dziś” (31.12.2026). Do zrobienia później: mieszanka marż z GA4, gdy sklep nie przysyła produktów.
