@@ -41,13 +41,13 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 ## W toku
 
 - Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”. (w toku: sesja główna, 31.12)
-- Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR. (w toku: sesja główna, 31.12)
 - Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy). (w toku: sesja główna, 31.12)
 - Zysk netto (dzielić na kroki, krok 1: marże z CSV i zysk na dzień): koszty produktów (marża na produkt lub kategorię, import z CSV), zwroty i prowizje płatności - ile naprawdę zostaje dziennie, na kampanię i na produkt. (w toku: sesja główna, 31.12)
 
 
 ## Zrobione
 
+- Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR. (31.12.2026; wymaga SQL 0051)
 - Kalendarz, krok 2: „Rok temu” na kartach wydarzeń z najbliższych 3 miesięcy - sprzedaż (sklepy) albo ruch na stronie, najlepszy dzień, wydatki i koszt kliknięcia na tle zwykłego dnia przed okazją, z zapisanych danych klienta. Pojawia się, gdy mamy dane z zeszłorocznej edycji. (31.12.2026)
 - MER i „co mówią platformy vs sklep” na Przeglądzie sklepu. (31.12.2026)
 - Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji). (31.12.2026)
