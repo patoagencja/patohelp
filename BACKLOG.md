@@ -41,12 +41,12 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Akceptacja kreacji, krok 2: „Wyślij poprawioną wersję” (wersje z historią komentarzy), mail do klienta o nowym zestawie i przypomnienie po N dniach, akceptacja całego zestawu naraz, sprzątanie osieroconych plików w Storage. (w toku: sesja główna, 31.12)
 - Zysk netto, krok 2: zysk netto na kampanię i na produkt, porównanie z rokiem temu, mieszanka marż z GA4 gdy sklep nie przysyła produktów, zysk netto w mailu tygodniowym i w „Dziś”. (w toku: sesja główna, 31.12)
 - „Zapytaj nas” przy każdym kafelku, wykresie i kampanii: klient wpisuje pytanie („czemu w środę spadło?”), a ono trafia mailem do opiekuna z agencji, z linkiem do tego miejsca w panelu i wybranym zakresem dat. W panelu agencji lista pytań z odpowiedzią „odpisaliśmy”. (w toku: sesja główna, 31.12)
-- Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”. (w toku: sesja główna, 31.12)
-- Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy). (w toku: sesja główna, 31.12)
 
 
 ## Zrobione
 
+- Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”. (31.12.2026)
+- Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy). (31.12.2026)
 - Zysk netto, krok 1: marża domyślna lub z CSV per produkt/kategoria, VAT, prowizje i zwroty; karta „Zysk netto” i kolumna w tabeli na stronie Wynik (31.12.2026).
 - Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR. (31.12.2026; wymaga SQL 0051)
 - Kalendarz, krok 2: „Rok temu” na kartach wydarzeń z najbliższych 3 miesięcy - sprzedaż (sklepy) albo ruch na stronie, najlepszy dzień, wydatki i koszt kliknięcia na tle zwykłego dnia przed okazją, z zapisanych danych klienta. Pojawia się, gdy mamy dane z zeszłorocznej edycji. (31.12.2026)
