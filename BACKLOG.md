@@ -1,9 +1,11 @@
 # Lista pomysłów do panelu
 
-Co poniedziałek rano Claude bierze pierwszy punkt z „Do zrobienia”, robi go,
-sprawdza testami i wystawia PR do akceptacji. Na produkcję wchodzi dopiero po
-kliknięciu „Merge”. Claude robi TYLKO to, co jest w „Do zrobienia” — gdy ta
-sekcja jest pusta, nic nie zmienia.
+Codziennie w nocy Claude bierze pierwszy punkt z „Do zrobienia”, robi go,
+sprawdza testami, przegląda wygląd na zrzutach ekranu i wystawia PR do
+akceptacji. Na produkcję wchodzi dopiero po kliknięciu „Merge”. Claude robi
+TYLKO to, co jest w „Do zrobienia”. Gdy ta sekcja jest pusta, dopisuje
+pomysły do „Pomysłów” i niczego nie wdraża. Plan i uzasadnienie:
+`docs/roadmap-asystent.md`.
 
 Żeby coś zrobić: przenieś punkt z „Pomysłów” do „Do zrobienia” (albo dopisz
 własny jednym zdaniem). Kolejność w „Do zrobienia” = kolejność robienia.
@@ -13,24 +15,30 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Do zrobienia
 
+- Kalendarz marketingowy, krok 1: wydarzenia PL na 12 miesięcy z fazami (przygotowanie, rozgrzewka, start, szczyt, ostatni dzień dostawy) i odliczaniem; nowa zakładka „Kalendarz”; branże klienta do filtrowania (specyfikacja: docs/roadmap-asystent.md, sekcja 3).
+- Kalendarz, krok 2: „rok temu w tym okresie” przy każdym wydarzeniu, z danych klienta (sprzedaż albo ruch, wydatki, najlepszy dzień, CPC).
+- Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”.
+- Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR.
+- Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy).
+- „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem.
+- Wypalone kreacje: alert, gdy częstotliwość rośnie, a klikalność spada przez 3-5 dni.
+- Skoki kosztów: alert, gdy CPC lub CPM nagle rośnie o 40%+ przy podobnym ruchu (na tle tego samego dnia tygodnia).
+- „Gdzie przepalamy budżet” na stronie Reklamy, razem z propozycją „przenieś ok. X zł dziennie z A do B”.
+- „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu.
+- MER i „co mówią platformy vs sklep” na Przeglądzie sklepu.
+- Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji).
+- Pilne powiadomienia push w zainstalowanej aplikacji (zamówienia spadły do zera, strona nie działa, skok wydatków).
+
 
 ## Pomysły (do wyboru)
 
 - Asystent w telefonie, krok 2: poranne powiadomienie push ok. 8:00 ze skrótem dnia i najpilniejszym alertem (powiadomienia web push w zainstalowanej aplikacji, przełącznik „Powiadomienia”).
-- Asystent w telefonie: natychmiastowy push przy pilnych alertach (skok wydatków, zamówienia spadły do zera, strona nie odpowiada).
 - Asystent w telefonie: zainstalowana aplikacja sklepu otwiera się od razu na „Dziś”.
 - Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”.
 - Asystent w telefonie: wieczorne podsumowanie dnia (push albo Telegram): „dziś 14 200 zł, najlepszy produkt…”.
-- „Co nowego od Twojej ostatniej wizyty”: kiedy klient wraca do panelu po kilku dniach, na górze Przeglądu krótki pasek: ile wydano i ile było kliknięć/wizyt od jego ostatniej wizyty, nowe rekordy, nowe i zamknięte alerty. Zapamiętywać datę ostatniej wizyty per użytkownik. Znika po kliknięciu „OK”.
 - „Zapytaj nas” przy każdym kafelku, wykresie i kampanii: klient wpisuje pytanie („czemu w środę spadło?”), a ono trafia mailem do opiekuna z agencji, z linkiem do tego miejsca w panelu i wybranym zakresem dat. W panelu agencji lista pytań z odpowiedzią „odpisaliśmy”.
-- „Gdzie przepalamy budżet”: na stronie Reklamy krótka lista kampanii i zestawów reklam, które w wybranym okresie wydały sporo, a dały wyraźnie gorszy wynik niż średnia klienta (drogie kliknięcie, niska klikalność), z prostym zdaniem „co z tym robimy”. Liczone z danych, które już są, bez AI. Dla klientów wizerunkowych tylko kliknięcia i ruch, bez sprzedaży.
 - (Większe, na kilka tygodni) Akceptacja nowych kreacji w panelu: agencja wrzuca projekty reklam, klient ogląda je w zakładce „Do akceptacji” i klika „Akceptuję” albo dopisuje uwagi. Pliki w Supabase Storage, powiadomienie mailem do agencji. Zrobić w kilku małych PR-ach.
 - Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
-- „Ile naprawdę zarabiasz”: na Przeglądzie sklepu jedna liczba MER (sprzedaż sklepu / wszystkie reklamy) i zestawienie „co mówią platformy vs sklep” - np. Meta i Google razem przypisują sobie 140% zamówień, które sklep naprawdę miał. Z danych, które już są.
-- Przesunięcia budżetu: do „Gdzie przepalamy budżet” dopisać konkretną propozycję „przenieś ok. X zł dziennie z kampanii A do B”, wyliczoną z wyników obu kampanii (bez AI).
-- „Dlaczego spadło?”: przy spadku sprzedaży lub ruchu jedna karta, która sama sprawdza zwykłe przyczyny (strona, koszyk, piksel, wstrzymane kampanie, budżet, droższe wyświetlenia, gorsza klikalność, rosnąca częstotliwość) i pisze „najpewniej: …” z dowodem.
-- Wypalone kreacje: alert, gdy reklama Meta się „wypala” (częstotliwość rośnie, a klikalność spada przez kilka dni), z podpowiedzią „czas na nową kreację”.
-- Problemy kont reklamowych: alert po polsku o odrzuconych reklamach, zablokowanym koncie albo nieudanej płatności i o kampaniach ograniczonych budżetem („tracisz ok. X kliknięć dziennie”).
 - (Większe) Zysk netto: koszty produktów (marża na produkt lub kategorię, import z CSV), zwroty i prowizje płatności - ile naprawdę zostaje dziennie, na kampanię i na produkt.
 - (Większe) Allegro: sprzedaż i Allegro Ads w panelu obok Mety i Google, a także gotowe połączenia z IdoSell, Shoperem i WooCommerce zamiast samego API/CSV.
 - (Większe) Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił.
