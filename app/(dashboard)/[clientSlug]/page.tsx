@@ -30,6 +30,7 @@ import {
 } from "@/components/dashboard/records-section";
 import { SectionBoundary } from "@/components/dashboard/section-boundary";
 import { SeasonOverviewCard } from "@/components/dashboard/season/season-overview-card";
+import { SinceLastVisit } from "@/components/dashboard/since-last-visit";
 import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import type { Anomaly } from "@/lib/alerts/anomalies";
 import { getCurrentAlerts } from "@/lib/alerts/current";
@@ -190,6 +191,17 @@ export default async function OverviewPage({
       />
       {/* The top bar names the page; the heading stays for screen readers. */}
       <h1 className="sr-only">Przegląd - {client.name}</h1>
+
+      {/* "Co nowego od Twojej ostatniej wizyty" after a 2+ day gap (streams in). */}
+      <SectionBoundary name="overview/since-last-visit">
+        <SinceLastVisit
+          clientId={client.id}
+          clientSlug={params.clientSlug}
+          ecommerce={isEcommerce}
+          viewer={viewerPromise}
+          alerts={anomaliesPromise}
+        />
+      </SectionBoundary>
 
       {/* "Prezentuj" opens on these story slides (hidden otherwise). */}
       <PresentStory

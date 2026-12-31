@@ -16,6 +16,12 @@ export interface Viewer {
   userId: string | null;
   email: string | null;
   isAgency: boolean;
+  /**
+   * The user's own auth metadata, fresh from getUser() (not the cookie's
+   * copy). Holds per-user conveniences such as the last-visit log
+   * (lib/visits). The user can edit it, so never base access on it.
+   */
+  userMetadata?: Record<string, unknown> | null;
 }
 
 /** `sub` of a Supabase access token, unverified (see getViewer). */
@@ -59,6 +65,7 @@ export const getViewer = cache(async (): Promise<Viewer> => {
     userId: user.id,
     email: user.email ?? null,
     isAgency: profile ? isAgencyUser(profile.role as UserRole) : false,
+    userMetadata: (user.user_metadata as Record<string, unknown> | undefined) ?? null,
   };
 });
 
