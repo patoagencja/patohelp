@@ -175,9 +175,7 @@ export default async function SprzedazPage({
   // chart, plan, products, details. Everything else sits behind one click.
   return (
     <div className="min-w-0 space-y-8 p-4 sm:p-6">
-      <div className="space-y-5">
-        {/* Sprzedaż | Wynik dzień po dniu, as Reklamy has Kampanie | Kreacje. */}
-        <SalesSectionTabs base={`/${params.clientSlug}`} active="sprzedaz" />
+      <div className="space-y-6 sm:space-y-7">
         <PageHeader
           eyebrow={<span className="kick">Sklep · {data.rangeLabel}</span>}
           title="Sprzedaż"
@@ -190,6 +188,8 @@ export default async function SprzedazPage({
             />
           }
         />
+        {/* Sprzedaż | Wynik dzień po dniu, as Reklamy has Kampanie | Kreacje. */}
+        <SalesSectionTabs base={`/${params.clientSlug}`} active="sprzedaz" />
       </div>
 
       {/* Seasonal shops: the season page holds the shop's own sales and the

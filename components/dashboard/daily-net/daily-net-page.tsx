@@ -101,14 +101,14 @@ export function DailyNetPageView({
 
   return (
     <div className={cn("min-w-0 space-y-8", padded && "px-4 py-6 sm:px-6 md:py-8")}>
-      <div className="space-y-5">
-        <SalesSectionTabs base={base} active="wynik" />
+      <div className="space-y-6 sm:space-y-7">
         <PageHeader
           eyebrow={<span className="kick">Sklep · {range.label}</span>}
           title="Wynik dzień po dniu"
           description="Przychód sklepu minus wszystkie reklamy - ile zostaje każdego dnia i jak to wygląda na tle zeszłego roku."
           actions={<NetRangeControl path={path} range={range} mode={mode} seasonal={seasonal} />}
         />
+        <SalesSectionTabs base={base} active="wynik" />
       </div>
 
       {noShop ? (

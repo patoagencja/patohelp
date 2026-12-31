@@ -42,8 +42,7 @@ export default async function DemoSprzedazPage({
   // then everything else behind one "Pokaż szczegóły".
   return (
     <div className="min-w-0 space-y-8">
-      <div className="space-y-5">
-        <SalesSectionTabs base="/demo-full" active="sprzedaz" />
+      <div className="space-y-6 sm:space-y-7">
         <PageHeader
           eyebrow={<span className="kick">Sklep · {d.rangeLabel}</span>}
           title="Sprzedaż"
@@ -52,6 +51,7 @@ export default async function DemoSprzedazPage({
             <DateRangePicker value={range} customFrom={custom?.start} customTo={custom?.end} />
           }
         />
+        <SalesSectionTabs base="/demo-full" active="sprzedaz" />
       </div>
 
       <EcommerceKpis
