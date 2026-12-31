@@ -4,7 +4,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 
 import { encodeMaskPng, maskInk, silhouetteMask, svgMarkSource, type BrandMark } from "@/lib/branding/brand-mark";
 import { decodePng } from "@/lib/branding/logo-look";
-import { inflate, readImageBytes, urlTag } from "@/lib/branding/logo-look-fetch";
+import { inflate, readImageBytes, retryImageNow, urlTag } from "@/lib/branding/logo-look-fetch";
 
 // SERVER ONLY. The client's mark for the background watermark (lib/branding/
 // brand-mark.ts): their app icon, else their logo, read once through the
@@ -86,7 +86,10 @@ export const getBrandMark = cache(
 
 /** After a save: forget the old silhouette and build the new one now. Never throws. */
 export async function refreshBrandMark(iconUrl: string | null, logoUrl: string | null): Promise<void> {
-  for (const url of remote([iconUrl, logoUrl])) revalidateTag(urlTag("brand-mark", url));
+  for (const url of remote([iconUrl, logoUrl])) {
+    retryImageNow(url);
+    revalidateTag(urlTag("brand-mark", url));
+  }
   try {
     await cachedMark(iconUrl, logoUrl);
   } catch {

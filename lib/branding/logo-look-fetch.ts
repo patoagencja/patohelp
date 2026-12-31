@@ -2,6 +2,7 @@ import zlib from "node:zlib";
 import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 
+import { createBackoff } from "@/lib/branding/backoff";
 import { safeGet } from "@/lib/branding/fetch";
 import { classifyLogoBytes, type LogoLook } from "@/lib/branding/logo-look";
 
@@ -22,6 +23,23 @@ export const inflate = (data: Uint8Array, maxOutputLength: number) =>
 
 /** Thrown for "couldn't reach it right now": not cached, tried again later. */
 class TransientLogoError extends Error {}
+
+/**
+ * "Later" means after this: a miss isn't cached, so without it a hanging
+ * host cost every page view a new fetch and the layout its whole budget.
+ */
+const TRANSIENT_BACKOFF_MS = 5 * 60_000;
+const transient = createBackoff(TRANSIENT_BACKOFF_MS);
+
+function transientFailure(url: string, reason: string): TransientLogoError {
+  transient.note(url);
+  return new TransientLogoError(reason);
+}
+
+/** An explicit read (the agency saving or previewing) tries a held-off host now. */
+export function retryImageNow(url: string | null | undefined): void {
+  if (url) transient.clear(url);
+}
 
 function dataUriBytes(url: string): Uint8Array | null {
   const m = /^data:image\/[a-z0-9.+-]+(?:;charset=[\w-]+)?(;base64)?,([\s\S]*)$/i.exec(url);
@@ -49,6 +67,7 @@ export async function readImageBytes(url: string): Promise<Uint8Array | null> {
     return null;
   }
   if (parsed.protocol !== "https:") return null;
+  if (transient.blocked(url)) throw new TransientLogoError("backoff");
   let res;
   try {
     res = await safeGet(parsed, {
@@ -59,9 +78,9 @@ export async function readImageBytes(url: string): Promise<Uint8Array | null> {
     const code = (err as { code?: string }).code;
     // A blocked or non-existent host won't come back: remember "unknown".
     if (code === "blocked_host" || code === "dns" || code === "invalid_url") return null;
-    throw new TransientLogoError(code ?? "network");
+    throw transientFailure(url, code ?? "network");
   }
-  if (res.status >= 500 || res.status === 429) throw new TransientLogoError(`http ${res.status}`);
+  if (res.status >= 500 || res.status === 429) throw transientFailure(url, `http ${res.status}`);
   if (res.status !== 200 || res.truncated) return null;
   return new Uint8Array(res.body.buffer, res.body.byteOffset, res.body.byteLength);
 }
@@ -113,6 +132,7 @@ export const getLogoLook = cache(async (url: string | null | undefined, budgetMs
  */
 export async function refreshLogoLook(url: string | null): Promise<LogoLook | null> {
   if (!url) return null;
+  retryImageNow(url);
   if (!url.startsWith("data:")) revalidateTag(tagFor(url));
   try {
     return await cachedLook(url);
@@ -123,6 +143,7 @@ export async function refreshLogoLook(url: string | null): Promise<LogoLook | nu
 
 /** One uncached read for the settings preview (agency action). */
 export async function previewLogoLook(url: string): Promise<LogoLook | null> {
+  retryImageNow(url);
   try {
     return await readLogo(url);
   } catch {
