@@ -35,7 +35,11 @@ function demoOwnEvents(today: string): CustomEvent[] {
   ];
 }
 
-export default function DemoCalendarPage({ searchParams }: { searchParams: { branze?: string | string[] } }) {
+export default function DemoCalendarPage({
+  searchParams,
+}: {
+  searchParams: { branze?: string | string[]; plan?: string | string[] };
+}) {
   const today = formatInTimeZone(new Date(), "Europe/Warsaw", "yyyy-MM-dd");
   const picked = parseBranches(searchParams.branze);
   const own = demoOwnEvents(today);
@@ -47,6 +51,7 @@ export default function DemoCalendarPage({ searchParams }: { searchParams: { bra
       picked={picked}
       showDelivery
       custom={{ byId: customByOccurrenceId(own), manage: null }}
+      openPlan={typeof searchParams.plan === "string" ? searchParams.plan : null}
     />
   );
 }

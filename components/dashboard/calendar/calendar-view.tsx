@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CalendarDays, ExternalLink, Truck } from "lucide-react";
 
 import { CustomEventEditButton, CustomEventsHeaderAction } from "@/components/dashboard/calendar/custom-events";
+import { PromotionPlan } from "@/components/dashboard/calendar/promotion-plan";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import type { CustomEvent } from "@/lib/calendar/custom";
@@ -20,12 +21,20 @@ import {
   type Occurrence,
 } from "@/lib/calendar/events";
 import type { YearAgo } from "@/lib/calendar/year-ago";
+import { occasionKey } from "@/lib/calendar/plan";
 import { cn } from "@/lib/utils";
 
 import { YearAgoLine } from "./year-ago-line";
 
 /** Beyond this, an occasion gets one line instead of a card. */
 export const DETAIL_DAYS = 90;
+
+/**
+ * Two columns of cards, rows aligned (each card's plan line at its bottom)
+ * - until a plan is open: then every card keeps its own height, so the
+ * neighbour of a long checklist doesn't stretch into an empty panel.
+ */
+const CARD_GRID = "grid gap-4 lg:grid-cols-2 [&:has(details[open])]:items-start";
 
 const SIZE_LABEL: Record<EventSize, string> = {
   duze: "Duża okazja",
@@ -54,17 +63,20 @@ export function CalendarView({
   showDelivery,
   yearAgo = {},
   custom,
+  openPlan = null,
 }: {
   base: string;
   today: string;
   events: Occurrence[];
   picked: Branch[];
-  /** Shops only: the last delivery day matters when you ship goods. */
+  /** Shops only: the last delivery day matters when you ship goods (and the full promotion plan). */
   showDelivery: boolean;
   /** Last year's edition per `${id}-${day}` (lib/calendar/year-ago); absent while it loads. */
   yearAgo?: Record<string, YearAgo>;
   /** The client's own events (step 4); absent = built-in occasions only. */
   custom?: CalendarCustom;
+  /** The occasion whose plan opens (?plan=, lib/calendar/plan occasionKey). */
+  openPlan?: string | null;
 }) {
   const withState = events.map((occ) => ({ occ, cd: countdown(occ, today) }));
   // "Now": occasions running or already in one of their phases.
@@ -110,7 +122,7 @@ export function CalendarView({
       {now.length > 0 ? (
         <section aria-labelledby="kal-teraz" className="space-y-4">
           <SectionTitle id="kal-teraz" title="Teraz" count={now.length} />
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={CARD_GRID}>
             {now.map(({ occ, cd }) => (
               <EventCard
                 key={`${occ.id}-${occ.day}`}
@@ -121,6 +133,7 @@ export function CalendarView({
                 yearAgo={yearAgo[`${occ.id}-${occ.day}`]}
                 own={own(occ)}
                 manageSlug={manage?.clientSlug ?? null}
+                planOpen={openPlan === occasionKey(occ)}
               />
             ))}
           </div>
@@ -130,7 +143,7 @@ export function CalendarView({
       {months.map((m) => (
         <section key={m.key} aria-labelledby={`kal-${m.key}`} className="space-y-4">
           <SectionTitle id={`kal-${m.key}`} title={m.title} count={m.items.length} />
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className={CARD_GRID}>
             {m.items.map(({ occ, cd }) => (
               <EventCard
                 key={`${occ.id}-${occ.day}`}
@@ -141,6 +154,7 @@ export function CalendarView({
                 yearAgo={yearAgo[`${occ.id}-${occ.day}`]}
                 own={own(occ)}
                 manageSlug={manage?.clientSlug ?? null}
+                planOpen={openPlan === occasionKey(occ)}
               />
             ))}
           </div>
@@ -284,6 +298,7 @@ function EventCard({
   yearAgo,
   own,
   manageSlug,
+  planOpen,
 }: {
   occ: Occurrence;
   cd: Countdown;
@@ -294,6 +309,7 @@ function EventCard({
   own?: CustomEvent;
   /** Agency: the slug to edit `own` under; null = read-only. */
   manageSlug: string | null;
+  planOpen: boolean;
 }) {
   const status = statusLine(cd);
   const activeKey = cd.state === "faza" ? cd.phase.key : cd.state === "trwa" ? "szczyt" : null;
@@ -301,7 +317,7 @@ function EventCard({
   const cutoff = showDelivery && occ.deliveryCutoff && occ.deliveryCutoff >= today ? occ.deliveryCutoff : null;
 
   return (
-    <article className="glass flex flex-col rounded-card p-[22px]">
+    <article id={`okazja-${occasionKey(occ)}`} className="glass flex scroll-mt-24 flex-col rounded-card p-[22px]">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className="text-[17px] font-medium tracking-[-0.015em]">{occ.name}</h3>
@@ -391,6 +407,8 @@ function EventCard({
           {manageSlug ? <CustomEventEditButton clientSlug={manageSlug} today={today} event={own} /> : null}
         </div>
       ) : null}
+
+      <PromotionPlan occ={occ} today={today} shop={showDelivery} open={planOpen} />
     </article>
   );
 }

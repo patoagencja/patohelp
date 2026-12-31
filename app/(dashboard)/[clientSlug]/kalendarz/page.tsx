@@ -28,7 +28,7 @@ export default async function CalendarPage({
   searchParams,
 }: {
   params: { clientSlug: string };
-  searchParams: { branze?: string | string[] };
+  searchParams: { branze?: string | string[]; plan?: string | string[] };
 }) {
   const [client, viewer] = await Promise.all([getClientBySlug(params.clientSlug), getViewer()]);
   if (!client) redirect("/login");
@@ -51,6 +51,8 @@ export default async function CalendarPage({
       byId,
       manage: viewer.isAgency ? { clientSlug: params.clientSlug, state: custom.state } : null,
     },
+    // A Dziś reminder or the Monday e-mail opens one occasion's plan.
+    openPlan: typeof searchParams.plan === "string" ? searchParams.plan : null,
   };
   // Only the cards show last year's numbers; the far-off one-liners and the
   // client's own (one-off) events don't.
