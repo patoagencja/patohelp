@@ -13,6 +13,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+/** A client whose newest ads / GA4 day is older than this gets no summary. */
+const FRESH_DAYS = 3;
+
 export async function GET(request: Request) {
   if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -36,8 +39,16 @@ export async function GET(request: Request) {
 
   const { data: clients } = await admin.from("clients").select("id, slug");
 
+  // Warsaw calendar day FRESH_DAYS ago (ads_daily / ga4_daily dates are local).
+  const freshSince = formatInTimeZone(
+    new Date(Date.now() - FRESH_DAYS * 24 * 60 * 60 * 1000),
+    "Europe/Warsaw",
+    "yyyy-MM-dd"
+  );
+
   let generated = 0;
   let skipped = 0;
+  let stale = 0;
   const errors: string[] = [];
   // One word per failure (billing, auth, model...): the scheduler's public log
   // prints only numbers, and "errors: 4" alone never said why.
@@ -68,6 +79,19 @@ export async function GET(request: Request) {
         continue;
       }
 
+      // No summary while a client's data has stopped coming in (an expired
+      // connection): "a week with no rows" reads as "nothing happened" when
+      // we just can't see it, and it costs a model call for nothing. Ads or
+      // GA4 rows within the last FRESH_DAYS days count as live.
+      const [{ data: freshAd }, { data: freshGa4 }] = await Promise.all([
+        admin.from("ads_daily").select("date").eq("client_id", client.id).gte("date", freshSince).limit(1),
+        admin.from("ga4_daily").select("date").eq("client_id", client.id).gte("date", freshSince).limit(1),
+      ]);
+      if (!freshAd?.length && !freshGa4?.length) {
+        stale += 1;
+        continue;
+      }
+
       await generateWeeklySummary(admin, client.id);
       generated += 1;
     } catch (err) {
@@ -78,5 +102,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, generated, skipped, ...countErrorKinds(kinds), errors });
+  return NextResponse.json({ ok: true, generated, skipped, stale, ...countErrorKinds(kinds), errors });
 }
