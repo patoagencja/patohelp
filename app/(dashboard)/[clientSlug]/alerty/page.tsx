@@ -255,7 +255,11 @@ export default async function AlertyPage({
         {isAgency
           ? `Skoki wydatków trafiają natychmiast na e-mail i Telegram - nawet poza godzinami ciszy. Kanały i progi ustawisz w Ustawieniach. W ciągu dnia (7-23) co pół godziny sprawdzamy też, czy spływają dane z Analytics${
               client.clientType === "ecommerce" ? ", czy działa koszyk, czy piksel Meta liczy zakupy i czy sklep wysyła sprzedaż" : ""
-            } - pilna awaria idzie od razu na e-mail, raz. Mniej więcej co godzinę synchronizacja sprawdza też statusy kont reklamowych, płatności, odrzucone reklamy i kampanie ograniczone budżetem (szczegóły z identyfikatorami widzisz w karcie alertu).`
+            } - pilna awaria idzie od razu na e-mail, raz. Mniej więcej co godzinę synchronizacja sprawdza też statusy kont reklamowych, płatności, odrzucone reklamy i kampanie ograniczone budżetem (szczegóły z identyfikatorami widzisz w karcie alertu).${
+              client.clientType === "ecommerce"
+                ? " Co ok. 6 godzin sprawdzamy też w Merchant Center, czy reklamy Google nie wydają na produkty bez stanu albo odrzucone (wymaga ID Merchant Center w Ustawieniach → Integracje)."
+                : ""
+            }`
           : `Codziennie porównujemy ostatnie dni z poprzednimi dwoma tygodniami, a każdy dzień także z tym samym dniem tygodnia z ostatnich 4 tygodni. W ciągu dnia co pół godziny sprawdzamy też, czy dane z Google Analytics spływają na bieżąco${
               client.clientType === "ecommerce" ? ", a w sklepie - czy działają koszyk i płatności oraz piksel Meta" : ""
             }. Mniej więcej co godzinę sprawdzamy też, czy konta reklamowe działają, czy płatności przechodzą i czy Meta lub Google nie odrzuciły reklam. Pilne sprawy, np. nagły skok wydatków, trafiają do nas od razu.`}

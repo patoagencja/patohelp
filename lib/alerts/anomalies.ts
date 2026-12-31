@@ -8,6 +8,8 @@ import {
   type AccountProblemAlert,
 } from "@/lib/alerts/account-problems";
 import { readAccountStatus } from "@/lib/alerts/account-problems-read";
+import { merchantProductAlert, type MerchantProductAlert } from "@/lib/alerts/merchant-products";
+import { readMerchantStatus } from "@/lib/alerts/merchant-read";
 import { ALERT_ADS_COLUMNS, rowsWithin, type AlertAdsWindow } from "@/lib/alerts/ads-window";
 import { buildBurnoutAlert, findBurnouts, type AdsetSeries, type BurnoutAlert } from "@/lib/alerts/burnout";
 import { readBurnoutAdsets } from "@/lib/alerts/burnout-read";
@@ -82,6 +84,20 @@ export interface Anomaly {
    * title / description / why / action.
    */
   agencyNote?: string;
+  /**
+   * The things the alert is about, named (Merchant Center: the products with
+   * the most ad cost or sales). The card lists them under the description,
+   * so the sentence above stays short; e-mails add them to the detail line.
+   */
+  list?: AlertList;
+}
+
+export interface AlertList {
+  /** Over the rows: "Najwięcej kosztowały". */
+  caption: string;
+  rows: Array<{ name: string; note: string | null; value: string | null }>;
+  /** Named things beyond the rows. */
+  more: number;
 }
 
 /** An account problem (blocked account, rejected ads, budget limit) as the cards and e-mails show it. */
@@ -103,9 +119,42 @@ export function accountProblemAnomaly(p: AccountProblemAlert): Anomaly {
   };
 }
 
-/** What an e-mail / Telegram line says under the title: the numbers + the hint. */
+/** Products the ads (or sales) point at that Merchant Center says are out of stock or disapproved. */
+export function merchantProductAnomaly(p: MerchantProductAlert): Anomaly {
+  return {
+    id: p.id,
+    severity: p.severity,
+    scope: p.scope,
+    scopeLabel: p.scopeLabel,
+    metric: p.label,
+    direction: "down",
+    changePct: p.changePct,
+    title: p.title,
+    description: p.description,
+    why: p.why,
+    action: p.action,
+    agencyNote: p.agencyNote,
+    list: p.list,
+    ongoing: { since: p.since, label: p.sinceLabel },
+  };
+}
+
+/** "Najwięcej kosztowały: Sofa Lina (brak na stanie, ok. 120 zł), Fotel Ola (ok. 80 zł) i 2 inne." */
+export function alertListText(list: AlertList | undefined): string | null {
+  if (!list?.rows.length) return null;
+  const rows = list.rows.map((r) => {
+    const extra = [r.note, r.value].filter(Boolean).join(", ");
+    return extra ? `${r.name} (${extra})` : r.name;
+  });
+  const n = list.more;
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  const more = n > 0 ? ` i ${n} ${n === 1 ? "inny" : few ? "inne" : "innych"}` : "";
+  return `${list.caption}: ${rows.join("; ")}${more}.`;
+}
+
+/** What an e-mail / Telegram line says under the title: the numbers, what they are about, the hint. */
 export function alertDetail(a: Anomaly): string {
-  return a.action ? `${a.description} ${a.action}` : a.description;
+  return [a.description, alertListText(a.list), a.action].filter(Boolean).join(" ");
 }
 
 // Recent window (3 full days) vs a 14-day baseline before it. Today is excluded
@@ -224,7 +273,9 @@ function standIn(alerts: Anomaly[], replaces: string | null, severity: AnomalySe
  * which replace the 3-day alert of the same metric; per campaign, cost
  * spikes against the same weekday (lib/alerts/cost-spikes.ts), and per Meta
  * ad set, burned-out creatives (lib/alerts/burnout.ts); ad account
- * problems the syncs found (lib/alerts/account-problems.ts). Computed live
+ * problems the syncs found (lib/alerts/account-problems.ts); for shops,
+ * advertised products Merchant Center says are out of stock or disapproved
+ * (lib/alerts/merchant-products.ts). Computed live
  * from ads_daily / ga4_daily / ads_adset_daily (+ the shop's sales for
  * shops) and the syncs' small report_cache snapshots — no extra table
  * needed. The ads rows come from `shared` (readAlertAdsWindow) when the
@@ -286,6 +337,12 @@ export async function scanAnomalies(
   const accountStatusPromise = readAccountStatus(supabase, clientId).catch((err) => {
     console.warn(`[alerts/anomalies] account status for ${clientId} unreadable`, (err as Error)?.message);
     return [];
+  });
+  // Merchant Center product statuses the Google Ads sync keeps for shops
+  // (report_cache, no migration): one small read; a failed one costs only that card.
+  const merchantPromise = readMerchantStatus(supabase, clientId).catch((err) => {
+    console.warn(`[alerts/anomalies] merchant status for ${clientId} unreadable`, (err as Error)?.message);
+    return null;
   });
   // Meta ad sets of the last 8 days for the burned-out creatives. A failed
   // read (no table before migration 0033) costs only those cards.
@@ -417,6 +474,21 @@ export async function scanAnomalies(
     }
   } catch (err) {
     console.warn(`[alerts/anomalies] account problems for ${clientId} failed`, (err as Error)?.message);
+  }
+
+  // ---- Products without stock or disapproved (Merchant Center) ----
+  // Shops only (unknown type: the snapshot exists only for a shop). Not
+  // tied to the season: an ad for a product nobody can buy is never right.
+  try {
+    const merchant = merchantProductAlert({
+      today: todayStr,
+      nowMs: Date.now(),
+      snapshot: await merchantPromise,
+      shop: sources ? sources.shop : null,
+    });
+    if (merchant) out.push(merchantProductAnomaly(merchant));
+  } catch (err) {
+    console.warn(`[alerts/anomalies] merchant products for ${clientId} failed`, (err as Error)?.message);
   }
 
   // ---- Same-day data-flow incidents ----

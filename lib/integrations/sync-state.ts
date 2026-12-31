@@ -113,6 +113,18 @@ export async function writeSyncState(
   }
 }
 
+/** Remove one key of a client (a setting cleared, a snapshot of an account no longer used). */
+export async function deleteSyncState(admin: SupabaseClient, clientId: string, key: string): Promise<boolean> {
+  try {
+    const { error } = await admin.from(TABLE).delete().eq("client_id", clientId).eq("cache_key", prefix(key));
+    if (error) console.warn("[sync-state] delete failed", key, error.message);
+    return !error;
+  } catch (err) {
+    console.warn("[sync-state] delete failed", key, err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 /**
  * Days each ad account delivered on, learned from one cheap account-level
  * query. Every caller asks about days up to D-2 at the latest, and a past

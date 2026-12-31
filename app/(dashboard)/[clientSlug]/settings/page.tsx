@@ -34,6 +34,7 @@ import { ConnectionStability } from "./connection-stability";
 import { DemoSettingsSection } from "./demo-settings";
 import { EcomSettingsSection } from "./ecom-settings";
 import { GoalsSettingsSection } from "./goals-settings";
+import { MerchantSettingsCard } from "./merchant-settings";
 import { CHECKBOX_CLASS } from "./form-styles";
 import { SeasonSettingsSection } from "./season-settings";
 import { SettingsNav } from "./settings-nav";
@@ -767,6 +768,14 @@ export default async function SettingsPage({
               </Card>
             );
           })()}
+          {/* Shops: products without stock or disapproved that the ads pay for. */}
+          {isEcommerce ? (
+            <MerchantSettingsCard
+              clientId={access.clientId}
+              clientSlug={params.clientSlug}
+              googleAdsConnected={byProvider.has("google_ads")}
+            />
+          ) : null}
         </div>
       </section>
 

@@ -3,7 +3,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
-import { seasonalOrShopIds } from "@/lib/ab/eligibility";
+import { listAbClients, seasonalOrShopIds } from "@/lib/ab/eligibility";
 import { checkGoogleAccountHealth } from "@/lib/integrations/account-status-sync";
 import {
   AccountErrors,
@@ -75,6 +75,7 @@ import {
   shouldTryServiceAccount,
 } from "@/lib/integrations/google-ads-auth";
 import { recoverWithServiceAccount } from "@/lib/integrations/google-ads-recovery";
+import { checkMerchantProducts, readMerchantConfigs } from "@/lib/integrations/merchant-sync";
 import { addDaysIso } from "@/lib/season/config";
 import { historyDaysFor } from "@/lib/season/history";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -102,10 +103,17 @@ const QUERY_CAP_MS = 25_000;
 // leaves ~25s for the step itself so the function isn't killed mid-run.
 const SNAPSHOT_START_BUDGET_MS = 35_000;
 // Account health ("Problemy kont reklamowych": a suspended account, rejected
-// ads, budget-limited campaigns), about hourly per account, last - after
-// history and the once-a-day snapshots, so it never starves them. No account check starts after this;
+// ads, budget-limited campaigns), about hourly per account, after history
+// and the once-a-day snapshots, so it never starves them (only Merchant
+// Center comes later). No account check starts after this;
 // its two queries run side by side under a 10 s cap (account-status-sync).
 const HEALTH_STOP_MS = 38_000;
+// Merchant Center ("Reklamy na produkty bez stanu"): shops with a Merchant
+// Center id, a scan about every 6 h, the very last step - it gets what the
+// others leave. None starts after MERCHANT_STOP_MS; every request of it
+// (product pages, product costs) ends by MERCHANT_END_MS, inside maxDuration.
+const MERCHANT_STOP_MS = 44_000;
+const MERCHANT_END_MS = 55_000;
 // History runs in a second pass, after every started client has its
 // yesterday+today. No client but the one whose turn it is (least recently
 // served first) starts its history setup after this much time.
@@ -1001,6 +1009,48 @@ async function sync(request: Request) {
     }
   }
 
+  // Merchant Center product statuses, last (it never changes a sync's
+  // outcome). One read finds the clients with an id; shops only. Never on
+  // page load: the alerts only read the snapshot this writes.
+  let merchantScans = 0;
+  if (snapshotJobs.length && Date.now() - startedAt <= MERCHANT_STOP_MS) {
+    try {
+      const configs = await readMerchantConfigs(
+        admin,
+        snapshotJobs.map((j) => j.clientId)
+      );
+      const withId = snapshotJobs.filter((j) => configs.has(j.clientId));
+      const shops = withId.length
+        ? new Set((await listAbClients(admin, withId.map((j) => j.clientId))).map((c) => c.id))
+        : new Set<string>();
+      for (const job of withId) {
+        if (Date.now() - startedAt > MERCHANT_STOP_MS) break;
+        if (!shops.has(job.clientId)) continue;
+        const res = await checkMerchantProducts(
+          admin,
+          {
+            clientId: job.clientId,
+            auth: job.auth,
+            accounts: job.accounts,
+            rateFor: async (accountId, from, to) => {
+              const account = job.accounts.find((a) => a.id === accountId);
+              const currency = job.currencies.get(accountId) ?? normalizeCurrency(account?.currency);
+              // No known currency: the old PLN assumption, as the snapshots above.
+              if (!currency || currency === "PLN") return 1;
+              return fx.averageRate(currency, from, to);
+            },
+            today: until,
+            remainingMs: () => MERCHANT_END_MS - (Date.now() - startedAt),
+          },
+          configs.get(job.clientId)!
+        );
+        if (res.ran) merchantScans += 1;
+      }
+    } catch (err) {
+      console.error("[cron/refresh-ads-google] merchant center failed", describeError(err));
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     integrations_processed: integrationsProcessed,
@@ -1011,6 +1061,7 @@ async function sync(request: Request) {
     accounts_deferred: accountsDeferred,
     history_turn_reserved: reserveTurn,
     accounts_health_checked: accountsHealthChecked,
+    merchant_scans: merchantScans,
     // Not printed by the scheduler (objects are filtered from its log).
     client_runs: clientRuns,
   });

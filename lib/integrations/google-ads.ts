@@ -1195,6 +1195,42 @@ export async function getAccountHealthRows(
   };
 }
 
+/** Most products with cost one account reports (the costliest first): enough to name the ones that matter. */
+const SHOPPING_PRODUCTS_LIMIT = 2000;
+
+/**
+ * Cost and clicks per product (Shopping and Performance Max campaigns that
+ * sell from Merchant Center) over [since, until], the costliest first.
+ * Raw rows: segments.product_item_id / product_merchant_id, metrics
+ * cost_micros / clicks; merchant-status.ts sums and converts them. No
+ * segments.date in the SELECT, so Google returns one row per product for
+ * the whole range. An account without such campaigns answers no rows.
+ */
+export async function getShoppingProductCosts(
+  auth: GoogleAdsAuth,
+  customerId: string,
+  since: string,
+  until: string
+): Promise<Array<Record<string, unknown>>> {
+  return queryWithFallback(
+    apiClient(),
+    auth,
+    customerId,
+    `
+    SELECT
+      segments.product_item_id,
+      segments.product_merchant_id,
+      metrics.cost_micros,
+      metrics.clicks
+    FROM shopping_performance_view
+    WHERE segments.date BETWEEN '${since}' AND '${until}'
+      AND metrics.cost_micros > 0
+    ORDER BY metrics.cost_micros DESC
+    LIMIT ${SHOPPING_PRODUCTS_LIMIT}
+  `
+  );
+}
+
 export interface GoogleImpressionShareMetric {
   campaign_id: string;
   campaign_name: string;
