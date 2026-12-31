@@ -102,8 +102,8 @@ const QUERY_CAP_MS = 25_000;
 // leaves ~25s for the step itself so the function isn't killed mid-run.
 const SNAPSHOT_START_BUDGET_MS = 35_000;
 // Account health ("Problemy kont reklamowych": a suspended account, rejected
-// ads, budget-limited campaigns), about hourly per account, after history
-// and before the once-a-day snapshots. No account check starts after this;
+// ads, budget-limited campaigns), about hourly per account, last - after
+// history and the once-a-day snapshots, so it never starves them. No account check starts after this;
 // its two queries run side by side under a 10 s cap (account-status-sync).
 const HEALTH_STOP_MS = 38_000;
 // History runs in a second pass, after every started client has its
@@ -924,33 +924,6 @@ async function sync(request: Request) {
     }
   }
 
-  // Account health, after all sync_runs rows are closed (it never changes a
-  // sync's outcome): each selected account about hourly, the longest
-  // unchecked first, while there is room. Never on page load.
-  let accountsHealthChecked = 0;
-  for (const job of snapshotJobs) {
-    if (Date.now() - startedAt > HEALTH_STOP_MS) break;
-    try {
-      const res = await checkGoogleAccountHealth(admin, {
-        clientId: job.clientId,
-        auth: job.auth,
-        accountIds: job.accounts.map((a) => a.id),
-        names: new Map(
-          job.accounts.flatMap((a) => (typeof a.name === "string" && a.name ? [[a.id, a.name] as [string, string]] : []))
-        ),
-        videoOnly: new Set(job.accounts.filter((a) => a.video_only === true).map((a) => a.id)),
-        today: until,
-        now: new Date(),
-        spentOn: job.spentOn,
-        activeCache: job.activeCache,
-        open: () => Date.now() - startedAt <= HEALTH_STOP_MS,
-      });
-      accountsHealthChecked += res.checked;
-    } catch (err) {
-      console.error("[cron/refresh-ads-google] account health failed", describeError(err));
-    }
-  }
-
   // Extra once-a-day snapshots, after all sync_runs rows are closed: they
   // must never change a sync's outcome or its health status. Each step is
   // isolated, and none starts once the budget is spent - a skipped snapshot
@@ -998,6 +971,33 @@ async function sync(request: Request) {
         "[cron/refresh-ads-google] impression share failed",
         describeError(isErr)
       );
+    }
+  }
+
+  // Account health, after the once-a-day snapshots (a done snapshot is a
+  // quick no-op, so this gets the room; it never changes a sync's outcome): each selected account about hourly, the longest
+  // unchecked first, while there is room. Never on page load.
+  let accountsHealthChecked = 0;
+  for (const job of snapshotJobs) {
+    if (Date.now() - startedAt > HEALTH_STOP_MS) break;
+    try {
+      const res = await checkGoogleAccountHealth(admin, {
+        clientId: job.clientId,
+        auth: job.auth,
+        accountIds: job.accounts.map((a) => a.id),
+        names: new Map(
+          job.accounts.flatMap((a) => (typeof a.name === "string" && a.name ? [[a.id, a.name] as [string, string]] : []))
+        ),
+        videoOnly: new Set(job.accounts.filter((a) => a.video_only === true).map((a) => a.id)),
+        today: until,
+        now: new Date(),
+        spentOn: job.spentOn,
+        activeCache: job.activeCache,
+        open: () => Date.now() - startedAt <= HEALTH_STOP_MS,
+      });
+      accountsHealthChecked += res.checked;
+    } catch (err) {
+      console.error("[cron/refresh-ads-google] account health failed", describeError(err));
     }
   }
 
