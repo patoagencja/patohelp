@@ -43,11 +43,11 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## W toku
 
-- MER i „co mówią platformy vs sklep” na Przeglądzie sklepu. (w toku: sesja główna, 31.12)
 
 
 ## Zrobione
 
+- MER i „co mówią platformy vs sklep” na Przeglądzie sklepu. (31.12.2026)
 - Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji). (31.12.2026)
 - Asystent w telefonie: „Zrobione” / „Pomiń” przy każdej akcji z „Co dziś robimy” i cotygodniowe podsumowanie „co zrobiliśmy”. (31.12.2026)
 - Akceptacja nowych kreacji, krok 1: zakładka „Do akceptacji”, upload przez agencję, decyzja klienta, mail do agencji, licznik w menu (31.12.2026; wymaga SQL 0050).
