@@ -17,7 +17,6 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 ## Do zrobienia
 
 - Pilne powiadomienia push w zainstalowanej aplikacji (zamówienia spadły do zera, strona nie działa, skok wydatków).
-- Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
 
 ## Pomysły (do wyboru)
 
@@ -34,6 +33,7 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - „Platforma zmieniła Ci ustawienia”: ostrzeżenie, gdy Meta lub Google sama włącza nową funkcję (np. karuzele w Reels od 11.12.2026, Automatic Events w pikselu po 30 dniach), z terminem, do kiedy można się wypisać. Źródło: https://www.jxtgroup.com/this-week-google-meta-ads-dec-21-2026/
 - Karta „Efekt marki” dla kampanii wideo: ile osób wyszukało nazwę firmy w Google lub YouTube po obejrzeniu reklam (nowa miara Google Ads „branded searches” dla YouTube i Demand Gen), żeby pokazać wartość kampanii zasięgowych bez bezpośredniej sprzedaży. Źródło: https://support.google.com/google-ads/answer/16212033
 - Próg darmowej dostawy: ile zamówień sklepu ma wartość tuż poniżej progu darmowej dostawy, bo według raportu Gemius „E-commerce w Polsce 2026” ponad połowa kupujących rezygnuje przy zbyt wysokim koszcie dostawy. Źródło: https://itwiz.pl/polski-e-commerce-wchodzi-w-nowy-etap-ai-pomaga-kupowac-ale-klient-decyduje/
+- „Strażnik Omnibus” dla sklepów: przed promocją (Black Friday, wyprzedaże) panel porówna cenę promocyjną produktu z najniższą ceną z 30 dni przed obniżką i ostrzeże, gdy rabat w reklamie lub sklepie liczony jest od wyższej ceny - za to UOKiK ukarał w styczniu 2026 Zalando i Temu łącznie na prawie 37 mln zł (wymaga codziennego zapisu cen produktów). Źródło: https://uokik.gov.pl/en/is-the-discount-obvious-to-everyone-not-necessarily-lowest-price-in-the-30-days-before-the-discount-penalties-for-zalando-and-temu
 
 ## W toku
 
@@ -41,6 +41,7 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Zrobione
 
+- Szybszy widok 30 dni dla dużych kont: „Ostatnie 30 dni” i widoki miesięczne liczą sumy kampanii w bazie (funkcja z migracji 0043), gdy jest wgrana; bez niej działa jak dotąd. (31.12.2026)
 - Reklamy na produkty bez stanu, krok 1: Merchant Center przez konto serwisowe, alert z kosztem reklam na niedostępne lub odrzucone produkty, pole ID Merchant Center w ustawieniach (31.12.2026; wymaga kroków właściciela).
 - „Zapytaj nas”: pytanie z kafelka, wykresu, kampanii albo alertu trafia mailem do agencji z linkiem do tego miejsca; lista „Pytania klientów” z „Odpisaliśmy” na /clients i „Twoje pytania” u klienta (31.12.2026; wymaga SQL 0052).
 - Akceptacja kreacji, krok 2: „Wyślij poprawioną wersję” (wersje z historią komentarzy), mail do klienta o nowym zestawie i przypomnienie po N dniach, akceptacja całego zestawu naraz, sprzątanie osieroconych plików w Storage. (31.12.2026; wymaga SQL 0053)

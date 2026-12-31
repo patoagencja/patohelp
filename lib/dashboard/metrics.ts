@@ -16,6 +16,7 @@ import {
   getAdsDayTotals,
   type AdsDayTotal,
 } from "@/lib/dashboard/ads-totals";
+import { readsTotals } from "@/lib/dashboard/range-path";
 import {
   detectCampaignEvents,
   EVENT_LOOKBACK_DAYS,
@@ -251,9 +252,6 @@ const shiftDate = (d: string, days: number) => fmt(addDays(new Date(`${d}T00:00:
 const laterDate = (a: string, b: string) => (a > b ? a : b);
 const campaignKey = (provider: string, campaignId: string) => `${provider}:${campaignId}`;
 
-// Ranges longer than this read per-campaign totals from Postgres (migration
-// 0043) instead of one row per campaign per day.
-const LONG_RANGE_DAYS = 45;
 // "Ta sama osoba widziała reklamę średnio ponad 4 razy".
 const FREQ_ATTENTION = 4;
 
@@ -710,7 +708,7 @@ async function loadAdsInputs(a: AdsLoad): Promise<AdsInputs> {
       new Date(`${a.range.end}T00:00:00`),
       new Date(`${a.range.start}T00:00:00`)
     ) + 1;
-  if (days > LONG_RANGE_DAYS && Date.now() >= rpcMissingUntil && adsTotalsViewUsable()) {
+  if (readsTotals(days, Date.now() >= rpcMissingUntil && adsTotalsViewUsable())) {
     try {
       return await loadAdsFromTotals(a);
     } catch (err) {
