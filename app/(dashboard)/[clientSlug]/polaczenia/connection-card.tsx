@@ -167,7 +167,7 @@ export function ConnectionCard({
               ? data.provider === "meta_ads"
                 ? "Brakuje stałej tożsamości Meta: ustaw META_AGENCY_BUSINESS_ID na Vercelu i wklej token użytkownika systemowego (Ustawienia → Połączenia bez rozłączeń)."
                 : data.provider === "google_ads"
-                  ? "Brakuje stałej tożsamości Google Ads: ustaw GOOGLE_ADS_LOGIN_CUSTOMER_ID (nasze MCC) i połącz raz Google Ads kontem agencji, które ma dostęp do MCC (aplikacja Google w trybie Production)."
+                  ? "Brakuje stałej tożsamości Google Ads: ustaw GOOGLE_ADS_LOGIN_CUSTOMER_ID (nasze MCC) i GOOGLE_ADS_SERVICE_ACCOUNT_JSON, a konto serwisowe dodaj w MCC (Ustawienia → Połączenia bez rozłączeń)."
                   : "Brakuje konta usługi GA4: ustaw GA4_SERVICE_ACCOUNT_JSON (albo wspólne GOOGLE_SERVICE_ACCOUNT_JSON) na Vercelu."
               : "Agencja jeszcze przygotowuje to połączenie - damy znać, co dodać."}
           </p>

@@ -122,8 +122,11 @@ async function takenElsewhere(
   return byKey;
 }
 
-function identityError(err: unknown): string {
-  if (err instanceof IdentityMissingError || err instanceof IdentityUnavailableError) return err.message;
+function identityError(err: unknown, viewer: Viewer): string {
+  if (err instanceof IdentityUnavailableError) {
+    return viewer === "agency" && err.agencyMessage ? err.agencyMessage : err.message;
+  }
+  if (err instanceof IdentityMissingError) return err.message;
   console.error("[connections] unexpected failure", err instanceof Error ? err.message : "error");
   return "Nie udało się teraz sprawdzić - spróbuj ponownie za chwilę.";
 }
@@ -157,7 +160,7 @@ export async function runCheck(
       listAll: input.viewer === "agency",
     });
   } catch (err) {
-    return { ok: false, error: identityError(err) };
+    return { ok: false, error: identityError(err, input.viewer) };
   }
 
   let taken: Map<string, string>;
@@ -270,7 +273,7 @@ export async function runAttach(
       listAll: false,
     });
   } catch (err) {
-    return { ok: false, error: identityError(err) };
+    return { ok: false, error: identityError(err, input.viewer) };
   }
 
   let taken: Map<string, string>;

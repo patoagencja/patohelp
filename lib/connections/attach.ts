@@ -225,6 +225,9 @@ export function usesIdentity(
 ): boolean {
   if (!stored) return false;
   if (provider === "ga4") return stored.mode === "service_account";
+  // Google Ads through the agency service account: one shared identity, no
+  // token to compare.
+  if (provider === "google_ads" && agency?.mode === "service_account") return stored.mode === "service_account";
   if (!agency) return false;
   const field = provider === "meta_ads" ? "access_token" : "refresh_token";
   return typeof stored[field] === "string" && stored[field] !== "" && stored[field] === agency[field];

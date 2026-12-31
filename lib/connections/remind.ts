@@ -32,7 +32,7 @@ import { decrypt } from "@/lib/integrations/encryption";
 import { describeError } from "@/lib/integrations/errors";
 import { getServiceAccountEmail, listAccessiblePropertiesPaged } from "@/lib/integrations/ga4";
 import { selectedGa4Properties } from "@/lib/integrations/ga4-merge";
-import { listAgencyCustomers } from "@/lib/integrations/google-ads";
+import { adsServiceAccountCredentials, listAgencyCustomers } from "@/lib/integrations/google-ads";
 import { listAllAdAccounts, listBusinessAdAccounts } from "@/lib/integrations/meta-ads";
 import { sendEmail } from "@/lib/notify/send";
 
@@ -65,7 +65,7 @@ interface Row {
   clientId: string;
   provider: ConnectionProvider;
   selected: Array<{ id: string; name: string | null }>;
-  /** Which identity listing applies: "meta", "google", "ga4". */
+  /** Which identity listing applies: "meta", "google" (agency token), "google_sa" (Ads service account), "ga4". */
   group: string;
 }
 
@@ -150,6 +150,7 @@ export async function runAccessReminders(
     agencyBusinessId() ? loadMetaIdentity(admin).catch(() => null) : Promise.resolve(null),
     agencyMccId() ? loadGoogleIdentity(admin).catch(() => null) : Promise.resolve(null),
   ]);
+  const adsSaCreds = agencyMccId() ? adsServiceAccountCredentials() : null;
   const rows: Row[] = [];
   for (const r of integrations ?? []) {
     const provider = r.provider as ConnectionProvider;
@@ -158,6 +159,8 @@ export async function runAccessReminders(
     let group: string | null = null;
     if (provider === "meta_ads" && meta && creds.access_token === meta.access_token) {
       group = "meta";
+    } else if (provider === "google_ads" && creds.mode === "service_account" && adsSaCreds) {
+      group = "google_sa";
     } else if (provider === "google_ads" && google && creds.refresh_token === google.refresh_token) {
       group = "google";
     } else if (provider === "ga4" && creds.mode === "service_account") {
@@ -194,6 +197,10 @@ export async function runAccessReminders(
             visible: new Set(listed.accounts.map((a) => assetKey(a.id))),
             shared: shared?.complete ? new Set(shared.accounts.map((a) => assetKey(a.id))) : null,
           });
+        } else if (g === "google_sa" && adsSaCreds) {
+          const listed = await withTimeout(listAgencyCustomers(adsSaCreds, agencyMccId()), LISTING_TIMEOUT_MS);
+          if (!listed.mccReachable) throw new Error("the service account does not reach the MCC");
+          listings.set(g, { visible: new Set(listed.accounts.map((a) => assetKey(a.id))), shared: null });
         } else if (g === "google" && google) {
           const listed = await withTimeout(listAgencyCustomers(google.refresh_token, agencyMccId()), LISTING_TIMEOUT_MS);
           if (!listed.mccReachable) throw new Error("agency token does not reach the MCC");

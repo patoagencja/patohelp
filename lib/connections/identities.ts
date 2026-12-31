@@ -5,14 +5,16 @@ import { assetKey, formatGoogleCustomerId } from "@/lib/connections/ids";
 import type { MetaCredentials } from "@/lib/integrations/credentials";
 import { decrypt, encrypt } from "@/lib/integrations/encryption";
 import { getServiceAccountEmail } from "@/lib/integrations/ga4";
-import { listAccessibleCustomerIds, listAgencyCustomers } from "@/lib/integrations/google-ads";
+import { adsServiceAccountSetup, listAccessibleCustomerIds, listAgencyCustomers } from "@/lib/integrations/google-ads";
 import type { GoogleOAuthCredentials } from "@/lib/integrations/google-identity";
 import { canReadBusiness } from "@/lib/integrations/meta-ads";
 
 // The agency's permanent identities, one per platform. Clients never log in
 // to anything: they grant one of these read access in their own account.
 //  - Meta: a Business Manager system user token (never expires).
-//  - Google Ads: the agency's own Google refresh token that reaches the MCC.
+//  - Google Ads: the agency service account added to the MCC
+//    (GOOGLE_ADS_SERVICE_ACCOUNT_JSON); before it, the agency's own Google
+//    refresh token that reaches the MCC.
 //  - GA4: the service account in GA4_SERVICE_ACCOUNT_JSON, else the shared
 //    GOOGLE_SERVICE_ACCOUNT_JSON (env, no token).
 // Tokens live encrypted in agency_credentials (migration 0049, service role
@@ -132,6 +134,8 @@ export async function storedIsAgencyIdentity(
   credentials: Record<string, unknown> | null
 ): Promise<boolean> {
   if (!credentials) return false;
+  // The Google Ads service account is the agency identity by definition.
+  if (provider === "google_ads" && credentials.mode === "service_account") return true;
   const field = provider === "meta_ads" ? "access_token" : "refresh_token";
   const token = credentials[field];
   if (typeof token !== "string" || !token) return false;
@@ -157,12 +161,15 @@ export async function readIdentityPresence(admin: SupabaseClient): Promise<{
     google = agencyTokenCandidates(await storedRows(admin, "google_ads"), "google_ads", 1)[0] ?? null;
   }
   const saEmail = getServiceAccountEmail();
+  const adsSa = adsServiceAccountSetup();
   const identityName = (meta?.identity as { name?: unknown } | null | undefined)?.name;
   return {
     meta: { configured: !!meta && !!agencyBusinessId(), name: typeof identityName === "string" ? identityName : null },
     google: {
-      configured: !!google && !!agencyMccId(),
-      email: typeof google?.account_email === "string" ? google.account_email : null,
+      // Clients link their account under the MCC either way; what reads it is
+      // the service account when its key is set, else the agency token.
+      configured: (adsSa.configured || !!google) && !!agencyMccId(),
+      email: adsSa.configured ? adsSa.email : typeof google?.account_email === "string" ? google.account_email : null,
     },
     ga4: { configured: !!saEmail, email: saEmail },
   };

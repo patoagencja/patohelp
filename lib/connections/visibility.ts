@@ -1,21 +1,29 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { VisibleAsset } from "@/lib/connections/attach";
-import { assetKey, type ConnectionProvider } from "@/lib/connections/ids";
+import { assetKey, formatGoogleCustomerId, type ConnectionProvider } from "@/lib/connections/ids";
 import {
   agencyBusinessId,
   agencyMccId,
   loadGoogleIdentity,
   loadMetaIdentity,
 } from "@/lib/connections/identities";
-import { describeError, isTokenError } from "@/lib/integrations/errors";
+import { describeError, isServiceAccountMessage, isTokenError } from "@/lib/integrations/errors";
 import {
+  describeGa4Error,
   getServiceAccountEmail,
   listAccessiblePropertiesPaged,
   verifyPropertyAccess,
   type Ga4ServiceAccountCredentials,
 } from "@/lib/integrations/ga4";
-import { listAgencyCustomers } from "@/lib/integrations/google-ads";
+import {
+  adsServiceAccountConfigured,
+  adsServiceAccountCredentials,
+  GoogleAdsServiceAccountError,
+  listAgencyCustomers,
+  probeCustomerViaServiceAccount,
+  type GoogleAdsAccount,
+} from "@/lib/integrations/google-ads";
 import {
   getAdAccountIfReadable,
   listAllAdAccounts,
@@ -36,13 +44,23 @@ export class IdentityMissingError extends Error {
   }
 }
 
-/** Can't tell right now (limits, a dead agency token, the platform down). */
+/**
+ * Can't tell right now (limits, a dead agency token, the platform down, an
+ * unfinished service-account setup). `message` is safe for a client;
+ * `agencyMessage`, when set, is the technical version with the fix.
+ */
 export class IdentityUnavailableError extends Error {
-  constructor(message: string) {
+  readonly agencyMessage: string | null;
+  constructor(message: string, agencyMessage: string | null = null) {
     super(message);
     this.name = "IdentityUnavailableError";
+    this.agencyMessage = agencyMessage;
   }
 }
+
+/** What a client reads when the agency's own service-account setup is the problem. */
+const SETUP_PENDING =
+  "Nie udało się teraz sprawdzić dostępu - agencja kończy konfigurację po swojej stronie. Spróbujcie ponownie później albo napiszcie do nas.";
 
 export interface Visibility {
   /** Readable assets by asset key. */
@@ -68,12 +86,17 @@ const META_ACCOUNT_STATUS: Record<number, string> = {
   101: "zamknięte",
 };
 
-function unavailable(err: unknown, platform: string): IdentityUnavailableError {
+function unavailable(err: unknown, platform: string): IdentityMissingError | IdentityUnavailableError {
   if (err instanceof IdentityMissingError || err instanceof IdentityUnavailableError) return err;
   if (err instanceof MetaThrottledError) {
     return new IdentityUnavailableError("Meta chwilowo ogranicza zapytania - spróbuj ponownie za kilka minut.");
   }
   const message = describeError(err);
+  // A service-account refusal (key, project, API, MCC access) is the
+  // agency's setup: the client gets no jargon, the agency the fix.
+  if (err instanceof GoogleAdsServiceAccountError || isServiceAccountMessage(message)) {
+    return new IdentityUnavailableError(SETUP_PENDING, message);
+  }
   if (isTokenError(message)) {
     return new IdentityUnavailableError(
       `Dostęp agencji do ${platform} wygasł albo został odwołany - agencja musi go odnowić. Napiszcie do nas, jeśli to potrwa.`
@@ -154,7 +177,62 @@ async function metaVisibility(
   }
 }
 
-async function googleVisibility(admin: SupabaseClient): Promise<Visibility> {
+function googleAsset(a: GoogleAdsAccount & { status?: string | null }): VisibleAsset {
+  return {
+    id: a.id,
+    name: a.name,
+    currency: a.currency || null,
+    timezone: a.timezone || null,
+    loginCustomerId: a.login_customer_id ?? null,
+    status: a.status ? "nieaktywne" : null,
+  };
+}
+
+/**
+ * Google Ads through the agency service account (added once to the agency
+ * MCC). The agency's listing reads the MCC's client accounts in one query;
+ * a few typed / stored ids are probed one by one instead - the agency MCC
+ * as login-customer-id first, then direct access.
+ */
+async function googleServiceAccountVisibility(opts: { ids: string[]; listAll: boolean }): Promise<Visibility> {
+  const credentials = adsServiceAccountCredentials();
+  if (!credentials) throw new IdentityMissingError("Agencja nie ustawiła jeszcze konta serwisowego Google Ads.");
+  const mcc = agencyMccId();
+  const visible = new Map<string, VisibleAsset>();
+  let complete = false;
+  try {
+    if (opts.listAll || opts.ids.length > PROBE_MAX) {
+      const { accounts, mccReachable } = await listAgencyCustomers(credentials, mcc);
+      if (opts.listAll && mcc && !mccReachable) {
+        throw new IdentityUnavailableError(
+          SETUP_PENDING,
+          `Konto serwisowe ${credentials.client_email ?? ""} nie ma dostępu do MCC ${formatGoogleCustomerId(mcc)} - dodaj je w Google Ads (instrukcja: Ustawienia → Połączenia bez rozłączeń → Google Ads: konto serwisowe).`
+        );
+      }
+      for (const a of accounts) visible.set(assetKey(a.id), googleAsset(a));
+      complete = mccReachable;
+    }
+    const toProbe = opts.ids.filter((id) => !visible.has(assetKey(id))).slice(0, PROBE_MAX);
+    await pool(toProbe, 3, async (id) => {
+      const probe = await probeCustomerViaServiceAccount(id);
+      if (probe.readable) visible.set(assetKey(probe.account.id), googleAsset(probe.account));
+    });
+    return {
+      visible,
+      complete,
+      unassigned: null,
+      credentials: { ...credentials },
+      identityName: credentials.client_email ?? null,
+    };
+  } catch (err) {
+    throw unavailable(err, "Google Ads");
+  }
+}
+
+async function googleVisibility(admin: SupabaseClient, opts: { ids: string[]; listAll: boolean }): Promise<Visibility> {
+  // The service account, when set up, is THE Google Ads identity: Google
+  // blocks the unverified OAuth app, so the refresh token can't be renewed.
+  if (adsServiceAccountConfigured()) return googleServiceAccountVisibility(opts);
   const mcc = agencyMccId();
   const identity = mcc
     ? await loadGoogleIdentity(admin).catch((err) => {
@@ -174,16 +252,7 @@ async function googleVisibility(admin: SupabaseClient): Promise<Visibility> {
       );
     }
     const visible = new Map<string, VisibleAsset>();
-    for (const a of accounts) {
-      visible.set(assetKey(a.id), {
-        id: a.id,
-        name: a.name,
-        currency: a.currency || null,
-        timezone: a.timezone || null,
-        loginCustomerId: a.login_customer_id ?? null,
-        status: a.status ? "nieaktywne" : null,
-      });
-    }
+    for (const a of accounts) visible.set(assetKey(a.id), googleAsset(a));
     return {
       visible,
       complete: true,
@@ -210,6 +279,10 @@ async function ga4Visibility(opts: { ids: string[]; listAll: boolean }): Promise
     }
     return { visible, complete: listed.complete, unassigned: null, credentials: { ...credentials }, identityName: email };
   } catch (err) {
+    // A sign-in refusal (delegation not authorised yet, a dead key) fails
+    // the reports too: say so to the agency, nothing technical to clients.
+    const mapped = describeGa4Error(err, credentials);
+    if (isServiceAccountMessage(mapped)) throw new IdentityUnavailableError(SETUP_PENDING, mapped);
     // The Admin API (property list) may be off in the service account's
     // project while the Data API works: then check the given ids with a
     // one-row report, as the Ustawienia flow always has.
@@ -241,6 +314,6 @@ export async function readVisibility(
   opts: { ids: string[]; listAll: boolean }
 ): Promise<Visibility> {
   if (provider === "meta_ads") return metaVisibility(admin, opts);
-  if (provider === "google_ads") return googleVisibility(admin);
+  if (provider === "google_ads") return googleVisibility(admin, opts);
   return ga4Visibility(opts);
 }

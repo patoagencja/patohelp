@@ -252,6 +252,17 @@ test("whether stored credentials already are the agency identity", () => {
   assert.equal(usesIdentity("meta_ads", null, { access_token: "T" }), false);
 });
 
+test("Google Ads through the service account: one shared identity, no token to compare", () => {
+  const sa = { mode: "service_account", client_email: "ads@example.iam.gserviceaccount.com" };
+  assert.equal(usesIdentity("google_ads", { mode: "service_account" }, sa), true);
+  // A refresh-token integration moves to the service account on save.
+  assert.equal(usesIdentity("google_ads", { refresh_token: "R" }, sa), false);
+  // Without the service account key the agency token is the identity again:
+  // a stored service-account blob (unusable then) is not it.
+  assert.equal(usesIdentity("google_ads", { mode: "service_account" }, { refresh_token: "R" }), false);
+  assert.equal(usesIdentity("google_ads", { mode: "service_account" }, null), false);
+});
+
 test("fallback identity candidates: Meta system users newest first, Google by consent date, distinct", () => {
   const rows = [
     { provider: "meta_ads", credentials: { access_token: "personal", expires_at: "2027-01-01" }, updatedAt: "2026-12-29" },
