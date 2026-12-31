@@ -1,6 +1,7 @@
 import {
   BellRing,
   BookOpen,
+  CalendarDays,
   CalendarRange,
   FileText,
   FlaskConical,
@@ -126,6 +127,9 @@ export function buildNav({
   const more: NavItem[] = [
     ...(isEcommerce ? [reports] : []),
     { href: `${base}/alerty`, label: "Alerty", icon: BellRing },
+    // What is coming and when to start preparing: holidays and shopping
+    // occasions with lead-time phases (lib/calendar).
+    { href: `${base}/kalendarz`, label: "Kalendarz", icon: CalendarDays },
     // Industry news is written for marketers ("niższe CPM", "szybsze testy
     // A/B") - agency only until it says what it means for the client.
     ...(isAgency ? [{ href: `${base}/newsy`, label: "Newsy", icon: Newspaper }] : []),

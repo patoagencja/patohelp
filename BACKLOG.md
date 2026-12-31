@@ -16,7 +16,6 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Do zrobienia
 
-- Kalendarz marketingowy, krok 1: wydarzenia PL na 12 miesięcy z fazami (przygotowanie, rozgrzewka, start, szczyt, ostatni dzień dostawy) i odliczaniem; nowa zakładka „Kalendarz”; branże klienta do filtrowania (specyfikacja: docs/roadmap-asystent.md, sekcja 3).
 - Kalendarz, krok 2: „rok temu w tym okresie” przy każdym wydarzeniu, z danych klienta (sprzedaż albo ruch, wydatki, najlepszy dzień, CPC).
 - Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”.
 - Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR.
@@ -37,6 +36,9 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - (Wymaga zgody na koszt AI, kilka groszy za pytanie) „Zapytaj o swoje dane”: czat po polsku, który odpowiada na pytania typu „czemu w środę spadło?” na danych klienta, z miesięcznym limitem pytań.
 - Konkurencja: podgląd reklam wskazanych konkurentów z Biblioteki reklam Meta - co puszczają i jak długo (długo działające to zwykle ich zwycięzcy).
 - Benchmarki: „Twój koszt kliknięcia na tle podobnych sklepów” z anonimowych, zbiorczych danych wszystkich klientów - im więcej klientów, tym trafniejsze.
+- Ferie zimowe a geotargetowanie: panel pokaże, w których województwach właśnie zaczynają się ferie (w 2027 trzy tury: od 18.01, 1.02 i 15.02) i podpowie, gdzie przesunąć budżet reklam kierowanych na regiony. Źródło: https://www.portaloswiatowy.pl/komunikaty-men-i-cke/terminy-ferii-zimowych-w-roku-szkolnym-20262027-26395.html
+- Telefon kontra komputer: alert, gdy na smartfonach strona konwertuje wyraźnie gorzej niż na komputerach, bo 62% Polaków kupuje w sieci głównie na smartfonie. Źródło: https://tpay.com/user/assets/files_for_download/jak-polacy-lubia-placic-online-2026.pdf
+- „Platforma zmieniła Ci ustawienia”: ostrzeżenie, gdy Meta lub Google sama włącza nową funkcję (np. karuzele w Reels od 11.12.2026, Automatic Events w pikselu po 30 dniach), z terminem, do kiedy można się wypisać. Źródło: https://www.jxtgroup.com/this-week-google-meta-ads-dec-21-2026/
 
 ## W toku
 
@@ -49,6 +51,7 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Zrobione
 
+- Kalendarz marketingowy, krok 1: zakładka „Kalendarz” (w „Więcej” i w ⌘K) z wydarzeniami PL na 12 miesięcy, fazami (przygotowanie, rozgrzewka, start kampanii, szczyt), odliczaniem, ostatnim dniem dostawy dla sklepów i filtrem branż w adresie strony. Zapisanie branż na stałe przy kliencie - przy kroku 4 (wymaga migracji). (31.12.2026)
 - „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem. (31.12.2026)
 - Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać. (31.12.2026)
 - „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu. (31.12.2026)
