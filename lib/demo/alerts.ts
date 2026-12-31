@@ -1,22 +1,32 @@
 import { getTimezoneOffset } from "date-fns-tz";
 
-import { scanChangeAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
+import {
+  burnoutAnomaly,
+  costSpikeAnomaly,
+  scanChangeAnomalies,
+  type Anomaly,
+  type AnomalySeverity,
+} from "@/lib/alerts/anomalies";
+import { buildBurnoutAlert, findBurnouts } from "@/lib/alerts/burnout";
+import { buildCostAlert, findCostSpikes, supersededByCost, type CampaignSeries, type CostDay } from "@/lib/alerts/cost-spikes";
 import { buildFlowAlert, clockLabel, localClock, type FlowAlert, type FlowIncident } from "@/lib/alerts/data-flow";
 import { ecomAnomaliesFromDays, type EcomDay } from "@/lib/alerts/ecom";
-import { buildStreakAlert, mergeStreak, streakWindowStart, type DayTotals } from "@/lib/alerts/streaks";
+import { buildStreakAlert, mergeStreak, streakWindowStart, type DayTotals, type StreakMetric } from "@/lib/alerts/streaks";
 import { campaignName, type DemoLang } from "@/lib/demo/dashboard";
+import { burnoutCopyEn, costCopyEn } from "@/lib/demo/english";
 import { addDaysIso } from "@/lib/demo/profile/anonymize";
 import { TODAY_PARTIAL, type DemoSource } from "@/lib/demo/source";
+import { storyAdsets } from "@/lib/demo/story";
 import { formatNumberPL } from "@/lib/utils";
 
 // The demo's alerts, by the production rules on the demo's own days: the
 // 3-days-vs-14 checks (scanChangeAnomalies), the shop's sales checks, the
-// weekday streaks, and the same-day data-flow guards. Every number in every
-// card comes from the same days the other pages show; whether a card shows
-// at all depends on those days, like for a live client. One list feeds the
-// overview, the bell and Alerty.
-
-const RANK = { critical: 0, high: 1, medium: 2 } as const;
+// weekday streaks, the cost spikes per campaign, the burned-out creatives
+// per Meta ad set (the demo's fictional ad sets, lib/demo/story.ts), and the
+// same-day data-flow guards. Every number in every card comes from the same
+// days the other pages show; whether a card shows at all depends on those
+// days, like for a live client. One list feeds the overview, the bell and
+// Alerty.
 
 const EN_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const enList = (items: string[]) =>
@@ -55,6 +65,8 @@ const fromTo = (description: string) => /do (.+?) \(zwykle: (.+?)\)/.exec(descri
 
 function english(a: Anomaly, names: Map<string, string>): Anomaly {
   const id = a.id;
+  // Cost spikes and burned-out creatives get their English where they're built.
+  if (id.startsWith("cost-") || id.startsWith("burnout-")) return a;
   const scopeLabel = a.scope === "campaign" ? names.get(id.replace(/^camp-(.+)-(clicks|cpc|ctr)$/, "$1")) ?? a.scopeLabel : SCOPE_EN[a.scopeLabel] ?? a.scopeLabel;
   const base = { ...a, scopeLabel, metric: METRIC_EN[a.metric] ?? a.metric };
   const [x, y] = fromTo(a.description);
@@ -202,6 +214,39 @@ function demoFlowAlerts(src: DemoSource, now: Date, en: boolean): Anomaly[] {
   });
 }
 
+const SEVERITY_RANK: Record<AnomalySeverity, number> = { critical: 0, high: 1, medium: 2 };
+
+/**
+ * Drop the older alert a run card stands in for and hand back the card's
+ * severity, raised to the most urgent alert it replaced (anomalies.ts).
+ */
+function standIn(alerts: Anomaly[], replaces: string | null, severity: AnomalySeverity): AnomalySeverity {
+  if (!replaces) return severity;
+  const i = alerts.findIndex((a) => a.id === replaces);
+  if (i < 0) return severity;
+  const [old] = alerts.splice(i, 1);
+  return SEVERITY_RANK[old.severity] < SEVERITY_RANK[severity] ? old.severity : severity;
+}
+
+/** A campaign carrying this share of the account's spend IS the account (anomalies.ts). */
+const ACCOUNT_SHARE = 0.8;
+
+/** Campaign series for the cost spikes from the ads_daily-shaped rows. */
+function costSeries(rows: Array<Record<string, unknown>>): CampaignSeries[] {
+  const byId = new Map<string, { name: string; provider: string | null; days: Record<string, CostDay> }>();
+  for (const r of rows) {
+    const id = r.campaign_id as string;
+    const c = byId.get(id) ?? { name: (r.campaign_name as string) || id, provider: (r.provider as string) ?? null, days: {} };
+    c.days[r.date as string] = {
+      spend: Number(r.spend_minor_units) || 0,
+      clicks: Number(r.clicks) || 0,
+      impressions: Number(r.impressions) || 0,
+    };
+    byId.set(id, c);
+  }
+  return [...byId.entries()].map(([campaignId, c]) => ({ campaignId, ...c }));
+}
+
 /** Every alert the demo shop has right now, most urgent first. */
 export function getDemoAlerts(src: DemoSource, lang: DemoLang = "pl", now = new Date()): Anomaly[] {
   const en = lang === "en";
@@ -220,7 +265,7 @@ export function getDemoAlerts(src: DemoSource, lang: DemoLang = "pl", now = new 
     for (const c of src.campaigns) {
       const a = src.campaignDay(c.id, d);
       if (!a) continue;
-      rows.push({ campaign_id: c.id, campaign_name: c.namePl, date: d, spend_minor_units: a.spend, clicks: a.clicks, impressions: a.impressions });
+      rows.push({ campaign_id: c.id, campaign_name: c.namePl, provider: c.provider, date: d, spend_minor_units: a.spend, clicks: a.clicks, impressions: a.impressions });
     }
     if (day.hasSite) ga4Rows.push({ date: d, sessions: day.sessions });
     if (day.hasSales) {
@@ -233,9 +278,11 @@ export function getDemoAlerts(src: DemoSource, lang: DemoLang = "pl", now = new 
   anomalies.push(...ecomAnomaliesFromDays(sales, today));
 
   let out: Anomaly[] = anomalies;
+  let streakCovers: StreakMetric[] = [];
   for (const [date, e] of Object.entries(extra)) streakDays[date] = { ...streakDays[date], ...e };
   const streak = buildStreakAlert({ today, shop: true, days: streakDays });
   if (streak) {
+    streakCovers = streak.covered;
     const merged = mergeStreak(anomalies, streak);
     out = merged.alerts;
     const dates = Array.from({ length: streak.days }, (_, k) => addDaysIso(streak.end, -(streak.days - 1 - k)));
@@ -261,10 +308,40 @@ export function getDemoAlerts(src: DemoSource, lang: DemoLang = "pl", now = new 
     });
   }
 
-  out.push(...demoFlowAlerts(src, now, en));
   const names = new Map(src.campaigns.map((c) => [c.id, campaignName(c, "en")]));
+
+  // Cost spikes per campaign, as anomalies.ts runs them: each replaces the
+  // campaign's 3-days-vs-14 CPC alert; skipped when the account's CPC
+  // streak already says it about a campaign that IS the account.
+  for (const spike of findCostSpikes({ today, campaigns: costSeries(rows) })) {
+    if (spike.metric === "cpc" && streakCovers.includes("cpc")) {
+      const accountSpend = spike.dates.reduce((sum, d) => sum + (streakDays[d]?.spend ?? 0), 0);
+      if (accountSpend > 0 && spike.spend / accountSpend >= ACCOUNT_SHARE) continue;
+    }
+    const c = buildCostAlert(spike);
+    const card = costSpikeAnomaly(c);
+    card.severity = standIn(out, supersededByCost(c), c.severity);
+    out.push(
+      en
+        ? { ...card, ...costCopyEn(spike), scopeLabel: card.scopeLabel.replace(c.name, names.get(c.campaignId) ?? c.name) }
+        : card
+    );
+  }
+
+  // Burned-out creatives per Meta ad set: each replaces its campaign's CTR alert.
+  const adsets = storyAdsets(src, "pl");
+  const adsetEn = new Map(storyAdsets(src, "en").map((a) => [a.adsetId, a.adsetName]));
+  for (const b of findBurnouts({ today, adsets })) {
+    const c = buildBurnoutAlert(b);
+    const card = burnoutAnomaly(c);
+    card.severity = standIn(out, c.campaignId ? `camp-${c.campaignId}-ctr` : null, c.severity);
+    const enName = (c.campaignId && names.get(c.campaignId)) ?? c.campaignName ?? "Ad set";
+    out.push(en ? { ...card, ...burnoutCopyEn(b, adsetEn.get(b.adsetId) ?? b.adsetName), scopeLabel: `${enName} · Meta` } : card);
+  }
+
+  out.push(...demoFlowAlerts(src, now, en));
   return out
     .map((a) => (en && !a.intraday ? english(a, names) : a))
-    .sort((a, b) => RANK[a.severity] - RANK[b.severity] || Math.abs(b.changePct) - Math.abs(a.changePct))
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || Math.abs(b.changePct) - Math.abs(a.changePct))
     .slice(0, 25);
 }

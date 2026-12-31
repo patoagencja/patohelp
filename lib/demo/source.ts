@@ -1,3 +1,4 @@
+import { isBrandCampaign, isNonClickObjective } from "@/lib/budget-waste/analyze";
 import { campaignNames } from "@/lib/demo/brand";
 import {
   addDaysIso,
@@ -6,6 +7,7 @@ import {
   type ProfileAds,
   type ProfileDay,
 } from "@/lib/demo/profile/anonymize";
+import { withDemoStory, type DemoStory } from "@/lib/demo/story";
 import type { ChannelKey } from "@/lib/ecom/channel";
 
 // The one place the demo's numbers come from. Every /demo-full page (and
@@ -92,6 +94,11 @@ export interface DemoSource extends DemoShares {
   campaignStart: string;
   /** First day with any data. */
   dataStart: string;
+  /**
+   * The week's events laid over the numbers (lib/demo/story.ts): a cost
+   * spike, a burned-out creative, a wasteful campaign, yesterday's outage.
+   */
+  story?: DemoStory;
 }
 
 // ---- helpers ---------------------------------------------------------------------
@@ -540,14 +547,17 @@ export function profileSource(p: DemoProfile, today: string): DemoSource {
 }
 
 /**
- * The profile when it is fresh enough to show, else the synthetic shop.
+ * The profile when it is fresh enough to show, else the synthetic shop -
+ * with the week's story on top (lib/demo/story.ts), so the alerts, "Dlaczego
+ * spadło?" and "Gdzie przepalamy budżet" have something real to find.
  * `anyAge`: the local dev file, which is meant to be shifted forever.
  */
 export function demoSourceFor(profile: DemoProfile | null, today: string, anyAge = false): DemoSource {
-  if (profile && (anyAge || diffDaysIso(profile.snapshotDate, today) <= PROFILE_MAX_AGE_DAYS)) {
-    return profileSource(profile, today);
-  }
-  return syntheticSource(today);
+  const base =
+    profile && (anyAge || diffDaysIso(profile.snapshotDate, today) <= PROFILE_MAX_AGE_DAYS)
+      ? profileSource(profile, today)
+      : syntheticSource(today);
+  return withDemoStory(base, { comparable: (name) => !isBrandCampaign(name) && !isNonClickObjective(name) });
 }
 
 // ---- sums -----------------------------------------------------------------------------
