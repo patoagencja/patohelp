@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AskUsButton } from "@/components/dashboard/ask-us/ask-us-button";
 import { CsvDownloadButton } from "@/components/dashboard/csv-download-button";
 import { DeltaPill } from "@/components/ui/pill";
 import { Ping, type PingTone } from "@/components/ui/primitives";
@@ -384,6 +385,14 @@ function MobileCard({ c, lang }: { c: CampaignRow; lang: Lang }) {
 
 const MOBILE_COLLAPSED = 4;
 
+/** "Zapytaj nas" about one campaign row. */
+const campaignTarget = (c: CampaignRow) => ({
+  card: "campaign" as const,
+  label: c.name,
+  campaignId: c.campaignId,
+  provider: c.provider,
+});
+
 type PlatformFilter = "all" | AdProvider;
 
 /**
@@ -492,7 +501,7 @@ function SimpleCampaigns({
               <li
                 key={`${c.provider}:${c.campaignId}`}
                 className={cn(
-                  "flex items-start gap-3 border-t border-line py-3.5",
+                  "group/ask flex items-start gap-3 border-t border-line py-3.5",
                   collapsed && i >= limit && "hidden print:flex"
                 )}
               >
@@ -511,9 +520,10 @@ function SimpleCampaigns({
                     </span>
                   </p>
                 </div>
-                <span className="shrink-0 text-[15px] font-medium tabular-nums">
-                  {wholePln(c.spendMinorUnits)}
-                </span>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="text-[15px] font-medium tabular-nums">{wholePln(c.spendMinorUnits)}</span>
+                  <AskUsButton target={campaignTarget(c)} className="-mr-1.5" />
+                </div>
               </li>
             ))}
           </ul>
@@ -539,7 +549,7 @@ function SimpleCampaigns({
                   <tr
                     key={`${c.provider}:${c.campaignId}`}
                     className={cn(
-                      "border-t border-line transition-colors hover:bg-chip",
+                      "group/ask border-t border-line transition-colors hover:bg-chip",
                       collapsed && i >= limit && "hidden print:table-row"
                     )}
                   >
@@ -550,8 +560,9 @@ function SimpleCampaigns({
                       <span className="block truncate text-[15px] font-medium" title={c.name}>
                         {c.name}
                       </span>
-                      <span className="mt-1.5 flex">
+                      <span className="mt-1.5 flex items-center gap-1">
                         <PlatformPill provider={c.provider} />
+                        <AskUsButton target={campaignTarget(c)} className="-my-2" />
                       </span>
                     </td>
                     <td className="whitespace-nowrap py-4 pr-4 text-right text-[15px] font-semibold tabular-nums">

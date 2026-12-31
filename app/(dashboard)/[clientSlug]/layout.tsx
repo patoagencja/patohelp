@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/dashboard/app-shell";
+import { AskUsGate } from "@/components/dashboard/ask-us/ask-us-gate";
 import { AutoRefresh, LiveStamp } from "@/components/dashboard/auto-refresh";
 import { AutoSync } from "@/components/dashboard/auto-sync";
 import { ClientBrandMark } from "@/components/dashboard/client-brand-mark";
@@ -275,6 +276,12 @@ export default async function ClientDashboardLayout({
           {/* Not in `overlays`: the shell renders those inside a hidden div. */}
           {snowing ? <Snowfall /> : null}
           <Toaster />
+          {/* "Zapytaj nas": the cards' buttons appear once this streams in. */}
+          {client ? (
+            <Suspense fallback={null}>
+              <AskUsGate clientId={client.id} clientSlug={params.clientSlug} />
+            </Suspense>
+          ) : null}
         </>
       }
     >

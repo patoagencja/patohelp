@@ -18,6 +18,7 @@ import {
   AgencyTodoSkeleton,
   CLIENT_AVATAR,
 } from "@/components/dashboard/agency-todo";
+import { ClientQuestionsSection } from "@/components/dashboard/ask-us/agency-inbox";
 import { RECONNECT_PATH } from "@/components/dashboard/integration-health-banner";
 import { getAgencyTodo } from "@/lib/agency/todo";
 import { Button } from "@/components/ui/button";
@@ -473,6 +474,13 @@ export default async function ClientsPage({
 
         <Suspense fallback={<AgencyTodoSkeleton />}>
           <AgencyTodoSection todo={todo} clientSlugs={clientSlugs} />
+        </Suspense>
+
+        {/* "Zapytaj nas": what clients asked from their panels (streams in). */}
+        <Suspense fallback={null}>
+          <ClientQuestionsSection
+            clients={clientList.map((c) => ({ id: c.id as string, slug: c.slug as string, name: c.name as string }))}
+          />
         </Suspense>
 
         {/* Summary strip across all clients */}

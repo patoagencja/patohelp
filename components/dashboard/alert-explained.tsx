@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { AlertsFilter } from "@/components/dashboard/alerts-filter";
+import { AskUsButton } from "@/components/dashboard/ask-us/ask-us-button";
 import { Ping, StatusChip, type PingTone } from "@/components/ui/primitives";
 import type { Anomaly } from "@/lib/alerts/anomalies";
 import { plPlural } from "@/lib/dashboard/story";
@@ -507,6 +508,10 @@ export function AlertCard({
             <dd className="mt-1.5 text-sm leading-relaxed">{x.action}</dd>
           </div>
         </dl>
+        {/* "Zapytaj nas" (client viewers only; empty otherwise). */}
+        <div className="mt-3 empty:hidden sm:pl-14">
+          <AskUsButton variant="link" target={{ card: "alert", label: x.headline, alertId: a.id }} />
+        </div>
         {agency && a.agencyNote ? (
           // Ids and platform reasons: the agency's view only (never in the
           // client's render). Long ids wrap instead of widening a phone.

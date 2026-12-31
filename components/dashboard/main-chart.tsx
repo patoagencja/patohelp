@@ -13,6 +13,7 @@ import { differenceInCalendarDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { LineChart } from "lucide-react";
 
+import { AskUsButton } from "@/components/dashboard/ask-us/ask-us-button";
 import {
   buildChartMarkers,
   type ChartEvent,
@@ -738,7 +739,7 @@ export function MainChart({
   return (
     // The current-period line is --lime-line: Kaleido's lime, or the
     // client's brand inside a branded panel (globals.css "Client brand").
-    <Card className={cn("rounded-glass p-6 sm:p-[28px_30px]", className)}>
+    <Card className={cn("group/ask rounded-glass p-6 sm:p-[28px_30px]", className)}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-10">
         <div className="min-w-0">
           <p className="kick">
@@ -746,9 +747,12 @@ export function MainChart({
             {label ? ` · ${label}` : ""}
             {fc ? ` ${t.forecastKick}` : ""}
           </p>
-          <h2 className="mt-2 text-[22px] font-medium tracking-[-0.03em]">
-            {t.long[metric]} {t.dayByDay}
-          </h2>
+          <div className="mt-2 flex items-start gap-1.5">
+            <h2 className="min-w-0 text-[22px] font-medium tracking-[-0.03em]">
+              {t.long[metric]} {t.dayByDay}
+            </h2>
+            <AskUsButton target={{ card: "chart", label: `${t.long[metric]} ${t.dayByDay}`, metric }} />
+          </div>
           <p className="mt-1.5 text-sm text-ink-3 tabular-nums">
             {/* "0,00 zł" next to "no data" contradicts itself - a dash says it. */}
             <span className="font-medium text-foreground">{isEmpty ? "-" : full(total, isMoney, lang)}</span>

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 
+import { AskUsButton } from "@/components/dashboard/ask-us/ask-us-button";
 import { InfoTip } from "@/components/dashboard/info-tip";
 import { MainChart, type ChartMetric } from "@/components/dashboard/main-chart";
 import { CountUp } from "@/components/ui/count-up";
@@ -139,7 +140,7 @@ function Tile({
   return (
     <div
       className={cn(
-        "glass relative flex w-[15rem] shrink-0 snap-start flex-col gap-3.5 rounded-tile p-5 pb-[18px] transition-[transform,box-shadow] duration-500 [transition-timing-function:cubic-bezier(.34,1.56,.64,1)] focus-within:z-10 hover:z-10 animate-rise motion-safe:hover:-translate-y-[5px] sm:w-auto sm:gap-4 sm:p-[22px] sm:pb-5",
+        "glass group/ask relative flex w-[15rem] shrink-0 snap-start flex-col gap-3.5 rounded-tile p-5 pb-[18px] transition-[transform,box-shadow] duration-500 [transition-timing-function:cubic-bezier(.34,1.56,.64,1)] focus-within:z-10 hover:z-10 animate-rise motion-safe:hover:-translate-y-[5px] sm:w-auto sm:gap-4 sm:p-[22px] sm:pb-5",
         selected && "shadow-lime-ring print:shadow-none"
       )}
       style={{ "--d": `${0.45 + index * 0.08}s` } as React.CSSProperties}
@@ -164,6 +165,7 @@ function Tile({
         <span className="flex min-w-0 items-center gap-1">
           <span className="kick truncate text-[11px] tracking-[0.08em] xl:text-[11.5px] xl:tracking-[0.12em]">{label}</span>
           <InfoTip label={name} text={explain} className="shrink-0" />
+          <AskUsButton target={{ card: "kpi", label, metric: fact.key }} className="-my-2" />
         </span>
         {change ? (
           <span className={cn("inline-flex shrink-0 items-center gap-1 text-[13.5px] font-semibold tabular-nums", DELTA_TONE[change.tone])}>

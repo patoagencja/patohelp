@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, HelpCircle, LogOut, Moon, MoreHorizontal, Printer, Search, Smartphone, Sun } from "lucide-react";
 
+import { AskUsMenuItems } from "@/components/dashboard/ask-us/ask-us-button";
 import { useInstallApp } from "@/components/dashboard/install-app";
 import { NavCount } from "@/components/dashboard/nav-count";
 import {
@@ -248,6 +249,8 @@ export function HeaderMenu({
             );
           })}
           {pages.length > 0 ? <div role="separator" className="mx-3 my-1.5 h-px bg-border" /> : null}
+          {/* Client viewers only (renders nothing otherwise). */}
+          <AskUsMenuItems className={itemClass} wrap={run} />
           <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={run(openSearch)}>
             <Search className="h-4 w-4 text-muted-foreground" aria-hidden />
             <span className="flex-1">Szukaj</span>
