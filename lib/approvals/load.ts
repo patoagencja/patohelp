@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
   APPROVALS_BUCKET,
+  MAX_VERSION,
   isApprovalStatus,
+  isMissingVersionColumns,
   isPlacement,
   kindOfMime,
   type ApprovalItem,
@@ -58,7 +60,13 @@ export const getApprovalsNav = cache(async (clientId: string): Promise<Approvals
 
 export type ApprovalsData =
   | { available: false }
-  | { available: true; items: ApprovalItem[]; failed: boolean };
+  | {
+      available: true;
+      items: ApprovalItem[];
+      failed: boolean;
+      /** False until migration 0053 has run: no "Wyślij poprawioną wersję". */
+      versions: boolean;
+    };
 
 type Row = {
   id: string;
@@ -75,7 +83,12 @@ type Row = {
   decided_by: string | null;
   decided_at: string | null;
   created_at: string;
+  parent_id?: string | null;
+  version?: number | string | null;
 };
+
+const COLUMNS =
+  "id, batch_id, batch_name, title, caption, placement, storage_path, mime_type, size_bytes, status, comment, decided_by, decided_at, created_at";
 
 /**
  * Every design of the client the viewer may see (RLS decides), each with a
@@ -85,21 +98,27 @@ type Row = {
  */
 export async function loadApprovals(clientId: string): Promise<ApprovalsData> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("creative_approvals")
-    .select(
-      "id, batch_id, batch_name, title, caption, placement, storage_path, mime_type, size_bytes, status, comment, decided_by, decided_at, created_at"
-    )
-    .eq("client_id", clientId)
-    .order("created_at", { ascending: false })
-    .limit(ROW_LIMIT);
+  const read = (columns: string) =>
+    supabase
+      .from("creative_approvals")
+      .select(columns)
+      .eq("client_id", clientId)
+      .order("created_at", { ascending: false })
+      .limit(ROW_LIMIT);
+  // Versions need migration 0053; before it the step-1 columns still read.
+  let versions = true;
+  let { data, error } = await read(`${COLUMNS}, parent_id, version`);
+  if (error && error.code !== "42P01" && error.code !== "PGRST205" && isMissingVersionColumns(error)) {
+    versions = false;
+    ({ data, error } = await read(COLUMNS));
+  }
   if (error) {
     if (isMissingTableError(error)) return { available: false };
     console.error("[approvals] read failed", error.message);
-    return { available: true, items: [], failed: true };
+    return { available: true, items: [], failed: true, versions };
   }
-  const rows = (data ?? []) as Row[];
-  if (!rows.length) return { available: true, items: [], failed: false };
+  const rows = (data ?? []) as unknown as Row[];
+  if (!rows.length) return { available: true, items: [], failed: false, versions };
 
   const admin = createAdminClient() as unknown as SupabaseClient;
   const [urls, deciders] = await Promise.all([
@@ -127,9 +146,11 @@ export async function loadApprovals(clientId: string): Promise<ApprovalsData> {
       decidedBy: r.decided_by ? deciders.get(r.decided_by) ?? null : null,
       createdAt: r.created_at,
       url: urls.get(r.storage_path) ?? null,
+      parentId: r.parent_id ?? null,
+      version: Math.min(MAX_VERSION, Math.max(1, Math.round(Number(r.version) || 1))),
     });
   }
-  return { available: true, items, failed: false };
+  return { available: true, items, failed: false, versions };
 }
 
 async function signedUrls(admin: SupabaseClient, paths: string[]): Promise<Map<string, string>> {

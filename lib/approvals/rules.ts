@@ -5,6 +5,8 @@
 // The SQL side (migration 0050_creative_approvals.sql) repeats the values.
 
 export const APPROVALS_MIGRATION = "0050_creative_approvals.sql";
+/** Step 2: corrected versions ("Wyślij poprawioną wersję"). */
+export const APPROVALS_VERSIONS_MIGRATION = "0053_creative_approval_versions.sql";
 /** Private Storage bucket; files are shown through server-made signed URLs only. */
 export const APPROVALS_BUCKET = "creative-approvals";
 
@@ -304,6 +306,10 @@ export interface ApprovalItem {
   createdAt: string;
   /** Short-lived signed URL; null when it could not be made. */
   url: string | null;
+  /** The version this one replaces (migration 0053); null for a first version. */
+  parentId: string | null;
+  /** 1 for a first version (and before migration 0053). */
+  version: number;
 }
 
 export interface ApprovalBatch<T extends Pick<ApprovalItem, "batchId" | "batchName" | "createdAt">> {
@@ -339,12 +345,15 @@ export function groupByBatch<T extends Pick<ApprovalItem, "batchId" | "batchName
 
 /** The pending queue in the order the tab walks through it. */
 export function pendingQueue<T extends ApprovalItem>(items: readonly T[]): T[] {
-  return groupByBatch(items.filter((i) => i.status === "pending")).flatMap((b) => b.items);
+  return groupByBatch(latestVersions(items).filter((i) => i.status === "pending")).flatMap((b) => b.items);
 }
 
-/** Decided designs, latest decision first. */
+/**
+ * Decided designs, latest decision first. A version replaced by a newer one
+ * is left out: it shows in that version's history instead.
+ */
 export function decidedHistory<T extends ApprovalItem>(items: readonly T[]): T[] {
-  return items
+  return latestVersions(items)
     .filter((i) => i.status !== "pending")
     .sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt));
 }
@@ -366,4 +375,117 @@ export function nextAfter<T extends { id: string }>(queue: readonly T[], decided
 export function showApprovalsTab(input: { isAgency: boolean; available: boolean; total: number }): boolean {
   if (input.isAgency) return true;
   return input.available && input.total > 0;
+}
+
+// ---------------------------------------------------------------- versions
+
+export const MAX_VERSION = 999;
+
+/** "Wersja 2". */
+export function versionLabel(n: number): string {
+  return `Wersja ${n}`;
+}
+
+type Versioned = { id: string; parentId: string | null };
+
+/** Ids of designs a newer version replaced (they live on in its history). */
+export function supersededIds(items: readonly Versioned[]): Set<string> {
+  const ids = new Set(items.map((i) => i.id));
+  const out = new Set<string>();
+  for (const i of items) if (i.parentId && ids.has(i.parentId) && i.parentId !== i.id) out.add(i.parentId);
+  return out;
+}
+
+/** Only the newest version of every design: what the queue and history list. */
+export function latestVersions<T extends Versioned>(items: readonly T[]): T[] {
+  const gone = supersededIds(items);
+  return items.filter((i) => !gone.has(i.id));
+}
+
+/**
+ * Every version of the design `id` belongs to, oldest first and ending with
+ * `id` itself. Walks parent links only (newer versions of `id` are not
+ * included); stops on a loop or a parent outside the loaded rows.
+ */
+export function versionChain<T extends Versioned>(items: readonly T[], id: string): T[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const chain: T[] = [];
+  const seen = new Set<string>();
+  let cur = byId.get(id);
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    chain.unshift(cur);
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+  }
+  return chain;
+}
+
+/**
+ * Can the agency send a corrected version of this design? Only of one the
+ * client sent back with "Poprawki", and only once - a newer version already
+ * waiting takes its place.
+ */
+export function canRevise(item: { status: ApprovalStatus; version: number }, hasNewerVersion: boolean): boolean {
+  return item.status === "changes_requested" && !hasNewerVersion && item.version < MAX_VERSION;
+}
+
+/** Designs sent back with "Poprawki" that still wait for the agency's new version. */
+export function awaitingRevision<T extends ApprovalItem>(items: readonly T[]): T[] {
+  return latestVersions(items)
+    .filter((i) => i.status === "changes_requested")
+    .sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt));
+}
+
+/**
+ * What the client asked for last time: the comment on the version right
+ * before this one, when that version was sent back with "Poprawki".
+ */
+export function previousRequest<T extends ApprovalItem>(
+  items: readonly T[],
+  item: T
+): { version: number; comment: string } | null {
+  if (!item.parentId) return null;
+  const parent = items.find((i) => i.id === item.parentId);
+  if (!parent || parent.status !== "changes_requested" || !parent.comment?.trim()) return null;
+  return { version: parent.version, comment: parent.comment.trim() };
+}
+
+// ------------------------------------------------------------ whole zestaw
+
+/** The pending designs of one zestaw, in the order they were sent. */
+export function pendingInBatch<T extends ApprovalItem>(items: readonly T[], batchId: string): T[] {
+  return pendingQueue(items).filter((i) => i.batchId === batchId);
+}
+
+/** A zestaw is approved in one go with a confirm step; this many ids at most. */
+export const MAX_BATCH_DECISION = 100;
+
+/**
+ * The ids the client confirmed in "Akceptuję cały zestaw": only what they
+ * saw goes through - a design added to the zestaw after the page loaded is
+ * not approved blindly.
+ */
+export function batchDecisionIds(ids: unknown): Result<string[]> {
+  if (!Array.isArray(ids) || !ids.length) return { ok: false, error: "Brak projektów do akceptacji." };
+  const out: string[] = [];
+  for (const id of ids) {
+    if (!isUuid(id)) return { ok: false, error: "Nieprawidłowe dane." };
+    const v = id.toLowerCase();
+    if (!out.includes(v)) out.push(v);
+  }
+  if (out.length > MAX_BATCH_DECISION) {
+    return { ok: false, error: `Naraz można zaakceptować najwyżej ${MAX_BATCH_DECISION} projektów.` };
+  }
+  return { ok: true, value: out };
+}
+
+/**
+ * A read or write that failed because migration 0053 hasn't run (no
+ * parent_id / version column): the step-1 behaviour stays.
+ */
+export function isMissingVersionColumns(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code ?? "";
+  if (code === "42703" || code === "PGRST204") return true;
+  return /\b(parent_id|version)\b/.test(error.message ?? "") && /column/i.test(error.message ?? "");
 }

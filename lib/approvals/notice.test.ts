@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { decisionNotice, type DecisionNoticeInput } from "./notice.ts";
+import { batchDecisionNotice, decisionNotice, type DecisionNoticeInput } from "./notice.ts";
 
 const BASE: DecisionNoticeInput = {
   clientName: "Nordwood",
@@ -79,5 +79,33 @@ describe("decisionNotice", () => {
     assert.doesNotMatch(n.text, /Decyzja:/);
     assert.doesNotMatch(n.text, /Zestaw:/);
     assert.match(n.text, /Czeka jeszcze: 1 projekt\./);
+  });
+});
+
+describe("versions and whole zestawy", () => {
+  test("a corrected version says which one", () => {
+    const n = decisionNotice({ ...BASE, version: 2 });
+    assert.ok(n.subject.endsWith("(wersja 2)"));
+    assert.ok(n.text.includes("(wersja 2)."));
+    assert.ok(n.html.includes("wersja 2"));
+    assert.ok(!decisionNotice(BASE).subject.includes("wersja"));
+  });
+
+  test("one e-mail for a zestaw approved at once", () => {
+    const n = batchDecisionNotice({
+      clientName: "Nordwood",
+      batchName: "Kampania wiosenna",
+      titles: ["A", "B <i>", "C"],
+      decidedBy: "ania@nordwood.example",
+      link: "https://panel.example.com/nordwood/akceptacja",
+      stillPending: 0,
+    });
+    assert.equal(n.subject, "Nordwood: zaakceptowano zestaw „Kampania wiosenna” (3 projekty)");
+    assert.ok(n.text.includes("- B <i>"));
+    assert.ok(n.html.includes("B &lt;i&gt;"));
+    assert.ok(n.text.includes("Nic więcej nie czeka na decyzję."));
+    const unnamed = batchDecisionNotice({ clientName: "N", batchName: null, titles: ["A", "B"], decidedBy: null, link: null, stillPending: 2 });
+    assert.equal(unnamed.subject, "N: zaakceptowano 2 projekty naraz");
+    assert.ok(unnamed.text.includes("Czeka jeszcze: 2 projekty."));
   });
 });

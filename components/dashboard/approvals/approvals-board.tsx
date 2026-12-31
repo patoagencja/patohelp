@@ -3,138 +3,62 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   Check,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  Clock,
-  Film,
-  Image as ImageIcon,
+  ImageUp,
   Inbox,
-  Monitor,
   MessageSquareText,
-  RectangleVertical,
   Send,
-  Smartphone,
-  Square,
   Undo2,
-  X,
-  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { decideCreative, withdrawCreative } from "@/app/(dashboard)/[clientSlug]/akceptacja/actions";
 import { ApprovalMedia } from "@/components/dashboard/approvals/approval-media";
+import {
+  Caption,
+  FIELD,
+  MetaChips,
+  StatusPill,
+  VersionPill,
+  batchTitle,
+  day,
+  moment,
+} from "@/components/dashboard/approvals/atoms";
+import { BatchConfirmDialog } from "@/components/dashboard/approvals/batch-approve";
+import { ModalShell } from "@/components/dashboard/approvals/modal-shell";
+import { ReviseForm } from "@/components/dashboard/approvals/revise-form";
+import { PreviousRequest, VersionHistory, VersionTabs } from "@/components/dashboard/approvals/versions";
 import { EmptyState } from "@/components/dashboard/empty-state";
-import { useModalFocus } from "@/components/dashboard/use-modal-focus";
 import { usePrefersReducedMotion } from "@/components/dashboard/use-reduced-motion";
 import { Button } from "@/components/ui/button";
-import { Pill } from "@/components/ui/pill";
 import { Ping } from "@/components/ui/primitives";
 import {
   COMMENT_MAX,
   PLACEMENT_LABEL,
+  awaitingRevision,
+  canRevise,
   decidedHistory,
-  formatBytes,
   groupByBatch,
   nextAfter,
   pendingQueue,
+  previousRequest,
   projectsCount,
+  supersededIds,
+  versionChain,
   type ApprovalItem,
   type ApprovalStatus,
-  type Placement,
 } from "@/lib/approvals/rules";
-import { cn, formatDateWarsaw } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 // Signed URLs change on every server render (a decision refreshes the page);
 // keeping the first one per design stops every picture from reloading after
 // each click. They live 2 h; past 90 min a fresh one takes over.
 const URL_REUSE_MS = 90 * 60_000;
-
-const PLACEMENT_ICON: Record<Placement, LucideIcon> = {
-  meta_feed: Square,
-  meta_stories: Smartphone,
-  google_display: Monitor,
-};
-
-const FIELD =
-  "w-full rounded-[16px] border border-transparent bg-chip px-4 py-3 text-[15px] leading-relaxed transition-[background-color,box-shadow] placeholder:text-ink-3 hover:bg-[var(--chip-hover)] focus-visible:border-line focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:bg-[var(--chip-hover)]";
-
-function sameYear(iso: string): boolean {
-  return formatDateWarsaw(iso, "yyyy") === formatDateWarsaw(new Date(), "yyyy");
-}
-
-/** "30 gru" (this year) or "30 gru 2025". */
-function day(iso: string): string {
-  return formatDateWarsaw(iso, sameYear(iso) ? "d MMM" : "d MMM yyyy");
-}
-
-/** "30 gru, 14:05" (this year) or "30 gru 2025". */
-function moment(iso: string): string {
-  return formatDateWarsaw(iso, sameYear(iso) ? "d MMM, HH:mm" : "d MMM yyyy");
-}
-
-function batchTitle(b: { batchName: string | null; createdAt: string }): string {
-  return b.batchName ?? `Zestaw z ${day(b.createdAt)}`;
-}
-
-function Chip({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
-  return (
-    <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-chip px-3 text-[13px] text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5">
-      <Icon aria-hidden strokeWidth={1.9} />
-      {children}
-    </span>
-  );
-}
-
-function StatusPill({ status }: { status: ApprovalStatus }) {
-  if (status === "approved") {
-    return (
-      <Pill tone="positive">
-        <Check aria-hidden strokeWidth={2.4} />
-        Zaakceptowane
-      </Pill>
-    );
-  }
-  if (status === "changes_requested") {
-    return (
-      <Pill tone="warning">
-        <MessageSquareText aria-hidden strokeWidth={2.2} />
-        Poprawki
-      </Pill>
-    );
-  }
-  return (
-    <Pill tone="neutral">
-      <Clock aria-hidden strokeWidth={2.2} />
-      Czeka
-    </Pill>
-  );
-}
-
-function MetaChips({ item }: { item: ApprovalItem }) {
-  const PlacementIcon = item.placement ? PLACEMENT_ICON[item.placement] : RectangleVertical;
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      <Chip icon={PlacementIcon}>{item.placement ? PLACEMENT_LABEL[item.placement] : "Miejsce emisji dowolne"}</Chip>
-      <Chip icon={item.kind === "video" ? Film : ImageIcon}>
-        {item.kind === "video" ? "Film" : "Grafika"} · {formatBytes(item.sizeBytes)}
-      </Chip>
-      <Chip icon={Clock}>wysłane {day(item.createdAt)}</Chip>
-    </div>
-  );
-}
-
-function Caption({ text }: { text: string }) {
-  return (
-    <figure className="space-y-2">
-      <figcaption className="kick">Tekst reklamy</figcaption>
-      <blockquote className="max-h-60 overflow-y-auto whitespace-pre-line rounded-[18px] bg-chip px-4 py-3.5 text-[15px] leading-relaxed text-foreground">
-        {text}
-      </blockquote>
-    </figure>
-  );
-}
 
 // ---------------------------------------------------------------- decision
 
@@ -142,10 +66,15 @@ function DecisionPanel({
   item,
   clientSlug,
   onDecided,
+  batchCount,
+  onBatch,
 }: {
   item: ApprovalItem;
   clientSlug: string;
   onDecided: (status: Exclude<ApprovalStatus, "pending">, comment: string | null) => void;
+  /** Pending designs in this design's zestaw; 2+ offers "Akceptuję cały zestaw". */
+  batchCount: number;
+  onBatch: () => void;
 }) {
   const [mode, setMode] = useState<"idle" | "changes">("idle");
   const [comment, setComment] = useState("");
@@ -218,6 +147,12 @@ function DecisionPanel({
           Poprawki
         </Button>
       </div>
+      {batchCount > 1 ? (
+        <Button size="pill" variant="outline" className="w-full" onClick={onBatch} disabled={busy}>
+          <CheckCheck aria-hidden strokeWidth={2.2} />
+          Akceptuję cały zestaw ({batchCount})
+        </Button>
+      ) : null}
       <p className="text-center text-xs leading-relaxed text-ink-3">
         Agencja dostanie powiadomienie od razu po Twojej decyzji.
       </p>
@@ -279,10 +214,44 @@ function AgencyStatus({
   );
 }
 
+/** In the stage while an earlier version is on screen: the decision is about the newest one. */
+function OldVersionNote({
+  viewed,
+  current,
+  isAgency,
+  onBack,
+}: {
+  viewed: ApprovalItem;
+  current: ApprovalItem;
+  isAgency: boolean;
+  onBack: () => void;
+}) {
+  const when = viewed.decidedAt ? ` ${moment(viewed.decidedAt)}` : "";
+  return (
+    <div className="space-y-3 rounded-[22px] bg-chip p-4">
+      <p className="flex flex-wrap items-center gap-2 text-[15px] font-medium">
+        Oglądasz wersję {viewed.version}
+        <StatusPill status={viewed.status} />
+      </p>
+      <p className="text-[13px] leading-relaxed text-ink-3">
+        {viewed.status === "changes_requested" ? `Wcześniejsza wersja, odesłana do poprawki${when}.` : "Wcześniejsza wersja."}{" "}
+        {isAgency ? `Klient decyduje teraz o wersji ${current.version}.` : `Decyzja dotyczy wersji ${current.version}.`}
+      </p>
+      <Button size="pill" variant="outline" className="w-full" onClick={onBack}>
+        <ArrowLeft aria-hidden />
+        Wróć do wersji {current.version}
+      </Button>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------- stage
 
 function Stage({
   item,
+  chain,
+  isAgency,
+  request,
   index,
   total,
   batchLabel,
@@ -292,6 +261,10 @@ function Stage({
   stageRef,
 }: {
   item: ApprovalItem;
+  /** Every version of this design, oldest first, ending with `item`. */
+  chain: ApprovalItem[];
+  isAgency: boolean;
+  request: { version: number; comment: string } | null;
   index: number;
   total: number;
   batchLabel: string;
@@ -300,6 +273,11 @@ function Stage({
   children: React.ReactNode;
   stageRef: React.RefObject<HTMLElement>;
 }) {
+  const [viewId, setViewId] = useState(item.id);
+  useEffect(() => setViewId(item.id), [item.id]);
+  const viewed = chain.find((v) => v.id === viewId) ?? item;
+  const viewingOld = viewed.id !== item.id;
+
   return (
     <section
       ref={stageRef}
@@ -308,11 +286,12 @@ function Stage({
       style={{ "--d": ".1s" } as React.CSSProperties}
     >
       <div className="grid gap-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(21rem,1fr)] lg:gap-2">
-        <div className="relative flex min-h-[16rem] items-center justify-center overflow-hidden rounded-[26px] bg-chip p-3 sm:min-h-[22rem] sm:p-6 lg:min-h-[36rem] lg:p-8">
+        <div className="relative flex min-h-[16rem] flex-col items-center justify-center gap-3 overflow-hidden rounded-[26px] bg-chip p-3 sm:min-h-[22rem] sm:p-6 lg:min-h-[36rem] lg:p-8">
+          <VersionTabs chain={chain} viewId={viewed.id} onView={setViewId} className="shrink-0" />
           <ApprovalMedia
-            item={item}
+            item={viewed}
             variant="stage"
-            className="max-h-[48vh] rounded-[10px] shadow-raised sm:max-h-[56vh] lg:max-h-[min(70vh,42rem)]"
+            className="max-h-[48vh] rounded-[10px] shadow-raised sm:max-h-[56vh] lg:max-h-[min(66vh,40rem)]"
           />
         </div>
         <div className="flex min-w-0 flex-col gap-5 px-3 pb-3 pt-4 sm:px-4 lg:py-6 lg:pl-5 lg:pr-5">
@@ -345,17 +324,33 @@ function Stage({
             ) : null}
           </div>
           <div className="space-y-3">
+            {item.version > 1 ? <VersionPill version={item.version} /> : null}
             <h2
               id="akceptacja-podglad"
               className="text-pretty text-[1.5rem] font-medium leading-tight tracking-[-0.03em] sm:text-[1.75rem]"
             >
               {item.title}
             </h2>
-            <MetaChips item={item} />
+            <MetaChips item={viewed} />
           </div>
-          {item.caption ? <Caption text={item.caption} /> : null}
+          {request ? (
+            <PreviousRequest
+              version={request.version}
+              comment={request.comment}
+              isAgency={isAgency}
+              // While the earlier version is on screen, the note below leads back.
+              onCompare={item.parentId && !viewingOld ? () => setViewId(item.parentId!) : undefined}
+            />
+          ) : null}
+          {viewed.caption ? <Caption text={viewed.caption} /> : null}
           {/* Right under what is being decided on, not pinned far below it. */}
-          <div className="border-t border-line pt-5">{children}</div>
+          <div className="border-t border-line pt-5">
+            {viewingOld ? (
+              <OldVersionNote viewed={viewed} current={item} isAgency={isAgency} onBack={() => setViewId(item.id)} />
+            ) : (
+              children
+            )}
+          </div>
         </div>
       </div>
     </section>
@@ -369,11 +364,13 @@ function QueueGrid({
   selectedId,
   onPick,
   isAgency,
+  onBatch,
 }: {
   items: ApprovalItem[];
   selectedId: string | null;
   onPick: (id: string) => void;
   isAgency: boolean;
+  onBatch: (batchId: string) => void;
 }) {
   const batches = groupByBatch(items);
   return (
@@ -391,11 +388,19 @@ function QueueGrid({
       <div className="glass space-y-7 rounded-card p-4 sm:p-6">
         {batches.map((b) => (
           <div key={b.batchId} className="space-y-3">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h3 className="text-[15px] font-medium tracking-[-0.01em]">{batchTitle(b)}</h3>
-              <span className="text-[13px] text-ink-3">
-                {projectsCount(b.items.length)} · wysłane {day(b.createdAt)}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <h3 className="text-[15px] font-medium tracking-[-0.01em]">{batchTitle(b)}</h3>
+                <span className="text-[13px] text-ink-3">
+                  {projectsCount(b.items.length)} · wysłane {day(b.createdAt)}
+                </span>
+              </div>
+              {!isAgency && b.items.length > 1 ? (
+                <Button size="sm" variant="chip" onClick={() => onBatch(b.batchId)}>
+                  <CheckCheck aria-hidden strokeWidth={2.2} />
+                  Akceptuję cały zestaw
+                </Button>
+              ) : null}
             </div>
             <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
               {b.items.map((i) => {
@@ -415,6 +420,7 @@ function QueueGrid({
                         )}
                       >
                         <ApprovalMedia item={i} variant="thumb" />
+                        {i.version > 1 ? <VersionPill version={i.version} className="absolute left-2 top-2" /> : null}
                       </span>
                       <span className={cn("mt-2 block truncate text-sm", on ? "font-semibold" : "font-medium")}>
                         {i.title}
@@ -422,11 +428,13 @@ function QueueGrid({
                       <span className={cn("block truncate text-xs", on ? "font-medium text-foreground" : "text-ink-3")}>
                         {on
                           ? "Oglądasz teraz"
-                          : i.placement
-                            ? PLACEMENT_LABEL[i.placement]
-                            : i.kind === "video"
-                              ? "Film"
-                              : "Grafika"}
+                          : i.version > 1
+                            ? "Poprawiona wersja"
+                            : i.placement
+                              ? PLACEMENT_LABEL[i.placement]
+                              : i.kind === "video"
+                                ? "Film"
+                                : "Grafika"}
                       </span>
                     </button>
                   </li>
@@ -436,6 +444,113 @@ function QueueGrid({
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------- to revise (agency)
+
+function RevisionRow({
+  item,
+  clientSlug,
+  onOpen,
+  onSent,
+}: {
+  item: ApprovalItem;
+  clientSlug: string;
+  onOpen: () => void;
+  onSent: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="px-4 py-4 sm:px-6">
+      <div className="flex items-start gap-4">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Podgląd: ${item.title}`}
+          className="h-16 w-16 shrink-0 overflow-hidden rounded-[16px] bg-chip transition-shadow hover:shadow-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-[72px] sm:w-[72px]"
+        >
+          <ApprovalMedia item={item} variant="thumb" />
+        </button>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="min-w-0 truncate text-[15px] font-medium">{item.title}</span>
+            <StatusPill status={item.status} />
+            <VersionPill version={item.version} />
+          </div>
+          <p className="truncate text-[13px] text-ink-3">
+            {[item.batchName, item.placement ? PLACEMENT_LABEL[item.placement] : item.kind === "video" ? "Film" : "Grafika"]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <p className="text-xs text-ink-3">
+            {[item.decidedBy, item.decidedAt ? moment(item.decidedAt) : null].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 space-y-3 sm:ml-[88px]">
+        {item.comment ? (
+          <figure>
+            <figcaption className="sr-only">Co poprawić</figcaption>
+            <blockquote className="whitespace-pre-line rounded-[14px] border-l-[3px] border-warning-fill bg-chip px-3.5 py-2.5 text-sm leading-relaxed">
+              {item.comment}
+            </blockquote>
+          </figure>
+        ) : null}
+        {open ? (
+          <div className="max-w-2xl rounded-[22px] border border-line p-3 sm:p-4">
+            <ReviseForm
+              item={item}
+              clientSlug={clientSlug}
+              idPrefix={`wersja-${item.id}`}
+              onCancel={() => setOpen(false)}
+              onDone={onSent}
+            />
+          </div>
+        ) : (
+          <Button size="sm" onClick={() => setOpen(true)}>
+            <ImageUp aria-hidden />
+            Wyślij poprawioną wersję
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function RevisionList({
+  items,
+  clientSlug,
+  onOpen,
+  onSent,
+}: {
+  items: ApprovalItem[];
+  clientSlug: string;
+  onOpen: (id: string) => void;
+  onSent: (id: string) => void;
+}) {
+  return (
+    <section aria-labelledby="akceptacja-poprawki" className="space-y-4">
+      <div className="space-y-1">
+        <h2 id="akceptacja-poprawki" className="text-section-title">
+          Do poprawki · {items.length}
+        </h2>
+        <p className="text-sm text-ink-3">
+          Klient poprosił o zmiany. Poprawiona wersja trafi do niego jako kolejna wersja, obok jego uwag.
+        </p>
+      </div>
+      <ul className="glass divide-y divide-line overflow-hidden rounded-card">
+        {items.map((i) => (
+          <RevisionRow
+            key={i.id}
+            item={i}
+            clientSlug={clientSlug}
+            onOpen={() => onOpen(i.id)}
+            onSent={() => onSent(i.id)}
+          />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -467,6 +582,7 @@ function History({ items, onOpen }: { items: ApprovalItem[]; onOpen: (id: string
                   <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <span className="min-w-0 truncate text-[15px] font-medium">{i.title}</span>
                     <StatusPill status={i.status} />
+                    <VersionPill version={i.version} />
                   </span>
                   <span className="block truncate text-[13px] text-ink-3">
                     {[i.batchName, i.placement ? PLACEMENT_LABEL[i.placement] : i.kind === "video" ? "Film" : "Grafika"]
@@ -494,71 +610,101 @@ function History({ items, onOpen }: { items: ApprovalItem[]; onOpen: (id: string
   );
 }
 
-function PreviewDialog({ item, onClose }: { item: ApprovalItem; onClose: () => void }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useModalFocus(panelRef, true, onClose, closeRef);
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+function PreviewDialog({
+  item,
+  chain,
+  clientSlug,
+  revisable,
+  onClose,
+  onRevised,
+}: {
+  item: ApprovalItem;
+  chain: ApprovalItem[];
+  clientSlug: string;
+  /** The agency may send a corrected version of this design. */
+  revisable: boolean;
+  onClose: () => void;
+  onRevised: () => void;
+}) {
+  const [viewId, setViewId] = useState(item.id);
+  const [revising, setRevising] = useState(false);
+  const viewed = chain.find((v) => v.id === viewId) ?? item;
+  const many = chain.length > 1;
 
   return (
-    <div
-      className="fixed inset-0 z-50 !m-0 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="akceptacja-dialog-tytul"
-    >
-      <div
-        ref={panelRef}
-        onClick={(e) => e.stopPropagation()}
-        className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[28px] bg-background shadow-raised animate-in fade-in-0 zoom-in-95 duration-150 motion-reduce:animate-none sm:rounded-glass"
-      >
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Zamknij"
-          className="glass-tip absolute right-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="h-[18px] w-[18px]" aria-hidden />
-        </button>
-        <div className="grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          <div className="flex min-h-[14rem] items-center justify-center bg-chip p-4 sm:p-6">
-            <ApprovalMedia item={item} variant="stage" className="max-h-[52vh] rounded-[10px] md:max-h-[74vh]" />
-          </div>
-          <div className="space-y-5 p-5 sm:p-7">
-            <div className="space-y-3 pr-10">
+    <ModalShell labelledBy="akceptacja-dialog-tytul" onClose={onClose} className="max-w-4xl">
+      <div className="grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="flex min-h-[14rem] flex-col items-center justify-center gap-3 bg-chip p-4 sm:p-6 md:sticky md:top-0 md:max-h-[92vh]">
+          {/* Phones: left, clear of the close button over the top-right corner. */}
+          <VersionTabs
+            chain={chain}
+            viewId={viewed.id}
+            onView={setViewId}
+            className="mr-12 shrink-0 self-start md:mr-0 md:self-center"
+          />
+          <ApprovalMedia item={viewed} variant="stage" className="max-h-[52vh] rounded-[10px] md:max-h-[70vh]" />
+        </div>
+        <div className="space-y-5 p-5 sm:p-7">
+          <div className="space-y-3 pr-10">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={item.status} />
-              <h2 id="akceptacja-dialog-tytul" className="text-[1.375rem] font-medium leading-tight tracking-[-0.03em]">
-                {item.title}
-              </h2>
-              {item.batchName ? <p className="kick">{item.batchName}</p> : null}
+              <VersionPill version={item.version} />
             </div>
-            <MetaChips item={item} />
-            {item.caption ? <Caption text={item.caption} /> : null}
-            {item.comment ? (
-              <figure className="space-y-2">
-                <figcaption className="kick">{item.status === "changes_requested" ? "Co poprawić" : "Uwagi"}</figcaption>
-                <blockquote className="whitespace-pre-line rounded-[18px] border-l-[3px] border-warning-fill bg-chip px-4 py-3.5 text-[15px] leading-relaxed">
-                  {item.comment}
-                </blockquote>
-              </figure>
-            ) : null}
-            {item.decidedAt ? (
-              <p className="text-[13px] text-ink-3">
-                Decyzja: {[item.decidedBy, moment(item.decidedAt)].filter(Boolean).join(" · ")}
-              </p>
-            ) : null}
+            <h2 id="akceptacja-dialog-tytul" className="text-[1.375rem] font-medium leading-tight tracking-[-0.03em]">
+              {item.title}
+            </h2>
+            {item.batchName ? <p className="kick">{item.batchName}</p> : null}
           </div>
+          <MetaChips item={viewed} />
+          {viewed.caption ? <Caption text={viewed.caption} /> : null}
+          {many ? (
+            <VersionHistory chain={chain} viewId={viewed.id} onView={setViewId} />
+          ) : (
+            <>
+              {item.comment ? (
+                <figure className="space-y-2">
+                  <figcaption className="kick">{item.status === "changes_requested" ? "Co poprawić" : "Uwagi"}</figcaption>
+                  <blockquote
+                    className={cn(
+                      "whitespace-pre-line rounded-[18px] border-l-[3px] bg-chip px-4 py-3.5 text-[15px] leading-relaxed",
+                      item.status === "changes_requested" ? "border-warning-fill" : "border-line"
+                    )}
+                  >
+                    {item.comment}
+                  </blockquote>
+                </figure>
+              ) : null}
+              {item.decidedAt ? (
+                <p className="text-[13px] text-ink-3">
+                  Decyzja: {[item.decidedBy, moment(item.decidedAt)].filter(Boolean).join(" · ")}
+                </p>
+              ) : null}
+            </>
+          )}
+          {revisable ? (
+            <div className="space-y-3 border-t border-line pt-5">
+              {revising ? (
+                <>
+                  <h3 className="text-[15px] font-medium">Poprawiona wersja {item.version + 1}</h3>
+                  <ReviseForm
+                    item={item}
+                    clientSlug={clientSlug}
+                    idPrefix="podglad-wersja"
+                    onCancel={() => setRevising(false)}
+                    onDone={onRevised}
+                  />
+                </>
+              ) : (
+                <Button size="pill" className="w-full" onClick={() => setRevising(true)}>
+                  <ImageUp aria-hidden />
+                  Wyślij poprawioną wersję
+                </Button>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -568,18 +714,23 @@ type Override = Pick<ApprovalItem, "status" | "comment" | "decidedAt" | "decided
 
 /**
  * The "Do akceptacji" tab below the header: the design under review in a
- * big preview with the decision next to it, the rest of the queue grouped
- * by zestaw, and the history. A decision shows at once (and the next design
- * slides in); the server's refreshed list then confirms it.
+ * big preview with the decision next to it (and, for a corrected version,
+ * what the client asked for last time), the rest of the queue grouped by
+ * zestaw, the agency's "Do poprawki" list and the history. A decision shows
+ * at once (and the next design slides in); the server's refreshed list then
+ * confirms it.
  */
 export function ApprovalsBoard({
   clientSlug,
   items,
   isAgency,
+  versions,
 }: {
   clientSlug: string;
   items: ApprovalItem[];
   isAgency: boolean;
+  /** Migration 0053 has run: corrected versions can be sent. */
+  versions: boolean;
 }) {
   const router = useRouter();
   const reduced = usePrefersReducedMotion();
@@ -588,6 +739,11 @@ export function ApprovalsBoard({
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  // Designs whose corrected version was just sent: out of "Do poprawki" at
+  // once (they stay in the data - the new version's history needs them).
+  const [revised, setRevised] = useState<ReadonlySet<string>>(new Set());
+  const markRevised = (id: string) => setRevised((r) => new Set(r).add(id));
   const urls = useRef(new Map<string, { url: string; at: number }>());
 
   const merged = useMemo(() => {
@@ -605,13 +761,24 @@ export function ApprovalsBoard({
   }, [items, overrides, removed]);
 
   const queue = useMemo(() => pendingQueue(merged), [merged]);
-  const history = useMemo(() => decidedHistory(merged), [merged]);
+  const superseded = useMemo(() => supersededIds(merged), [merged]);
+  // The agency's to-do: designs sent back that have no newer version yet.
+  const toRevise = useMemo(
+    () => (isAgency && versions ? awaitingRevision(merged).filter((i) => !revised.has(i.id)) : []),
+    [merged, isAgency, versions, revised]
+  );
+  const history = useMemo(() => {
+    const skip = new Set(toRevise.map((i) => i.id));
+    return decidedHistory(merged).filter((i) => !skip.has(i.id));
+  }, [merged, toRevise]);
   const index = Math.max(
     0,
     queue.findIndex((i) => i.id === selectedId)
   );
   const current = queue[index] ?? null;
-  const preview = previewId ? merged.find((i) => i.id === previewId) ?? null : null;
+  const previewItem = previewId ? merged.find((i) => i.id === previewId) ?? null : null;
+  const batches = useMemo(() => groupByBatch(queue), [queue]);
+  const confirmBatch = batchId ? batches.find((b) => b.batchId === batchId) ?? null : null;
 
   const pick = useCallback(
     (id: string) => {
@@ -629,6 +796,15 @@ export function ApprovalsBoard({
     setSelectedId(queue[(index + d + queue.length) % queue.length].id);
   };
 
+  const approveLocally = (ids: string[]) => {
+    const at = new Date().toISOString();
+    setOverrides((o) => {
+      const next = { ...o };
+      for (const id of ids) next[id] = { status: "approved", comment: null, decidedAt: at, decidedBy: null };
+      return next;
+    });
+  };
+
   if (!merged.length) {
     return (
       <EmptyState
@@ -643,13 +819,16 @@ export function ApprovalsBoard({
     );
   }
 
-  const batchOf = current ? groupByBatch(queue).find((b) => b.batchId === current.batchId) : null;
+  const batchOf = current ? batches.find((b) => b.batchId === current.batchId) : null;
 
   return (
     <div className="space-y-10">
       {current ? (
         <Stage
           item={current}
+          chain={versionChain(merged, current.id)}
+          isAgency={isAgency}
+          request={previousRequest(merged, current)}
           index={index}
           total={queue.length}
           batchLabel={batchOf ? batchTitle(batchOf) : ""}
@@ -673,6 +852,8 @@ export function ApprovalsBoard({
               key={current.id}
               item={current}
               clientSlug={clientSlug}
+              batchCount={batchOf?.items.length ?? 1}
+              onBatch={() => setBatchId(current.batchId)}
               onDecided={(status, comment) => {
                 setSelectedId(nextAfter(queue, current.id));
                 setOverrides((o) => ({
@@ -694,19 +875,67 @@ export function ApprovalsBoard({
           <p className="text-lg font-medium tracking-[-0.02em]">Wszystko przejrzane</p>
           <p className="max-w-[26rem] text-balance text-sm leading-relaxed text-ink-3">
             {isAgency
-              ? "Klient odpowiedział na wszystkie projekty. Jego uwagi znajdziesz w historii poniżej."
+              ? toRevise.length
+                ? "Klient odpowiedział na wszystkie projekty. Te do poprawki czekają poniżej na nową wersję."
+                : "Klient odpowiedział na wszystkie projekty. Jego uwagi znajdziesz w historii poniżej."
               : "Nic nie czeka na Twoją decyzję. Nowe projekty od agencji pojawią się tutaj."}
           </p>
         </div>
       )}
 
       {queue.length > 1 ? (
-        <QueueGrid items={queue} selectedId={current?.id ?? null} onPick={pick} isAgency={isAgency} />
+        <QueueGrid
+          items={queue}
+          selectedId={current?.id ?? null}
+          onPick={pick}
+          isAgency={isAgency}
+          onBatch={(id) => setBatchId(id)}
+        />
+      ) : null}
+
+      {toRevise.length ? (
+        <RevisionList
+          items={toRevise}
+          clientSlug={clientSlug}
+          onOpen={setPreviewId}
+          // Out of the to-do at once; the refreshed list brings the new version.
+          onSent={markRevised}
+        />
       ) : null}
 
       {history.length ? <History items={history} onOpen={setPreviewId} /> : null}
 
-      {preview ? <PreviewDialog item={preview} onClose={() => setPreviewId(null)} /> : null}
+      {previewItem ? (
+        <PreviewDialog
+          key={previewItem.id}
+          item={previewItem}
+          chain={versionChain(merged, previewItem.id)}
+          clientSlug={clientSlug}
+          revisable={
+            isAgency && versions && canRevise(previewItem, superseded.has(previewItem.id)) && !revised.has(previewItem.id)
+          }
+          onClose={() => setPreviewId(null)}
+          onRevised={() => {
+            markRevised(previewItem.id);
+            setPreviewId(null);
+          }}
+        />
+      ) : null}
+
+      {confirmBatch && !isAgency ? (
+        <BatchConfirmDialog
+          batch={confirmBatch}
+          clientSlug={clientSlug}
+          onClose={() => setBatchId(null)}
+          onApproved={(ids) => {
+            const rest = queue.filter((q) => !ids.includes(q.id));
+            const after = current && !ids.includes(current.id) ? current.id : rest[0]?.id ?? null;
+            setSelectedId(after);
+            approveLocally(ids);
+            setBatchId(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

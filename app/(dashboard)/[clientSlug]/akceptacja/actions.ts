@@ -5,16 +5,21 @@ import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { notifyAgencyOfDecision } from "@/lib/approvals/notify";
+import { announceBatch } from "@/lib/approvals/mail";
+import { notifyAgencyOfBatchDecision, notifyAgencyOfDecision } from "@/lib/approvals/notify";
 import {
   ALLOWED_MIME,
   APPROVALS_BUCKET,
   APPROVALS_MIGRATION,
+  APPROVALS_VERSIONS_MIGRATION,
   MAX_BYTES,
+  batchDecisionIds,
   buildStoragePath,
+  canRevise,
   decide,
   formatBytes,
   isApprovalStatus,
+  isMissingVersionColumns,
   parseStoragePath,
   validateUploadFile,
   validateUploadMeta,
@@ -34,6 +39,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 type Fail = { ok: false; error: string };
 
 const NEEDS_MIGRATION = `Funkcja wymaga aktualizacji bazy (migracja ${APPROVALS_MIGRATION}).`;
+const NEEDS_VERSIONS = `Wersje wymagają aktualizacji bazy (migracja ${APPROVALS_VERSIONS_MIGRATION}).`;
 
 function guardError(g: GuardFailure): Fail {
   if (g.status === 401) return { ok: false, error: "Sesja wygasła - zaloguj się ponownie." };
@@ -51,11 +57,49 @@ const Meta = z.object({
   batchName: z.string().max(1000).optional().nullable(),
 });
 
+type Revisable = { batchId: string; batchName: string | null; version: number };
+
+/**
+ * The design a corrected version replaces: this client's, sent back with
+ * "Poprawki", and without a newer version yet.
+ */
+async function loadRevisable(db: SupabaseClient, clientId: string, parentId: string): Promise<{ ok: true; value: Revisable } | Fail> {
+  const { data, error } = await db
+    .from("creative_approvals")
+    .select("id, batch_id, batch_name, status, version")
+    .eq("id", parentId)
+    .eq("client_id", clientId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingVersionColumns(error)) return { ok: false, error: NEEDS_VERSIONS };
+    return { ok: false, error: isMissingTableError(error) ? NEEDS_MIGRATION : "Nie udało się przygotować wysyłki." };
+  }
+  if (!data || !isApprovalStatus(data.status)) return { ok: false, error: "Nie znaleziono projektu." };
+  const { data: newer, error: newerError } = await db
+    .from("creative_approvals")
+    .select("id")
+    .eq("parent_id", parentId)
+    .limit(1);
+  if (newerError) return { ok: false, error: "Nie udało się przygotować wysyłki." };
+  const version = Number(data.version) || 1;
+  if (!canRevise({ status: data.status, version }, (newer ?? []).length > 0)) {
+    return {
+      ok: false,
+      error: (newer ?? []).length
+        ? "Poprawiona wersja tego projektu już czeka na klienta - odśwież stronę."
+        : "Poprawioną wersję można wysłać tylko do projektu, przy którym klient poprosił o poprawki.",
+    };
+  }
+  return { ok: true, value: { batchId: String(data.batch_id).toLowerCase(), batchName: (data.batch_name as string | null) ?? null, version } };
+}
+
 // ------------------------------------------------------------------ upload
 
 const PrepareInput = z.object({
   clientSlug: Slug,
   batchId: z.string().uuid().optional().nullable(),
+  /** A corrected version of this design (migration 0053). */
+  parentId: z.string().uuid().optional().nullable(),
   file: z.object({ name: z.string().min(1).max(255), type: z.string().max(120), size: z.number() }),
   meta: Meta,
 });
@@ -90,7 +134,13 @@ export async function prepareCreativeUpload(input: z.input<typeof PrepareInput>)
     return { ok: false, error: "Nie udało się przygotować wysyłki. Spróbuj ponownie." };
   }
 
-  const batchId = parsed.data.batchId?.toLowerCase() ?? randomUUID();
+  // A corrected version lives in its parent's zestaw (and folder).
+  let batchId = parsed.data.batchId?.toLowerCase() ?? randomUUID();
+  if (parsed.data.parentId) {
+    const parent = await loadRevisable(db, guard.clientId, parsed.data.parentId);
+    if (!parent.ok) return parent;
+    batchId = parent.value.batchId;
+  }
   const path = buildStoragePath(guard.clientId, batchId, randomUUID(), checked.value.ext);
   const { data, error } = await db.storage.from(APPROVALS_BUCKET).createSignedUploadUrl(path);
   if (error || !data?.signedUrl) {
@@ -108,6 +158,7 @@ const FinalizeInput = z.object({
   clientSlug: Slug,
   path: z.string().min(1).max(300),
   meta: Meta,
+  parentId: z.string().uuid().optional().nullable(),
 });
 
 export type FinalizeResult = { ok: true; id: string } | Fail;
@@ -120,7 +171,7 @@ export type FinalizeResult = { ok: true; id: string } | Fail;
 export async function finalizeCreativeUpload(input: z.input<typeof FinalizeInput>): Promise<FinalizeResult> {
   const parsed = FinalizeInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Nieprawidłowe dane pliku." };
-  const { clientSlug, path, meta } = parsed.data;
+  const { clientSlug, path, meta, parentId } = parsed.data;
 
   const guard = await requireAgencyClientAccess(clientSlug);
   if (!guard.ok) return guardError(guard);
@@ -165,12 +216,25 @@ export async function finalizeCreativeUpload(input: z.input<typeof FinalizeInput
     };
   }
 
+  // A corrected version: checked again here (the client can't decide on a
+  // design marked "Poprawki", but another tab may have sent a version), and
+  // it keeps its parent's zestaw whatever the form sent.
+  let version: { parent_id: string; version: number; batch_name: string | null } | null = null;
+  if (parentId) {
+    const parent = await loadRevisable(db, guard.clientId, parentId);
+    if (!parent.ok || parent.value.batchId !== parts.batchId) {
+      await discard();
+      return parent.ok ? { ok: false, error: "Nieprawidłowa ścieżka pliku." } : parent;
+    }
+    version = { parent_id: parentId, version: parent.value.version + 1, batch_name: parent.value.batchName };
+  }
+
   const { data, error } = await db
     .from("creative_approvals")
     .insert({
       client_id: guard.clientId,
       batch_id: parts.batchId,
-      batch_name: fields.value.batchName,
+      batch_name: version ? version.batch_name : fields.value.batchName,
       title: fields.value.title,
       caption: fields.value.caption,
       placement: fields.value.placement,
@@ -178,17 +242,24 @@ export async function finalizeCreativeUpload(input: z.input<typeof FinalizeInput
       mime_type: mime,
       size_bytes: size,
       created_by: guard.user.id,
+      ...(version ? { parent_id: version.parent_id, version: version.version } : {}),
     })
     .select("id")
     .single();
   if (error) {
-    // Sent twice (a retry after a lost answer): the first row stands.
     if (error.code === "23505") {
+      // Sent twice (a retry after a lost answer): the first row stands.
       const existing = await db.from("creative_approvals").select("id").eq("storage_path", path).maybeSingle();
       if (existing.data?.id) return { ok: true, id: String(existing.data.id) };
+      // Otherwise the one-newer-version index: another tab was faster.
+      if (version) {
+        await discard();
+        return { ok: false, error: "Poprawiona wersja tego projektu już czeka na klienta - odśwież stronę." };
+      }
     }
     console.error("[approvals] insert failed", error.message);
     await discard();
+    if (version && isMissingVersionColumns(error)) return { ok: false, error: NEEDS_VERSIONS };
     return { ok: false, error: isMissingTableError(error) ? NEEDS_MIGRATION : "Nie udało się zapisać projektu." };
   }
   return { ok: true, id: String(data.id) };
@@ -223,9 +294,10 @@ export async function decideCreative(input: z.input<typeof DecideInput>): Promis
   }
 
   const db = admin();
+  // select("*"): the version column only exists after migration 0053.
   const { data: row, error } = await db
     .from("creative_approvals")
-    .select("id, status, title, batch_name")
+    .select("*")
     .eq("id", id)
     .eq("client_id", guard.clientId)
     .maybeSingle();
@@ -263,11 +335,95 @@ export async function decideCreative(input: z.input<typeof DecideInput>): Promis
     decision: next.value.status,
     comment: next.value.comment,
     decidedBy: isShareViewerEmail(guard.user.email) ? "Link z hasłem" : guard.user.email ?? null,
+    version: Number(row.version) || 1,
   });
 
   // The layout too: the nav badge counts what still waits.
   revalidatePath(`/${guard.clientSlug}`, "layout");
   return { ok: true, notified };
+}
+
+// ------------------------------------------------------------ whole zestaw
+
+const DecideBatchInput = z.object({
+  clientSlug: Slug,
+  batchId: z.string().uuid(),
+  ids: z.array(z.string()).max(500),
+});
+
+export type DecideBatchResult = { ok: true; approved: string[]; notified: boolean } | Fail;
+
+/**
+ * "Akceptuję cały zestaw", after the confirm step. Approves exactly the
+ * designs the client confirmed, and of those only the ones still pending
+ * in that zestaw - something added after the page loaded, or decided in
+ * another tab meanwhile, is left as it is. One e-mail to the agency.
+ */
+export async function decideCreativeBatch(input: z.input<typeof DecideBatchInput>): Promise<DecideBatchResult> {
+  const parsed = DecideBatchInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nieprawidłowe dane." };
+  const ids = batchDecisionIds(parsed.data.ids);
+  if (!ids.ok) return ids;
+
+  const guard = await requireClientEditor(parsed.data.clientSlug);
+  if (!guard.ok) return guardError(guard);
+  if (guard.role !== "client") {
+    return { ok: false, error: "Decyzję podejmuje klient - jako agencja widzisz status i uwagi." };
+  }
+
+  const db = admin();
+  const { data: updated, error } = await db
+    .from("creative_approvals")
+    .update({
+      status: "approved",
+      comment: null,
+      decided_by: guard.user.id,
+      decided_at: new Date().toISOString(),
+    })
+    .eq("client_id", guard.clientId)
+    .eq("batch_id", parsed.data.batchId.toLowerCase())
+    .eq("status", "pending")
+    .in("id", ids.value)
+    .select("id, title, batch_name, created_at");
+  if (error) {
+    console.error("[approvals] batch decision failed", error.message);
+    return { ok: false, error: isMissingTableError(error) ? NEEDS_MIGRATION : "Nie udało się zapisać decyzji. Spróbuj ponownie." };
+  }
+  const rows = (updated ?? []).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  if (!rows.length) return { ok: false, error: "Te projekty mają już decyzję - odśwież stronę." };
+
+  const { data: client } = await db.from("clients").select("name").eq("id", guard.clientId).maybeSingle();
+  const notified = await notifyAgencyOfBatchDecision(db, {
+    clientId: guard.clientId,
+    clientName: (client?.name as string | undefined) ?? guard.clientSlug,
+    clientSlug: guard.clientSlug,
+    batchName: (rows.find((r) => r.batch_name)?.batch_name as string | undefined) ?? null,
+    titles: rows.map((r) => String(r.title)),
+    decidedBy: isShareViewerEmail(guard.user.email) ? "Link z hasłem" : guard.user.email ?? null,
+  });
+
+  revalidatePath(`/${guard.clientSlug}`, "layout");
+  return { ok: true, approved: rows.map((r) => String(r.id)), notified };
+}
+
+// ---------------------------------------------------------------- announce
+
+const AnnounceInput = z.object({ clientSlug: Slug, batchId: z.string().uuid() });
+
+export type AnnounceBatchResult = { ok: true; recipients: number } | Fail;
+
+/**
+ * Agency, right after a zestaw went up: "Masz 3 nowe projekty do
+ * akceptacji" to the client's people (lib/approvals/mail.ts). Once per
+ * zestaw; skipped silently without mail config or recipients.
+ */
+export async function announceCreativeBatch(input: z.input<typeof AnnounceInput>): Promise<AnnounceBatchResult> {
+  const parsed = AnnounceInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nieprawidłowe dane." };
+  const guard = await requireAgencyClientAccess(parsed.data.clientSlug);
+  if (!guard.ok) return guardError(guard);
+  const res = await announceBatch(admin(), { clientId: guard.clientId, batchId: parsed.data.batchId.toLowerCase() });
+  return { ok: true, recipients: res.sent };
 }
 
 // ---------------------------------------------------------------- withdraw

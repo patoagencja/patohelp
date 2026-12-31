@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { decisionNotice } from "@/lib/approvals/notice";
+import { batchDecisionNotice, decisionNotice, type DecisionNotice } from "@/lib/approvals/notice";
 import { sendEmail } from "@/lib/notify/send";
 
 // A decision must never wait long on the mail: the client sees "sent" as
@@ -16,42 +16,53 @@ export interface DecisionMail {
   decision: "approved" | "changes_requested";
   comment: string | null;
   decidedBy: string | null;
+  /** 2+ for a corrected version. */
+  version?: number;
 }
 
+export interface BatchDecisionMail {
+  clientId: string;
+  clientName: string;
+  clientSlug: string;
+  batchName: string | null;
+  titles: string[];
+  decidedBy: string | null;
+}
+
+const panelLink = (slug: string) => {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || null;
+  return appUrl ? `${appUrl}/${encodeURIComponent(slug)}/akceptacja` : null;
+};
+
 /**
- * E-mail the agency about a client's decision. Best effort: skipped silently
- * when mail isn't configured (RESEND_API_KEY + NOTIFY_FROM_EMAIL) or nobody
- * at the agency is on file; never throws. Recipients are the same as for the
- * other agency FYIs: AGENCY_NOTIFY_EMAIL, else the agency addresses on this
- * client's notification lists. Returns whether a mail went out.
+ * Send one agency e-mail about a client's decision. Best effort: skipped
+ * silently when mail isn't configured (RESEND_API_KEY + NOTIFY_FROM_EMAIL)
+ * or nobody at the agency is on file; never throws, never waits longer than
+ * MAIL_TIMEOUT_MS. Recipients are the same as for the other agency FYIs:
+ * AGENCY_NOTIFY_EMAIL, else the agency addresses on this client's
+ * notification lists. Returns whether a mail went out.
  */
-export async function notifyAgencyOfDecision(admin: SupabaseClient, mail: DecisionMail): Promise<boolean> {
+async function mailAgency(
+  admin: SupabaseClient,
+  clientId: string,
+  build: (stillPending: number) => DecisionNotice
+): Promise<boolean> {
   if (!process.env.RESEND_API_KEY || !process.env.NOTIFY_FROM_EMAIL) return false;
   const send = async () => {
     // Loaded only when a mail is due: the module also carries the Meta and
     // Google listing code of the access reminders.
     const { agencyRecipientsFor } = await import("@/lib/connections/remind");
     const [recipients, pending] = await Promise.all([
-      agencyRecipientsFor(admin, mail.clientId),
+      agencyRecipientsFor(admin, clientId),
       admin
         .from("creative_approvals")
         .select("id", { count: "exact" })
-        .eq("client_id", mail.clientId)
+        .eq("client_id", clientId)
         .eq("status", "pending")
         .limit(1),
     ]);
     if (!recipients.length) return false;
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || null;
-    const notice = decisionNotice({
-      clientName: mail.clientName,
-      title: mail.title,
-      batchName: mail.batchName,
-      decision: mail.decision,
-      comment: mail.comment,
-      decidedBy: mail.decidedBy,
-      link: appUrl ? `${appUrl}/${encodeURIComponent(mail.clientSlug)}/akceptacja` : null,
-      stillPending: pending.count ?? 0,
-    });
+    const notice = build(pending.count ?? 0);
     const res = await sendEmail(recipients, notice.subject, notice.html, notice.text);
     if (!res.ok) console.error("[approvals] agency mail failed", res.error);
     return res.ok;
@@ -70,4 +81,35 @@ export async function notifyAgencyOfDecision(admin: SupabaseClient, mail: Decisi
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** E-mail the agency about one decision ("Akceptuję" / "Poprawki"). */
+export function notifyAgencyOfDecision(admin: SupabaseClient, mail: DecisionMail): Promise<boolean> {
+  return mailAgency(admin, mail.clientId, (stillPending) =>
+    decisionNotice({
+      clientName: mail.clientName,
+      title: mail.title,
+      batchName: mail.batchName,
+      decision: mail.decision,
+      comment: mail.comment,
+      decidedBy: mail.decidedBy,
+      link: panelLink(mail.clientSlug),
+      stillPending,
+      version: mail.version,
+    })
+  );
+}
+
+/** One e-mail for "Akceptuję cały zestaw", not one per design. */
+export function notifyAgencyOfBatchDecision(admin: SupabaseClient, mail: BatchDecisionMail): Promise<boolean> {
+  return mailAgency(admin, mail.clientId, (stillPending) =>
+    batchDecisionNotice({
+      clientName: mail.clientName,
+      batchName: mail.batchName,
+      titles: mail.titles,
+      decidedBy: mail.decidedBy,
+      link: panelLink(mail.clientSlug),
+      stillPending,
+    })
+  );
 }

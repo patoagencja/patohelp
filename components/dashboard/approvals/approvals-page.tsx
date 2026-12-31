@@ -6,7 +6,7 @@ import { UploadPanel } from "@/components/dashboard/approvals/upload-panel";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { StatusChip } from "@/components/ui/primitives";
 import type { ApprovalsData } from "@/lib/approvals/load";
-import { APPROVALS_MIGRATION, countByStatus, projectsCount } from "@/lib/approvals/rules";
+import { APPROVALS_MIGRATION, awaitingRevision, countByStatus, projectsCount } from "@/lib/approvals/rules";
 
 /**
  * The "Do akceptacji" page below the shell: header with the queue's state,
@@ -55,6 +55,8 @@ export function ApprovalsPage({
   }
 
   const counts = countByStatus(data.items);
+  // Sent back and still without a newer version: the agency's to-do.
+  const toRevise = isAgency && data.versions ? awaitingRevision(data.items).length : 0;
   const lead = isAgency
     ? "Wyślij klientowi projekty reklam. Zobaczysz, co zaakceptował, a co wraca do poprawki."
     : "Nowe projekty reklam od agencji. Obejrzyj każdy i kliknij „Akceptuję” albo napisz, co poprawić.";
@@ -67,15 +69,18 @@ export function ApprovalsPage({
         lead={lead}
         actions={
           counts.total ? (
-            counts.pending ? (
-              <StatusChip tone="amber">
-                {isAgency
-                  ? `Czeka na klienta: ${projectsCount(counts.pending)}`
-                  : `Do obejrzenia: ${projectsCount(counts.pending)}`}
-              </StatusChip>
-            ) : (
-              <StatusChip tone="lime">Wszystko przejrzane</StatusChip>
-            )
+            <>
+              {counts.pending ? (
+                <StatusChip tone="amber">
+                  {isAgency
+                    ? `Czeka na klienta: ${projectsCount(counts.pending)}`
+                    : `Do obejrzenia: ${projectsCount(counts.pending)}`}
+                </StatusChip>
+              ) : toRevise ? null : (
+                <StatusChip tone="lime">Wszystko przejrzane</StatusChip>
+              )}
+              {toRevise ? <StatusChip tone="coral">Do poprawki: {projectsCount(toRevise)}</StatusChip> : null}
+            </>
           ) : null
         }
       />
@@ -87,7 +92,7 @@ export function ApprovalsPage({
           description="Odśwież stronę za chwilę. Jeśli to się powtarza, daj znać agencji."
         />
       ) : (
-        <ApprovalsBoard clientSlug={clientSlug} items={data.items} isAgency={isAgency} />
+        <ApprovalsBoard clientSlug={clientSlug} items={data.items} isAgency={isAgency} versions={data.versions} />
       )}
     </div>
   );

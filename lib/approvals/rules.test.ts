@@ -3,8 +3,12 @@ import { describe, test } from "node:test";
 
 import {
   ALLOWED_MIME,
+  MAX_BATCH_DECISION,
   MAX_BYTES,
+  awaitingRevision,
+  batchDecisionIds,
   buildStoragePath,
+  canRevise,
   canTransition,
   countByStatus,
   decide,
@@ -12,18 +16,25 @@ import {
   formatBytes,
   groupByBatch,
   guessPlacement,
+  isMissingVersionColumns,
   isPlacement,
   kindOfMime,
+  latestVersions,
   nextAfter,
   parseStoragePath,
+  pendingInBatch,
   pendingQueue,
+  previousRequest,
   plPlural,
   projectsCount,
   resolveMime,
   showApprovalsTab,
+  supersededIds,
   titleFromFileName,
   validateUploadFile,
   validateUploadMeta,
+  versionChain,
+  versionLabel,
   type ApprovalItem,
   type ApprovalStatus,
 } from "./rules.ts";
@@ -49,6 +60,8 @@ function item(over: Partial<ApprovalItem> & { id: string }): ApprovalItem {
     decidedBy: null,
     createdAt: "2026-12-30T10:00:00Z",
     url: null,
+    parentId: null,
+    version: 1,
     ...over,
   };
 }
@@ -313,5 +326,124 @@ describe("isPlacement", () => {
     assert.equal(isPlacement("google_display"), true);
     assert.equal(isPlacement("meta_reels"), false);
     assert.equal(isPlacement(null), false);
+  });
+});
+
+describe("versions", () => {
+  // v1 sent back, v2 sent back, v3 waiting; another design untouched.
+  const items = [
+    item({ id: "v1", status: "changes_requested", comment: "Większe logo", decidedAt: "2026-12-27T10:00:00Z", createdAt: "2026-12-26T09:00:00Z" }),
+    item({ id: "v2", parentId: "v1", version: 2, status: "changes_requested", comment: "  Inne tło\n ", decidedAt: "2026-12-29T10:00:00Z", createdAt: "2026-12-28T09:00:00Z" }),
+    item({ id: "v3", parentId: "v2", version: 3, createdAt: "2026-12-30T09:00:00Z" }),
+    item({ id: "solo", createdAt: "2026-12-30T08:00:00Z" }),
+    item({ id: "sent-back", status: "changes_requested", comment: "Literówka", decidedAt: "2026-12-30T12:00:00Z" }),
+  ];
+
+  test("versionLabel", () => {
+    assert.equal(versionLabel(2), "Wersja 2");
+  });
+
+  test("supersededIds / latestVersions: only the newest version of each design", () => {
+    assert.deepEqual([...supersededIds(items)].sort(), ["v1", "v2"]);
+    assert.deepEqual(
+      latestVersions(items).map((i) => i.id),
+      ["v3", "solo", "sent-back"]
+    );
+    // A parent outside the loaded rows (cut by the row limit) hides nothing.
+    assert.deepEqual(supersededIds([item({ id: "x", parentId: "gone", version: 2 })]).size, 0);
+  });
+
+  test("versionChain: oldest first, ending with the design itself", () => {
+    assert.deepEqual(
+      versionChain(items, "v3").map((i) => i.id),
+      ["v1", "v2", "v3"]
+    );
+    assert.deepEqual(
+      versionChain(items, "v2").map((i) => i.id),
+      ["v1", "v2"]
+    );
+    assert.deepEqual(
+      versionChain(items, "solo").map((i) => i.id),
+      ["solo"]
+    );
+    assert.deepEqual(versionChain(items, "nope"), []);
+  });
+
+  test("versionChain survives a loop in bad data", () => {
+    const loop = [item({ id: "a", parentId: "b" }), item({ id: "b", parentId: "a" })];
+    assert.deepEqual(
+      versionChain(loop, "a").map((i) => i.id),
+      ["b", "a"]
+    );
+  });
+
+  test("queue and history list the newest version only", () => {
+    assert.deepEqual(
+      pendingQueue(items).map((i) => i.id),
+      ["solo", "v3"]
+    );
+    assert.deepEqual(
+      decidedHistory(items).map((i) => i.id),
+      ["sent-back"]
+    );
+  });
+
+  test("canRevise: a design sent back, once, under the version cap", () => {
+    assert.equal(canRevise({ status: "changes_requested", version: 1 }, false), true);
+    assert.equal(canRevise({ status: "changes_requested", version: 1 }, true), false);
+    assert.equal(canRevise({ status: "approved", version: 1 }, false), false);
+    assert.equal(canRevise({ status: "pending", version: 2 }, false), false);
+    assert.equal(canRevise({ status: "changes_requested", version: 999 }, false), false);
+  });
+
+  test("awaitingRevision: sent back and without a newer version, latest decision first", () => {
+    assert.deepEqual(
+      awaitingRevision(items).map((i) => i.id),
+      ["sent-back"]
+    );
+  });
+
+  test("previousRequest: the comment on the version right before", () => {
+    const v3 = items.find((i) => i.id === "v3")!;
+    assert.deepEqual(previousRequest(items, v3), { version: 2, comment: "Inne tło" });
+    assert.equal(previousRequest(items, items.find((i) => i.id === "solo")!), null);
+    // The parent approved with a note is not "what you asked to change".
+    const approvedParent = [item({ id: "p", status: "approved", comment: "OK" }), item({ id: "c", parentId: "p", version: 2 })];
+    assert.equal(previousRequest(approvedParent, approvedParent[1]), null);
+  });
+});
+
+describe("whole zestaw", () => {
+  test("pendingInBatch: the zestaw's pending designs in sending order", () => {
+    const items = [
+      item({ id: "b", batchId: B1, createdAt: "2026-12-30T10:00:05Z" }),
+      item({ id: "a", batchId: B1, createdAt: "2026-12-30T10:00:00Z" }),
+      item({ id: "done", batchId: B1, status: "approved", decidedAt: "2026-12-30T11:00:00Z" }),
+      item({ id: "other", batchId: B2 }),
+    ];
+    assert.deepEqual(
+      pendingInBatch(items, B1).map((i) => i.id),
+      ["a", "b"]
+    );
+  });
+
+  test("batchDecisionIds: uuids only, deduplicated, bounded", () => {
+    assert.deepEqual(batchDecisionIds([C, F, C.toUpperCase()]), { ok: true, value: [C, F] });
+    assert.equal(batchDecisionIds([]).ok, false);
+    assert.equal(batchDecisionIds("x").ok, false);
+    assert.equal(batchDecisionIds([C, "not-a-uuid"]).ok, false);
+    const many = Array.from({ length: MAX_BATCH_DECISION + 1 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    assert.equal(batchDecisionIds(many).ok, false);
+    assert.equal(batchDecisionIds(many.slice(0, MAX_BATCH_DECISION)).ok, true);
+  });
+});
+
+describe("isMissingVersionColumns", () => {
+  test("recognises a database without migration 0053", () => {
+    assert.equal(isMissingVersionColumns({ code: "42703", message: "column creative_approvals.parent_id does not exist" }), true);
+    assert.equal(isMissingVersionColumns({ code: "PGRST204", message: "Could not find the 'version' column" }), true);
+    assert.equal(isMissingVersionColumns({ code: "", message: "column \"version\" does not exist" }), true);
+    assert.equal(isMissingVersionColumns({ code: "42P01", message: "relation does not exist" }), false);
+    assert.equal(isMissingVersionColumns(null), false);
   });
 });

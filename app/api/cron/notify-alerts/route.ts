@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { NextResponse } from "next/server";
 
+import { runApprovalsPass, type ApprovalsPassResult } from "@/lib/approvals/mail";
 import { runAccessReminders, type ReminderRunResult } from "@/lib/connections/remind";
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { alertDetail, detectAnomalies, type Anomaly } from "@/lib/alerts/anomalies";
@@ -35,7 +36,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // configured recipients (email / WhatsApp), respecting their allowed hours and
 // deduplicating so each alert is sent at most once per day (a streak alert
 // once per streak). Alongside: the lost-access reminders (an agency identity
-// stopped reading a client's account - lib/connections/remind.ts).
+// stopped reading a client's account - lib/connections/remind.ts) and the
+// "Do akceptacji" pass (corrected-version e-mails, the 3-day reminder per
+// zestaw and, at night, removing uploads that never got their row -
+// lib/approvals/mail.ts).
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
@@ -102,6 +106,10 @@ export async function GET(request: Request) {
   // Runs side by side with the alerts below, with its own deadline for
   // starting new e-mails; never fails the alerts run.
   const remindersRun: Promise<ReminderRunResult | { error: string }> = runAccessReminders(admin, {
+    now,
+    deadlineMs: startedAt + REMINDERS_DEADLINE_MS,
+  }).catch((err) => ({ error: describeError(err) }));
+  const approvalsRun: Promise<ApprovalsPassResult | { error: string }> = runApprovalsPass(admin, {
     now,
     deadlineMs: startedAt + REMINDERS_DEADLINE_MS,
   }).catch((err) => ({ error: describeError(err) }));
@@ -442,16 +450,26 @@ export async function GET(request: Request) {
     }
   }
 
-  let waitTimer: ReturnType<typeof setTimeout> | undefined;
-  const reminders = await Promise.race([
-    remindersRun,
-    new Promise<{ error: string }>((resolve) => {
-      waitTimer = setTimeout(
-        () => resolve({ error: "still running at the response deadline" }),
-        Math.max(0, startedAt + REMINDERS_WAIT_MS - Date.now())
-      );
-    }),
-  ]).finally(() => clearTimeout(waitTimer));
+  const waitFor = <T>(run: Promise<T>) => {
+    let waitTimer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+      run,
+      new Promise<{ error: string }>((resolve) => {
+        waitTimer = setTimeout(
+          () => resolve({ error: "still running at the response deadline" }),
+          Math.max(0, startedAt + REMINDERS_WAIT_MS - Date.now())
+        );
+      }),
+    ]).finally(() => clearTimeout(waitTimer));
+  };
+  const [reminders, approvals] = await Promise.all([waitFor(remindersRun), waitFor(approvalsRun)]);
 
-  return NextResponse.json({ ok: true, clients_notified: notified, send_failures: sendFailures, errors, access_reminders: reminders });
+  return NextResponse.json({
+    ok: true,
+    clients_notified: notified,
+    send_failures: sendFailures,
+    errors,
+    access_reminders: reminders,
+    approvals,
+  });
 }

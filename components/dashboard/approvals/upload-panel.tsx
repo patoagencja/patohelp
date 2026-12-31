@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { CircleCheck, FileX2, Film, FolderOpen, Loader2, Send, UploadCloud, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { finalizeCreativeUpload, prepareCreativeUpload } from "@/app/(dashboard)/[clientSlug]/akceptacja/actions";
+import {
+  announceCreativeBatch,
+  finalizeCreativeUpload,
+  prepareCreativeUpload,
+} from "@/app/(dashboard)/[clientSlug]/akceptacja/actions";
+import { putFile, putFileError } from "@/components/dashboard/approvals/put-file";
 import { Button } from "@/components/ui/button";
 import {
   ACCEPT_ATTR,
@@ -18,6 +23,7 @@ import {
   TITLE_MAX,
   formatBytes,
   guessPlacement,
+  plPlural,
   projectsCount,
   titleFromFileName,
   validateUploadFile,
@@ -48,39 +54,13 @@ interface Draft {
   error: string | null;
 }
 
+/** "1 adres", "3 adresy", "5 adresów". */
+function addressesCount(n: number): string {
+  return `${n} ${plPlural(n, "adres", "adresy", "adresów")}`;
+}
+
 let seq = 0;
 const nextKey = () => `d${Date.now().toString(36)}${(seq++).toString(36)}`;
-
-/**
- * Straight to Storage with the signed upload URL - the same request
- * supabase-js's uploadToSignedUrl makes, through XHR for the progress bar
- * a 50 MB video deserves.
- */
-function putFile(signedUrl: string, body: Blob, onProgress: (share: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", signedUrl);
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (key) {
-      xhr.setRequestHeader("apikey", key);
-      xhr.setRequestHeader("Authorization", `Bearer ${key}`);
-    }
-    xhr.setRequestHeader("x-upsert", "false");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error(xhr.status === 413 || xhr.status === 400 ? "rejected" : `http-${xhr.status}`));
-    };
-    xhr.onerror = () => reject(new Error("network"));
-    xhr.onabort = () => reject(new Error("network"));
-    const form = new FormData();
-    form.append("cacheControl", "3600");
-    form.append("", body);
-    xhr.send(form);
-  });
-}
 
 function DraftPreview({ draft, onShape }: { draft: Draft; onShape: (w: number, h: number) => void }) {
   // Same mat as the tab's thumbnails: the whole design, never cropped.
@@ -237,13 +217,7 @@ export function UploadPanel({ clientSlug }: { clientSlug: string }) {
         // the browser guessed (empty for some .mov files).
         await putFile(prep.signedUrl, d.file.slice(0, d.file.size, prep.mime), (p) => patch(d.key, { progress: p }));
       } catch (err) {
-        patch(d.key, {
-          state: "error",
-          error:
-            err instanceof Error && err.message === "rejected"
-              ? "Serwer odrzucił plik - sprawdź format i rozmiar."
-              : "Wysyłka przerwana - sprawdź połączenie i spróbuj ponownie.",
-        });
+        patch(d.key, { state: "error", error: putFileError(err) });
         continue;
       }
       patch(d.key, { state: "saving", progress: 1 });
@@ -259,14 +233,29 @@ export function UploadPanel({ clientSlug }: { clientSlug: string }) {
       doneKeys.add(d.key);
     }
     setRunning(false);
+    // Failed files stay in the form; the zestaw is complete without them.
+    const rest = live.current.filter((d) => !doneKeys.has(d.key) && !d.invalid);
 
     if (doneKeys.size) {
       toast.success(`Wysłano ${projectsCount(doneKeys.size)} do akceptacji`, {
         description: "Klient zobaczy je w zakładce „Do akceptacji”.",
       });
+      // "Masz N nowych projektów do akceptacji" to the client's people, once
+      // per zestaw (a retry into it later doesn't mail again). Not awaited:
+      // the form is free while the e-mails go out one address at a time.
+      if (batchId) {
+        void announceCreativeBatch({ clientSlug, batchId })
+          .then((res) => {
+            if (res.ok && res.recipients > 0) {
+              toast.message("Klient dostał e-mail o nowych projektach", {
+                description: `Wysłano na ${addressesCount(res.recipients)} z listy powiadomień klienta.`,
+              });
+            }
+          })
+          .catch(() => undefined);
+      }
       // Sent rows leave the form; failed ones stay with their message.
       for (const d of live.current) if (doneKeys.has(d.key)) URL.revokeObjectURL(d.previewUrl);
-      const rest = live.current.filter((d) => !doneKeys.has(d.key) && !d.invalid);
       setDrafts((list) => list.filter((d) => !doneKeys.has(d.key)));
       if (!rest.length) {
         setBatchName("");
