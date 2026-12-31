@@ -17,7 +17,7 @@ const WEEK = 7 * 24 * 60 * 60;
 /** A page never waits longer than this for an uncached logo. */
 const PAGE_BUDGET_MS = 2_500;
 
-const inflate = (data: Uint8Array, maxOutputLength: number) =>
+export const inflate = (data: Uint8Array, maxOutputLength: number) =>
   new Uint8Array(zlib.inflateSync(data, { maxOutputLength: Math.max(64, maxOutputLength) }));
 
 /** Thrown for "couldn't reach it right now": not cached, tried again later. */
@@ -34,12 +34,14 @@ function dataUriBytes(url: string): Uint8Array | null {
   }
 }
 
-async function readLogo(url: string): Promise<LogoLook | null> {
-  // Inline logos (the demo's) need no network at all.
-  if (url.startsWith("data:")) {
-    const bytes = dataUriBytes(url);
-    return bytes ? classifyLogoBytes(bytes, inflate) : null;
-  }
+/**
+ * A logo / icon file's bytes: inline data: URIs in-process (the demo), https
+ * through the SSRF-safe GET. Null for anything that won't come back (a
+ * blocked or unknown host, a 404, too big); throws TransientLogoError for
+ * "couldn't reach it right now", so callers' caches don't keep the miss.
+ */
+export async function readImageBytes(url: string): Promise<Uint8Array | null> {
+  if (url.startsWith("data:")) return dataUriBytes(url);
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -61,15 +63,22 @@ async function readLogo(url: string): Promise<LogoLook | null> {
   }
   if (res.status >= 500 || res.status === 429) throw new TransientLogoError(`http ${res.status}`);
   if (res.status !== 200 || res.truncated) return null;
-  return classifyLogoBytes(new Uint8Array(res.body.buffer, res.body.byteOffset, res.body.byteLength), inflate);
+  return new Uint8Array(res.body.buffer, res.body.byteOffset, res.body.byteLength);
+}
+
+async function readLogo(url: string): Promise<LogoLook | null> {
+  const bytes = await readImageBytes(url);
+  return bytes ? classifyLogoBytes(bytes, inflate) : null;
 }
 
 /** Cache tags take 256 characters; a logo URL may have 500. */
-function tagFor(url: string): string {
+export function urlTag(prefix: string, url: string): string {
   let h = 5381;
   for (let i = 0; i < url.length; i++) h = ((h << 5) + h + url.charCodeAt(i)) | 0;
-  return `logo-look:${(h >>> 0).toString(36)}:${url.length}`;
+  return `${prefix}:${(h >>> 0).toString(36)}:${url.length}`;
 }
+
+const tagFor = (url: string) => urlTag("logo-look", url);
 
 function cachedLook(url: string): Promise<LogoLook | null> {
   if (url.startsWith("data:")) return readLogo(url);
