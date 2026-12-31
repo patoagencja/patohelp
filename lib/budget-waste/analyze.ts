@@ -296,10 +296,17 @@ const ACTIVE_DAYS = 3;
  * Campaign rows as analysis units. Daily spend is the mean of the spark's
  * finished days - today's partial day would understate it - so it reflects
  * the budget the campaign runs on now, not the whole period's average.
+ * `periodDays`: the spark is the last 7 days up to the period's end, and in
+ * a shorter period ("Ten miesiąc" on the 3rd) its days before the period
+ * are zero-filled, not real zero spend - only the period's own days count.
  */
-export function campaignUnits(rows: CampaignLike[], opts: { endIsToday: boolean }): WasteUnit[] {
+export function campaignUnits(rows: CampaignLike[], opts: { endIsToday: boolean; periodDays?: number }): WasteUnit[] {
   return rows.map((c) => {
-    const finished = opts.endIsToday ? c.spark.slice(0, -1) : c.spark;
+    const inPeriod =
+      opts.periodDays !== undefined && opts.periodDays < c.spark.length
+        ? c.spark.slice(c.spark.length - Math.max(0, opts.periodDays))
+        : c.spark;
+    const finished = opts.endIsToday ? inPeriod.slice(0, -1) : inPeriod;
     const dailySpend = finished.length ? finished.reduce((a, b) => a + b, 0) / finished.length : 0;
     return {
       id: c.campaignId,

@@ -428,6 +428,25 @@ test("campaign units: daily spend from finished days, active from the last 3 day
   assert.equal(campaignUnits([tired], { endIsToday: false })[0].canGrow, false);
 });
 
+test("campaign units: a period shorter than the spark averages only its own days", () => {
+  // "Ten miesiąc" on the 3rd: the 7-day spark starts 4 days before the
+  // period, and those days are zero-filled (no rows read), not "spent 0".
+  const early = row({ campaignId: "early", spark: [0, 0, 0, 0, 300, 300, 40] });
+  const [today] = campaignUnits([early], { endIsToday: true, periodDays: 3 });
+  assert.equal(today.dailySpend, 300); // the 1st and 2nd; today's partial day left out
+  const [past] = campaignUnits([early], { endIsToday: false, periodDays: 3 });
+  assert.equal(past.dailySpend, 640 / 3);
+  // Only today in the period: no finished day to go by.
+  const [first] = campaignUnits([row({ campaignId: "first", spark: [0, 0, 0, 0, 0, 0, 40] })], {
+    endIsToday: true,
+    periodDays: 1,
+  });
+  assert.equal(first.dailySpend, 0);
+  // A period of a week or more uses the whole spark, as before.
+  const [week] = campaignUnits([early], { endIsToday: true, periodDays: 30 });
+  assert.equal(week.dailySpend, 100);
+});
+
 test("ad set units: only campaigns whose ad sets cover their spend", () => {
   const camp = row({ campaignId: "c1", name: "Kampania Fikcyjna", spendMinorUnits: 100_000 });
   const set = (id: string, spend: number): AdsetTotals => ({

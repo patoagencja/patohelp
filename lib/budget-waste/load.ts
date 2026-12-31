@@ -108,9 +108,9 @@ export async function getBudgetWaste(
 ): Promise<WasteResult> {
   const today = formatInTimeZone(new Date(), WARSAW_TZ, "yyyy-MM-dd");
   const totalSpend = data.campaigns.reduce((s, c) => s + c.spendMinorUnits, 0);
-  const campaigns = campaignUnits(data.campaigns, { endIsToday: data.rangeEnd >= today });
-
   const rangeDays = Math.round((toMs(data.rangeEnd) - toMs(data.rangeStart)) / DAY_MS) + 1;
+  const campaigns = campaignUnits(data.campaigns, { endIsToday: data.rangeEnd >= today, periodDays: rangeDays });
+
   const candidates = rangeDays <= MAX_ADSET_RANGE_DAYS ? adsetCandidates(data.campaigns, totalSpend) : [];
   const ids = Array.from(new Set(candidates.map((c) => c.campaignId))).sort();
   const adsetRows = ids.length
