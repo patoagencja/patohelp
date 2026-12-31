@@ -17,7 +17,12 @@ import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
 import { getDemographics } from "@/lib/dashboard/demographics";
 import { getGa4Status, getWebsiteData } from "@/lib/dashboard/ga4-metrics";
 
+import { TrackingAuditSection } from "./tracking-audit-section";
+
 export const dynamic = "force-dynamic";
+// "Audyt mierzenia" (a Server Action of this page) fetches the client's site
+// and one GA4 report on click - up to ~10 s with a cold start.
+export const maxDuration = 30;
 
 const DESCRIPTION = "Kto odwiedza Twoją stronę, skąd przychodzi i co ogląda - ostatnie 30 dni.";
 const EYEBROW = <span className="kick">Strona www · ostatnie 30 dni</span>;
@@ -104,6 +109,10 @@ export default async function WebsitePage({
             </a>
           ) : null}
         </div>
+        {/* Even without GA4 data: a missing tag is often why it's empty. */}
+        <SectionBoundary name="website/tracking-audit">
+          <TrackingAuditSection clientId={client.id} clientSlug={params.clientSlug} shop={client.clientType === "ecommerce"} />
+        </SectionBoundary>
       </div>
     );
   }
@@ -164,6 +173,11 @@ export default async function WebsitePage({
           <Audience data={demographics} />
         </SectionBoundary>
       </DetailsDisclosure>
+
+      {/* Hidden while presenting (data-present-hide): a tool, not a slide. */}
+      <SectionBoundary name="website/tracking-audit">
+        <TrackingAuditSection clientId={client.id} clientSlug={params.clientSlug} shop={client.clientType === "ecommerce"} />
+      </SectionBoundary>
     </div>
   );
 }

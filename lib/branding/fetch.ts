@@ -523,6 +523,36 @@ async function fetchHtml(url: URL): Promise<{ html: string; finalUrl: URL }> {
 }
 
 /**
+ * A public page's HTML for read-only checks ("Audyt mierzenia" reads the
+ * tags in it), through the same SSRF rules, size cap and timeout as the
+ * branding fetch. Throws BrandingFetchError with a Polish message that
+ * doesn't talk about logos.
+ */
+export async function fetchPageHtml(rawUrl: string): Promise<{ html: string; finalUrl: string; truncated: boolean }> {
+  const parsedUrl = parseWebsiteUrl(rawUrl);
+  if (!parsedUrl.ok) {
+    if (parsedUrl.problem === "ip" || parsedUrl.problem === "internal") fail("blocked_host");
+    throw new BrandingFetchError("invalid_url", URL_PROBLEM_MESSAGE[parsedUrl.problem]);
+  }
+  const res = await safeGet(new URL(parsedUrl.url), {
+    accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+    maxBytes: MAX_PAGE_BYTES,
+  });
+  if (res.status >= 400) {
+    throw new BrandingFetchError(
+      "http_error",
+      res.status === 403 || res.status === 429
+        ? `Strona zablokowała sprawdzenie (błąd ${res.status}) - pewnie ochrona przed botami.`
+        : `Strona zwróciła błąd ${res.status}.`
+    );
+  }
+  const html = decodeBody(res.body, res.contentType);
+  const looksHtml = /html|xml/.test(res.contentType) || (!res.contentType && /^\s*</.test(html));
+  if (!looksHtml) fail("not_html");
+  return { html, finalUrl: res.finalUrl.toString(), truncated: res.truncated };
+}
+
+/**
  * Fetch `rawUrl` and propose a logo and brand colour. Throws
  * BrandingFetchError (with a Polish message) when the page itself can't be
  * fetched; anything optional (manifest, image checks) degrades into notes.

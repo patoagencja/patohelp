@@ -734,6 +734,36 @@ export async function getEcommerceByHour(
 }
 
 /**
+ * Every event name with its count and key-event count over `range`, most
+ * frequent first. Asked only by the "Audyt mierzenia" button (one report per
+ * property per click, never on page load): a key event that fired shows a
+ * keyEvents count above zero, which is how the audit tells "lead / purchase
+ * tracking works" from "nothing is marked as a key event".
+ */
+export async function getEventCounts(
+  auth: Ga4Auth,
+  propertyId: string,
+  range: DateRange,
+  timeoutMs = 8_000
+): Promise<Array<{ name: string; count: number; keyEvents: number }>> {
+  const data = await runReport(
+    auth,
+    propertyId,
+    {
+      dateRanges: [range],
+      dimensions: [{ name: "eventName" }],
+      metrics: [{ name: "eventCount" }, { name: "keyEvents" }],
+      orderBys: [{ metric: { metricName: "eventCount" }, desc: true }],
+      limit: 200,
+    },
+    { timeout: timeoutMs }
+  );
+  return rows(data)
+    .map((r) => ({ name: dim(r, 0), count: metric(r, 0), keyEvents: metric(r, 1) }))
+    .filter((r) => r.name !== "");
+}
+
+/**
  * Cheapest possible proof that the credentials can read a property: a
  * one-row runReport. Throws the API error (e.g. PERMISSION_DENIED when the
  * service account was not added as a Viewer).
