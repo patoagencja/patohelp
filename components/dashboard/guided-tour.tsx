@@ -97,7 +97,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Więcej szczegółów",
-    body: "Reklamy, kreacje i ruch na stronie mają własne zakładki ze szczegółami.",
+    body: "Reklamy, kreacje, ruch na stronie i kalendarz okazji mają własne zakładki ze szczegółami.",
     // The top bar's section pill (md+) or the phone's floating tab bar,
     // whichever is visible.
     find: () => firstShown('nav[aria-label="Sekcje"], nav[aria-label="Nawigacja"]'),
