@@ -9,6 +9,7 @@ import {
   type GlossaryKey,
 } from "@/lib/dashboard/glossary";
 import { CountUp } from "@/components/ui/count-up";
+import { pageLeadClass, pageTitleClass } from "@/components/ui/page-header";
 import type { DeltaTone } from "@/components/ui/pill";
 import type { DashboardKpis, Kpi, TrendPoint } from "@/lib/dashboard/metrics";
 import { cn, formatMoneyPLN, formatNumberPL, formatPercent } from "@/lib/utils";
@@ -349,10 +350,8 @@ export function AdsPageHeader({
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5 pt-2 sm:pt-4">
         <div className="min-w-0">
           {kicker ? <p className="kick">{kicker}</p> : null}
-          <h1 className="mt-2.5 text-[2.5rem] font-light leading-[1.02] tracking-[-0.05em] text-foreground sm:text-[3.25rem]">
-            {title}
-          </h1>
-          {lead ? <p className="mt-2.5 max-w-2xl text-base leading-relaxed text-ink-2">{lead}</p> : null}
+          <h1 className={cn(pageTitleClass, "mt-2.5")}>{title}</h1>
+          {lead ? <p className={cn(pageLeadClass, "mt-2.5")}>{lead}</p> : null}
         </div>
         {actions ? (
           // min-w-0 lets the date segments scroll inside a phone screen

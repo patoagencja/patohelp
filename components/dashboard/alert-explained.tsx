@@ -12,6 +12,7 @@ import {
 
 import { AlertsFilter } from "@/components/dashboard/alerts-filter";
 import { AskUsButton } from "@/components/dashboard/ask-us/ask-us-button";
+import { pageLeadClass, pageTitleClass } from "@/components/ui/page-header";
 import { Ping, StatusChip, type PingTone } from "@/components/ui/primitives";
 import type { Anomaly } from "@/lib/alerts/anomalies";
 import { plPlural } from "@/lib/dashboard/story";
@@ -734,7 +735,7 @@ export function AlertsBoard({
   const tone: PingTone = list === null ? "muted" : urgent ? "coral" : attention ? "amber" : "live";
 
   const header = (
-    <header className="min-w-0 max-w-2xl pt-2 md:pt-6">
+    <header className="min-w-0 max-w-2xl pt-2 sm:pt-4">
       <div className="flex flex-wrap items-center gap-3 animate-rise [--d:.05s]">
         <span className="kick">{en ? "Checked every day" : "Sprawdzamy codziennie"}</span>
         <StatusChip tone={tone}>
@@ -749,10 +750,9 @@ export function AlertsBoard({
               : alertsHeadline(alerts, lang).replace(/\.$/, "")}
         </StatusChip>
       </div>
-      <h1 className="mt-5 text-[2.75rem] font-light leading-[0.95] tracking-[-0.05em] animate-rise [--d:.12s] sm:text-[3.75rem]">
-        {en ? "Alerts" : "Alerty"}
-      </h1>
-      <p className="mt-3 text-balance text-[1.125rem] leading-snug tracking-[-0.02em] text-ink-3 animate-rise [--d:.2s] sm:text-[1.375rem]">
+      {/* The same title and lead as every other page (page-header.tsx). */}
+      <h1 className={cn(pageTitleClass, "mt-3 animate-rise [--d:.12s]")}>{en ? "Alerts" : "Alerty"}</h1>
+      <p className={cn(pageLeadClass, "mt-2.5 animate-rise [--d:.2s]")}>
         {en
           ? "What needs attention - and what we're already doing about it."
           : "Co wymaga uwagi - i co już z tym robimy."}

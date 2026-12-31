@@ -3,11 +3,24 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
+ * The page title's type (2026 pastel skin): big and light, the same on
+ * every page - PageHeader, the Reklamy / Kreacje header (AdsPageHeader) and
+ * Alerty all use it, so moving between tabs never changes the heading's
+ * size or weight.
+ */
+export const pageTitleClass =
+  "text-[2.5rem] font-light leading-[1.02] tracking-[-0.05em] text-foreground sm:text-[3.25rem]";
+
+/** The one plain sentence under a page title. */
+export const pageLeadClass = "max-w-2xl text-base leading-relaxed text-ink-2";
+
+/**
  * Every page opens the same way so a first-time visitor knows where they
- * are: a title, one plain sentence saying what question the page answers,
- * and (optionally) the page's controls on the right - usually the date
- * range picker. Kept outside the presentation slides' internals: render it
- * as the first child of the page container.
+ * are: a mono kicker, a title, one plain sentence saying what question the
+ * page answers, and (optionally) the page's controls on the right - usually
+ * the date range picker. Kept outside the presentation slides' internals:
+ * render it as the first child of the page container. Section tabs
+ * (Sprzedaż | Wynik) go right under it, as on Reklamy.
  */
 export function PageHeader({
   title,
@@ -21,29 +34,21 @@ export function PageHeader({
   description?: React.ReactNode;
   /** Right-aligned controls (date range, PDF). Wraps under on phones. */
   actions?: React.ReactNode;
-  /** Small muted line above the title (e.g. the period). Normal case. */
+  /** The kicker above the title: `<span className="kick">Sklep · ostatnie 30 dni</span>`. */
   eyebrow?: React.ReactNode;
   className?: string;
 }) {
   return (
     <header
       className={cn(
-        "flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between",
+        "flex flex-col gap-5 pt-2 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:pt-4",
         className
       )}
     >
-      <div className="min-w-0 space-y-1.5">
-        {eyebrow ? (
-          <p className="text-sm font-medium text-muted-foreground">{eyebrow}</p>
-        ) : null}
-        <h1 className="text-[1.625rem] font-semibold leading-tight tracking-[-0.022em] text-foreground md:text-page-title">
-          {title}
-        </h1>
-        {description ? (
-          <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
+      <div className="min-w-0">
+        {eyebrow ? <p className="text-sm text-muted-foreground">{eyebrow}</p> : null}
+        <h1 className={cn(pageTitleClass, eyebrow ? "mt-2.5" : null)}>{title}</h1>
+        {description ? <p className={cn(pageLeadClass, "mt-2.5")}>{description}</p> : null}
       </div>
       {actions ? (
         // min-w-0 on the controls lets a wide one (the date range segments)
