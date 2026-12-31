@@ -23,12 +23,36 @@ export interface BrandMark {
   src: string;
   width: number;
   height: number;
-  /** Roughly square (an icon / monogram), not a long wordmark. */
-  square: boolean;
+  /** Share of its box the shape covers (0-1); null when unknown (SVG). */
+  ink: number | null;
 }
 
-/** The mask is kept small: it rides along in every page's HTML. */
-export const MARK_MAX_SIDE = 160;
+/**
+ * The mask is kept small - it rides along in every page's HTML: a pixel
+ * budget of a 160 px square, so a long wordmark keeps enough width for its
+ * strokes, but never more than MARK_MAX_SIDE across.
+ */
+export const MARK_MAX_AREA = 160 * 160;
+export const MARK_MAX_SIDE = 400;
+
+/** Mean coverage of a mask, 0-1. */
+export function maskInk(mask: AlphaMask): number {
+  let sum = 0;
+  for (let i = 0; i < mask.alpha.length; i++) sum += mask.alpha[i];
+  return mask.alpha.length ? Math.round((sum / mask.alpha.length / 255) * 100) / 100 : 0;
+}
+
+/**
+ * Opacity multiplier that makes every mark read equally faint: a solid
+ * monogram fills most of its box and looks like a grey patch at the opacity
+ * a wordmark's thin strokes need to show at all. 1 for a mark covering about
+ * two thirds of its box (and for unknown ones), up to 1.4 for airy marks,
+ * down to 0.8 for nearly solid ones.
+ */
+export function markWeight(ink: number | null): number {
+  if (ink === null || !(ink > 0)) return 1;
+  return Math.round(Math.min(1.4, Math.max(0.8, Math.sqrt(0.65 / ink))) * 100) / 100;
+}
 
 interface Rgb {
   r: number;
@@ -66,8 +90,8 @@ function dominant(img: RgbaImage, step: number): { colour: Rgb; share: number; o
  * painted pixels; on a plate (an app icon's coloured square or circle, or an
  * opaque box), the pixels that differ from the plate's colour - softly, so
  * anti-aliased edges stay smooth. Cropped to the shape with a little air and
- * scaled down to MARK_MAX_SIDE. Null when no clear shape is left (a photo, a
- * glyph in the plate's own colour).
+ * scaled down to the pixel budget. Null when no clear shape is left (a
+ * photo, a glyph in the plate's own colour).
  */
 export function silhouetteMask(img: RgbaImage): AlphaMask | null {
   const { width: w, height: h, data } = img;
@@ -145,7 +169,7 @@ export function silhouetteMask(img: RgbaImage): AlphaMask | null {
   const y0 = Math.max(0, minY - pad);
   const cw = Math.min(w, maxX + pad + 1) - x0;
   const ch = Math.min(h, maxY + pad + 1) - y0;
-  const scale = Math.min(1, MARK_MAX_SIDE / Math.max(cw, ch));
+  const scale = Math.min(1, Math.sqrt(MARK_MAX_AREA / (cw * ch)), MARK_MAX_SIDE / Math.max(cw, ch));
   const ow = Math.max(1, Math.round(cw * scale));
   const oh = Math.max(1, Math.round(ch * scale));
   const out = new Uint8Array(ow * oh);
