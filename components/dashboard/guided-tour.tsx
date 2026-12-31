@@ -260,11 +260,17 @@ function bringIntoView(el: HTMLElement, cardH: number): boolean {
 export function GuidedTour({
   isAgency,
   overviewPath,
+  startOnParam = false,
 }: {
   /** Agency staff know the panel; they get the button but no auto-start. */
   isAgency: boolean;
   /** The only route where the tour starts on its own, e.g. `/dre`. */
   overviewPath: string;
+  /**
+   * `?tour=1` on the overview starts the tour even when this browser has
+   * seen it (the public demo, opened from the landing page's buttons).
+   */
+  startOnParam?: boolean;
 }) {
   const pathname = usePathname();
   const titleId = useId();
@@ -320,12 +326,16 @@ export function GuidedTour({
   // Auto-start once per browser, on the overview only, for client users only.
   useEffect(() => {
     if (isAgency || pathname !== overviewPath) return;
+    // Inside a frame (the landing page's live demo) nobody asked for a tour,
+    // and it would use up the one automatic showing.
+    if (window.self !== window.top) return;
+    const asked = startOnParam && new URLSearchParams(window.location.search).get("tour") === "1";
     try {
-      if (localStorage.getItem(STORAGE_KEY) !== null) return;
+      if (!asked && localStorage.getItem(STORAGE_KEY) !== null) return;
     } catch {
       // No storage means we can't remember it was shown - showing it on
       // every visit would be worse than not showing it at all.
-      return;
+      if (!asked) return;
     }
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -348,7 +358,7 @@ export function GuidedTour({
     };
     timer = setTimeout(attempt, 900);
     return () => clearTimeout(timer);
-  }, [isAgency, pathname, overviewPath, start]);
+  }, [isAgency, pathname, overviewPath, startOnParam, start]);
 
   // Replay from the ⌘K command palette ("Jak czytać panel").
   useEffect(() => {

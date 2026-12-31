@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 
+import { DEMO_TOUR_HREF } from "./demo-links";
 import { KaleidoLogo } from "./logo";
 import { MobileMenu, type NavLink } from "./mobile-menu";
 
@@ -48,7 +49,7 @@ export function LandingHeader({ loginHref }: { loginHref: string }) {
           Zaloguj
         </a>
         <Button asChild size="pill" className="px-4 sm:px-[18px]">
-          <a href="/demo-full">Zobacz demo</a>
+          <a href={DEMO_TOUR_HREF}>Zobacz demo</a>
         </Button>
         <MobileMenu links={NAV_LINKS} loginHref={loginHref} />
       </header>

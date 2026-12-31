@@ -29,6 +29,12 @@ export const SHOTS = {
     height: 2156,
     alt: "Alerty w Kaleido: pilne - koszyk lub płatności mogą nie działać; ważne - piksel Meta nie liczy zakupów, zamówienia ze sklepu przestały spływać, nie spływają dane z Analytics. Przy każdym: dlaczego to ważne i co sprawdzić. Dane przykładowe.",
   },
+  demoPhone: {
+    src: "/kaleido/demo-phone.webp",
+    width: 780,
+    height: 1688,
+    alt: "Demo Kaleido na telefonie: przegląd sklepu Mediaspec, 1 893 960 zł sprzedaży z 2 267 zamówień w ostatnich 30 dniach, 5 rzeczy do sprawdzenia i alert o koszyku. Dane przykładowe.",
+  },
   todayPhone: {
     src: "/kaleido/today-phone.webp",
     width: 780,

@@ -6,7 +6,7 @@ import { LANDING_ORIGIN } from "@/lib/landing/host";
 import { Faq } from "./faq";
 import { LandingHeader } from "./landing-header";
 import { Pricing } from "./pricing";
-import { Audience, DemoBand, Features, FinalCta, Hero, LandingFooter, Problem, Steps } from "./sections";
+import { Audience, DemoBand, Features, FinalCta, Hero, LandingFooter, LiveDemo, Problem, Steps } from "./sections";
 
 const TITLE = "Kaleido: asystent, który pilnuje reklam i sklepu";
 const DESCRIPTION =
@@ -54,7 +54,8 @@ const SYSTEM_THEME = `(function(){try{var t=localStorage.getItem('theme');if(t!=
 /**
  * The sales landing page: kaleidodata.com's "/" (rewritten here by
  * middleware.ts) and /kaleido on any host. Static and server-rendered; the
- * demo request form and the phone menu are the only client components.
+ * demo request form, the phone menu and the live demo frame are the only
+ * client components.
  * The pictures of screens without a screenshot yet are HTML mocks
  * (mocks.tsx) with the demo shop's made-up data.
  */
@@ -71,6 +72,7 @@ export default function KaleidoLandingPage() {
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <Hero />
         <Problem />
+        <LiveDemo />
         <Features />
         <Steps />
         <DemoBand />

@@ -110,7 +110,7 @@ export default async function DemoFullLayout({
       overlays={
         <>
           <CommandPalette clientSlug="demo-full" isAgency={false} isEcommerce isSeasonal={false} omit={OMIT} />
-          <GuidedTour isAgency={false} overviewPath={BASE} />
+          <GuidedTour isAgency={false} overviewPath={BASE} startOnParam />
         </>
       }
       banner={<DemoLangNote />}

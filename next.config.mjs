@@ -36,7 +36,8 @@ const nextConfig = {
   },
   // Baseline security headers. The dashboard must never render inside
   // someone else's frame (clickjacking a "Rozłącz" or an invite); only the
-  // public demo may be embedded (e.g. on the agency's site).
+  // public demo may be embedded: by our own pages (the landing page's live
+  // demo, same host) and the agency's site - nobody else.
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },
@@ -50,6 +51,17 @@ const nextConfig = {
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
+      {
+        // No X-Frame-Options here: it can't list origins; browsers that
+        // know frame-ancestors ignore it anyway.
+        source: "/:demo(demo|demo-full)/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'self' https://patoagencja.com https://www.patoagencja.com",
+          },
         ],
       },
     ];

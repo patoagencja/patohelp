@@ -5,6 +5,7 @@ import { PARTNER_PRICING_NOTE, PLANS, type Plan } from "@/lib/landing/plans";
 import { plPlural } from "@/lib/dashboard/story";
 import { cn, formatPlnWhole } from "@/lib/utils";
 
+import { DEMO_TOUR_HREF } from "./demo-links";
 import { Section, SectionIntro } from "./section-intro";
 
 /** "12 miesięcy", "1 miesiąc", "3 miesiące". */
@@ -82,7 +83,7 @@ function PlanCard({ plan, highlight }: { plan: Plan; highlight: boolean }) {
           <a href="#demo">Umów 15-min rozmowę</a>
         </Button>
         <Button asChild size="pill" variant="chip" className="grow basis-44">
-          <a href="/demo-full">Zobacz demo</a>
+          <a href={DEMO_TOUR_HREF}>Zobacz demo</a>
         </Button>
       </div>
     </article>

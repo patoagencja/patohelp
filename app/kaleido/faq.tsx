@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { PLANS } from "@/lib/landing/plans";
 import { formatPlnWhole } from "@/lib/utils";
 
+import { DEMO_TOUR_HREF } from "./demo-links";
 import { monthsText } from "./pricing";
 import { Section, SectionIntro } from "./section-intro";
 
@@ -95,7 +96,7 @@ const QUESTIONS: Array<{ q: string; a: React.ReactNode }> = [
     a: (
       <>
         Tak, od ręki i bez rejestracji:{" "}
-        <a href="/demo-full" className={LINK}>
+        <a href={DEMO_TOUR_HREF} className={LINK}>
           pełne demo na fikcyjnym sklepie
         </a>{" "}
         z przykładowymi danymi. Możesz też{" "}

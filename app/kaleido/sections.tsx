@@ -15,12 +15,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import Image from "next/image";
+
 import { Button } from "@/components/ui/button";
 import { BUDGET_OPTIONS, HONEYPOT_FIELD, LEAD_LIMITS } from "@/lib/landing/lead";
 import { cn } from "@/lib/utils";
 
 import { DemoForm } from "./demo-form";
+import { DEMO_TOUR_HREF } from "./demo-links";
 import { BrowserFrame, PhoneFrame, WindowFrame } from "./frames";
+import { LiveDemoFrame } from "./live-demo";
 import { KaleidoLogo } from "./logo";
 import {
   AlertCardsMock,
@@ -102,7 +106,7 @@ export function Hero() {
         </p>
         <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
           <Button asChild size="lg" className="h-[52px] text-base">
-            <a href="/demo-full">
+            <a href={DEMO_TOUR_HREF}>
               Zobacz demo na żywo
               <ArrowRight aria-hidden />
             </a>
@@ -188,6 +192,56 @@ export function Problem() {
           </li>
         ))}
       </ul>
+    </Section>
+  );
+}
+
+// ---- live demo ----------------------------------------------------------------
+
+const TRY = ["zakładki u góry", "dzwonek z alertami", "Prezentuj", "wyszukiwarkę ⌘K"];
+
+/**
+ * The public demo, clickable right here: a live frame from lg up (loaded
+ * only when scrolled near), a screenshot that opens the demo on phones.
+ */
+export function LiveDemo() {
+  return (
+    <Section id="demo-na-zywo" labelledBy="demo-na-zywo-title">
+      <SectionIntro id="demo-na-zywo-title" kick="Demo na żywo" title="Przeklikaj demo, zanim do nas napiszesz" center>
+        To prawdziwy panel na przykładowym sklepie. Klikaj śmiało, niczego nie zepsujesz.
+      </SectionIntro>
+
+      <div className="mt-10 hidden sm:mt-12 lg:block">
+        <WindowFrame label="Demo na żywo · sklep Mediaspec · dane przykładowe">
+          <LiveDemoFrame
+            className="h-[760px]"
+            placeholder={<Image src={SHOTS.overview.src} alt="" fill sizes="1104px" className="object-cover object-top" />}
+          />
+        </WindowFrame>
+      </div>
+      <a href={DEMO_TOUR_HREF} aria-label="Otwórz demo" className="mt-10 block rounded-[44px] lg:hidden">
+        <PhoneFrame shot={SHOTS.demoPhone} sizes="296px" />
+      </a>
+
+      <div className="mt-8 flex flex-col items-center gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <p className="hidden flex-wrap items-center gap-2 text-[14px] text-ink-2 lg:flex">
+          <span className="text-ink-3">Spróbuj:</span>
+          {TRY.map((t) => (
+            <span key={t} className="rounded-full bg-chip px-3 py-1.5 text-[13px] text-foreground">
+              {t}
+            </span>
+          ))}
+        </p>
+        <div className="flex w-full flex-col items-stretch gap-2.5 text-center sm:w-auto sm:items-center lg:items-end lg:text-right">
+          <Button asChild size="lg" className="h-[52px] text-base">
+            <a href={DEMO_TOUR_HREF}>
+              Otwórz pełne demo
+              <ArrowRight aria-hidden />
+            </a>
+          </Button>
+          <p className="text-[13px] text-ink-3">Zaczyna się od krótkiego oprowadzenia po panelu.</p>
+        </div>
+      </div>
     </Section>
   );
 }
@@ -534,7 +588,7 @@ export function DemoBand() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row lg:col-span-5 lg:justify-end">
             <Button asChild size="lg" variant="lime" className="h-[52px] text-base">
-              <a href="/demo-full">
+              <a href={DEMO_TOUR_HREF}>
                 Otwórz demo
                 <ArrowRight aria-hidden />
               </a>
@@ -618,7 +672,7 @@ export function FinalCta() {
             }
           >
             Pokażemy, co asystent robi na co dzień, i&nbsp;powiemy, czego potrzeba, żeby działał u&nbsp;Ciebie. Wolisz najpierw sam sprawdzić?{" "}
-            <a href="/demo-full" className={TEXT_LINK}>
+            <a href={DEMO_TOUR_HREF} className={TEXT_LINK}>
               Demo jest otwarte
             </a>
             .
@@ -650,7 +704,7 @@ export function FinalCta() {
 
 export function LandingFooter({ loginHref }: { loginHref: string }) {
   const links = [
-    { href: "/demo-full", label: "Demo" },
+    { href: DEMO_TOUR_HREF, label: "Demo" },
     { href: "/privacy", label: "Polityka prywatności" },
     { href: "/terms", label: "Warunki korzystania" },
     { href: loginHref, label: "Zaloguj" },
