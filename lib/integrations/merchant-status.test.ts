@@ -305,7 +305,7 @@ describe("access errors", () => {
   });
 
   test("the agency's message names the fix", () => {
-    assert.match(merchantAccessMessage("denied"), /Brak dostępu – dodaj konto serwisowe w Merchant Center/);
+    assert.match(merchantAccessMessage("denied"), /Brak dostępu - dodaj konto serwisowe w Merchant Center/);
     assert.match(merchantAccessMessage("api_disabled", { projectId: "kaleido-przyklad" }), /kaleido-przyklad.*Merchant API.*Włącz/);
     assert.match(merchantAccessMessage("no_key"), /GOOGLE_ADS_SERVICE_ACCOUNT_JSON/);
     assert.match(merchantAccessMessage("not_found"), /ID/);

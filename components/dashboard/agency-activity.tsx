@@ -160,7 +160,7 @@ function weekLabel(monday: string, today: string): string {
   if (s.getUTCMonth() === e.getUTCMonth()) {
     return `${s.getUTCDate()}–${e.getUTCDate()} ${MONTHS_GEN[e.getUTCMonth()]}`;
   }
-  return `${s.getUTCDate()} ${MONTHS_GEN[s.getUTCMonth()]} – ${e.getUTCDate()} ${MONTHS_GEN[e.getUTCMonth()]}`;
+  return `${s.getUTCDate()} ${MONTHS_GEN[s.getUTCMonth()]} - ${e.getUTCDate()} ${MONTHS_GEN[e.getUTCMonth()]}`;
 }
 
 function actionsCount(n: number): string {

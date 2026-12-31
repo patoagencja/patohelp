@@ -153,7 +153,7 @@ describe("streaks", () => {
       alert.description,
       "We wtorek i środę: 104 zamówienia, a zwykle w te dni ok. 160. W tych samych dniach także: konwersja sklepu -35%."
     );
-    assert.equal(alert.action, "Ruch bez zmian, a zakupów mniej — sprawdźmy stronę i koszyk.");
+    assert.equal(alert.action, "Ruch bez zmian, a zakupów mniej - sprawdźmy stronę i koszyk.");
     assert.equal(alert.hint, "site");
     assert.deepEqual(alert.covered, ["orders", "cr"]);
     assert.equal(alert.severity, "high");
@@ -355,9 +355,9 @@ describe("hints", () => {
   });
 
   test("the spec's three sentences", () => {
-    assert.equal(hintText("site", true), "Ruch bez zmian, a zakupów mniej — sprawdźmy stronę i koszyk.");
-    assert.equal(hintText("traffic-down", true), "Mniej ruchu z reklam — sprawdzamy kampanie.");
-    assert.equal(hintText("spend-down", true), "Wydajemy mniej — sprawdzamy budżet albo zatrzymaną kampanię.");
+    assert.equal(hintText("site", true), "Ruch bez zmian, a zakupów mniej - sprawdźmy stronę i koszyk.");
+    assert.equal(hintText("traffic-down", true), "Mniej ruchu z reklam - sprawdzamy kampanie.");
+    assert.equal(hintText("spend-down", true), "Wydajemy mniej - sprawdzamy budżet albo zatrzymaną kampanię.");
   });
 
   test("end to end: traffic down / spend down / website", () => {
@@ -381,7 +381,7 @@ describe("hints", () => {
     assert.equal(site?.hint, "site");
     assert.equal(
       site?.action,
-      "Kliknięć w reklamy tyle co zwykle, a wizyt na stronie mniej — sprawdzamy stronę i pomiar ruchu."
+      "Kliknięć w reklamy tyle co zwykle, a wizyt na stronie mniej - sprawdzamy stronę i pomiar ruchu."
     );
   });
 });

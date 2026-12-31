@@ -1019,7 +1019,7 @@ function ga4Alert(inc: FlowIncident, f: Ga4Facts, shop: boolean, offset: number)
   const clicks = count(f.clicks, "kliknięcie", "kliknięcia", "kliknięć");
   const description =
     f.users === 0
-      ? `Od ok. ${from} Google Analytics nie widzi na stronie nikogo, a zwykle o tej porze w ciągu pół godziny jest tam ok. ${count(about(f.usual), "osoba", "osoby", "osób")}. W ostatniej godzinie reklamy dały ${clicks} — ludzie wchodzą, ale Analytics ich nie liczy.`
+      ? `Od ok. ${from} Google Analytics nie widzi na stronie nikogo, a zwykle o tej porze w ciągu pół godziny jest tam ok. ${count(about(f.usual), "osoba", "osoby", "osób")}. W ostatniej godzinie reklamy dały ${clicks} - ludzie wchodzą, ale Analytics ich nie liczy.`
       : `Od ok. ${from} Google Analytics widzi na stronie tylko ${count(f.users, "osobę", "osoby", "osób")} w ciągu pół godziny, a zwykle o tej porze ok. ${n(about(f.usual))}. W ostatniej godzinie reklamy dały ${clicks}.`;
   return {
     id: inc.id,
@@ -1034,7 +1034,7 @@ function ga4Alert(inc: FlowIncident, f: Ga4Facts, shop: boolean, offset: number)
       ? "Bez danych z Analytics nie widać, co dzieje się w sklepie, a kampanie tracą sygnał, kto kupuje. Jeśli to strona przestała działać, każda godzina to utracone zamówienia."
       : "Bez danych z Analytics nie widać, ile osób ogląda stronę. Jeśli to strona przestała działać, ruch z reklam, za który płacimy, trafia w próżnię.",
     action:
-      "Sprawdź, czy tag Google (gtag/GTM) jest na stronie — ruch z reklam jest, a Analytics nic nie widzi. Sprawdź też, czy strona w ogóle się otwiera.",
+      "Sprawdź, czy tag Google (gtag/GTM) jest na stronie - ruch z reklam jest, a Analytics nic nie widzi. Sprawdź też, czy strona w ogóle się otwiera.",
     since: inc.since,
     sinceLabel: `od ok. ${from}`,
   };
@@ -1059,7 +1059,7 @@ function checkoutAlert(inc: FlowIncident, f: CheckoutFacts): FlowAlert {
       title: "Analytics nie widzi zakupów",
       description: `${lead} Analytics nie widzi żadnego zakupu, choć sklep przyjął w tym czasie ${count(f.orders ?? 0, "zamówienie", "zamówienia", "zamówień")}. Przy takim ruchu Analytics liczy zwykle ok. ${expected}.`,
       why: "Sprzedaż idzie, ale bez zakupów w Analytics raporty i kampanie Google nie widzą, co sprzedają, i zaczynają działać na ślepo.",
-      action: `Sprawdź zdarzenie zakupu (purchase) w tagu Google — sklep sprzedaje, a Analytics nie widzi zakupów ${forHours}.`,
+      action: `Sprawdź zdarzenie zakupu (purchase) w tagu Google - sklep sprzedaje, a Analytics nie widzi zakupów ${forHours}.`,
       since: inc.since,
       sinceLabel,
     };
@@ -1068,9 +1068,9 @@ function checkoutAlert(inc: FlowIncident, f: CheckoutFacts): FlowAlert {
   // The verb agrees with the count it precedes: "były 34 dodania", "było 12 dodań".
   const were = plPlural(f.carts, "było", "były", "było");
   const action: Record<Exclude<CheckoutHint, "tracking">, string> = {
-    payment: `Sprawdź płatności — klienci przechodzą do kasy, ale nikt nie płaci ${forHours}.`,
-    cart: `Sprawdź koszyk — ludzie dodają produkty do koszyka, ale nikt nie przechodzi do kasy ${forHours}.`,
-    both: `Sprawdź płatności i koszyk — ludzie dodają do koszyka, ale nikt nie kupuje ${forHours}.`,
+    payment: `Sprawdź płatności - klienci przechodzą do kasy, ale nikt nie płaci ${forHours}.`,
+    cart: `Sprawdź koszyk - ludzie dodają produkty do koszyka, ale nikt nie przechodzi do kasy ${forHours}.`,
+    both: `Sprawdź płatności i koszyk - ludzie dodają do koszyka, ale nikt nie kupuje ${forHours}.`,
   };
   return {
     id: inc.id,
@@ -1081,7 +1081,7 @@ function checkoutAlert(inc: FlowIncident, f: CheckoutFacts): FlowAlert {
     changePct: -100,
     title: "Koszyk lub płatności mogą nie działać",
     description: `${nobody}, choć ${were} ${carts}${checkouts}. Przy takim ruchu zwykle byłoby już ok. ${expected}.`,
-    why: "Ludzie chcą kupić, ale coś ich zatrzymuje — każda godzina bez zakupów to utracona sprzedaż.",
+    why: "Ludzie chcą kupić, ale coś ich zatrzymuje - każda godzina bez zakupów to utracona sprzedaż.",
     action: action[f.hint],
     since: inc.since,
     sinceLabel,
@@ -1106,9 +1106,9 @@ function metaAlert(inc: FlowIncident, f: MetaFacts): FlowAlert {
     scopeLabel: "Pomiar sprzedaży · Meta",
     changePct: f.expected > 0 ? (Math.min(f.purchases, f.expected) / f.expected - 1) * 100 : -100,
     title: "Piksel Meta nie liczy zakupów",
-    description: `${seen}, choć reklamy dały ${clicks} — tyle co zwykle o tej porze. Przy takim ruchu Meta liczy zwykle już ok. ${count(about(f.expected), "zakup", "zakupy", "zakupów")}, a ${evidence}.`,
-    why: "Meta uczy się na zakupach — bez nich kampanie sprzedażowe nie wiedzą, kogo szukać, i z każdą godziną działają słabiej i drożej.",
-    action: "Sprawdź piksel Meta / Conversions API — sklep sprzedaje, a Meta nie widzi zakupów.",
+    description: `${seen}, choć reklamy dały ${clicks} - tyle co zwykle o tej porze. Przy takim ruchu Meta liczy zwykle już ok. ${count(about(f.expected), "zakup", "zakupy", "zakupów")}, a ${evidence}.`,
+    why: "Meta uczy się na zakupach - bez nich kampanie sprzedażowe nie wiedzą, kogo szukać, i z każdą godziną działają słabiej i drożej.",
+    action: "Sprawdź piksel Meta / Conversions API - sklep sprzedaje, a Meta nie widzi zakupów.",
     since: inc.since,
     sinceLabel: "dziś",
   };

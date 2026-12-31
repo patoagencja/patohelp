@@ -344,9 +344,9 @@ describe("GA4 guard over a day", () => {
     assert.equal(a.sinceLabel, "od ok. 13:55");
     assert.equal(
       a.description,
-      "Od ok. 13:55 Google Analytics nie widzi na stronie nikogo, a zwykle o tej porze w ciągu pół godziny jest tam ok. 12 osób. W ostatniej godzinie reklamy dały 40 kliknięć — ludzie wchodzą, ale Analytics ich nie liczy."
+      "Od ok. 13:55 Google Analytics nie widzi na stronie nikogo, a zwykle o tej porze w ciągu pół godziny jest tam ok. 12 osób. W ostatniej godzinie reklamy dały 40 kliknięć - ludzie wchodzą, ale Analytics ich nie liczy."
     );
-    assert.match(a.action, /^Sprawdź, czy tag Google \(gtag\/GTM\) jest na stronie — ruch z reklam jest, a Analytics nic nie widzi\./);
+    assert.match(a.action, /^Sprawdź, czy tag Google \(gtag\/GTM\) jest na stronie - ruch z reklam jest, a Analytics nic nie widzi\./);
     // An engagement client never reads a sales word.
     for (const text of [a.title, a.description, a.why, a.action]) assert.doesNotMatch(text, SALES_WORDS);
     // The zeros were not learned as the new usual.
@@ -590,19 +590,19 @@ describe("checkout guard", () => {
     assert.equal(pay.title, "Koszyk lub płatności mogą nie działać");
     // The verb agrees with the number: "były 34 dodania", "było 12 dodań".
     assert.equal(pay.description, "Od 11:00 nikt nie kupił, choć były 34 dodania do koszyka i 12 przejść do kasy. Przy takim ruchu zwykle byłoby już ok. 7 zakupów.");
-    assert.equal(pay.action, "Sprawdź płatności — klienci przechodzą do kasy, ale nikt nie płaci od 3 godzin.");
+    assert.equal(pay.action, "Sprawdź płatności - klienci przechodzą do kasy, ale nikt nie płaci od 3 godzin.");
     assert.equal(pay.sinceLabel, "od 11:00");
 
     const both = buildFlowAlert(inc({ ...base, hint: "both", checkouts: 0, carts: 3 }), true, OFFSET)!;
     assert.equal(both.description, "Od 11:00 nikt nie kupił, choć były 3 dodania do koszyka. Przy takim ruchu zwykle byłoby już ok. 7 zakupów.");
-    assert.equal(both.action, "Sprawdź płatności i koszyk — ludzie dodają do koszyka, ale nikt nie kupuje od 3 godzin.");
+    assert.equal(both.action, "Sprawdź płatności i koszyk - ludzie dodają do koszyka, ale nikt nie kupuje od 3 godzin.");
 
     const many = buildFlowAlert(inc({ ...base, hint: "both", checkouts: 0, carts: 12 }), true, OFFSET)!;
     assert.equal(many.description, "Od 11:00 nikt nie kupił, choć było 12 dodań do koszyka. Przy takim ruchu zwykle byłoby już ok. 7 zakupów.");
 
     const cart = buildFlowAlert(inc({ ...base, hint: "cart", checkouts: 0, fromHour: 0, hours: 15 }), true, OFFSET)!;
     assert.equal(cart.description, "Dziś jeszcze nikt nie kupił, choć były 34 dodania do koszyka. Przy takim ruchu zwykle byłoby już ok. 7 zakupów.");
-    assert.equal(cart.action, "Sprawdź koszyk — ludzie dodają produkty do koszyka, ale nikt nie przechodzi do kasy od rana.");
+    assert.equal(cart.action, "Sprawdź koszyk - ludzie dodają produkty do koszyka, ale nikt nie przechodzi do kasy od rana.");
     assert.equal(cart.sinceLabel, "dziś");
 
     const tracking = buildFlowAlert(inc({ ...base, hint: "tracking", orders: 1, expected: 1.2 }, "high"), true, OFFSET)!;
@@ -611,7 +611,7 @@ describe("checkout guard", () => {
       tracking.description,
       "Od 11:00 Analytics nie widzi żadnego zakupu, choć sklep przyjął w tym czasie 1 zamówienie. Przy takim ruchu Analytics liczy zwykle ok. 1 zakup."
     );
-    assert.equal(tracking.action, "Sprawdź zdarzenie zakupu (purchase) w tagu Google — sklep sprzedaje, a Analytics nie widzi zakupów od 3 godzin.");
+    assert.equal(tracking.action, "Sprawdź zdarzenie zakupu (purchase) w tagu Google - sklep sprzedaje, a Analytics nie widzi zakupów od 3 godzin.");
     // Never for an engagement client.
     assert.equal(buildFlowAlert(inc({ ...base, hint: "payment" }), false, OFFSET), null);
   });
@@ -771,9 +771,9 @@ describe("Meta pixel guard", () => {
     assert.equal(a.title, "Piksel Meta nie liczy zakupów");
     assert.equal(
       a.description,
-      "Meta nie pokazuje dziś ani jednego zakupu z reklam, choć reklamy dały 1 300 kliknięć — tyle co zwykle o tej porze. Przy takim ruchu Meta liczy zwykle już ok. 13 zakupów, a Analytics widzi dziś 15 zakupów."
+      "Meta nie pokazuje dziś ani jednego zakupu z reklam, choć reklamy dały 1 300 kliknięć - tyle co zwykle o tej porze. Przy takim ruchu Meta liczy zwykle już ok. 13 zakupów, a Analytics widzi dziś 15 zakupów."
     );
-    assert.equal(a.action, "Sprawdź piksel Meta / Conversions API — sklep sprzedaje, a Meta nie widzi zakupów.");
+    assert.equal(a.action, "Sprawdź piksel Meta / Conversions API - sklep sprzedaje, a Meta nie widzi zakupów.");
     assert.equal(a.scopeLabel, "Pomiar sprzedaży · Meta");
   });
 });
@@ -923,7 +923,7 @@ describe("open alerts", () => {
     assert.match(ga4.why, /zamówienia/);
     assert.equal(
       ga4.description,
-      "Od ok. 14:25 Google Analytics nie widzi na stronie nikogo, a zwykle o tej porze w ciągu pół godziny jest tam ok. 9 osób. W ostatniej godzinie reklamy dały 30 kliknięć — ludzie wchodzą, ale Analytics ich nie liczy."
+      "Od ok. 14:25 Google Analytics nie widzi na stronie nikogo, a zwykle o tej porze w ciągu pół godziny jest tam ok. 9 osób. W ostatniej godzinie reklamy dały 30 kliknięć - ludzie wchodzą, ale Analytics ich nie liczy."
     );
   });
 });

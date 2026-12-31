@@ -223,7 +223,7 @@ function evidenceEn(c: DropCause): string {
       if (m) return `A thousand ad impressions cost ${m[1]} instead of the usual ${m[2]} (${m[3]}) – the same money reaches fewer people.`;
       break;
     case "fatigue":
-      m = /średnio (.+?) dziennie zamiast zwykłych ok\. (.+?) \((.+?)\), a klikalność spadła o (.+?) –/.exec(e);
+      m = /średnio (.+?) dziennie zamiast zwykłych ok\. (.+?) \((.+?)\), a klikalność spadła o (.+?) -/.exec(e);
       if (m) return `On Meta the same person saw the ads ${firstNumber(m[1])} times a day on average instead of the usual ${m[2]} (${m[3]}), and the click-through rate fell by ${m[4]} – people already know these creatives.`;
       break;
     case "ctr":
@@ -279,7 +279,7 @@ function evidenceEn(c: DropCause): string {
       }
       const head = outageHead(e);
       if (!head) break;
-      const ongoing = /nie odpowiada –|nie widzi |nikt nie kupuje|nie przesyła sprzedaży/.test(head.rest);
+      const ongoing = /nie odpowiada -|nie widzi |nikt nie kupuje|nie przesyła sprzedaży/.test(head.rest);
       const line: Partial<Record<TrackingKind, string>> = {
         site: ongoing ? "the website isn't responding – anyone who comes sees an error." : "the website didn't respond – anyone who came then saw an error.",
         ga4: ongoing ? "Analytics sees nobody on the site, although the ads are getting clicks." : "Analytics saw nobody on the site, although the ads were getting clicks.",
@@ -325,10 +325,10 @@ const PLAIN: Record<string, string> = {
   "ruch spoza reklam w normie": "traffic from outside the ads normal",
   "strona działała": "the website worked",
   "pomiar bez przerw": "tracking without gaps",
-  "reklamy – dane za wczoraj jeszcze spływają": "ads – yesterday's data is still coming in",
-  "reklamy – za mało danych do porównania": "ads – too little data to compare",
-  "częstotliwość – brak danych z Meta": "frequency – no data from Meta",
-  "pozostałe przyczyny – sprawdzimy, gdy dane spłyną": "other causes – we'll check once the data is in",
+  "reklamy - dane za wczoraj jeszcze spływają": "ads – yesterday's data is still coming in",
+  "reklamy - za mało danych do porównania": "ads – too little data to compare",
+  "częstotliwość - brak danych z Meta": "frequency – no data from Meta",
+  "pozostałe przyczyny - sprawdzimy, gdy dane spłyną": "other causes – we'll check once the data is in",
 };
 
 /** One "Sprawdziliśmy" item; null when it isn't a known phrase. */
@@ -344,11 +344,11 @@ function checkedEn(pl: string): string | null {
 }
 
 const UNCLEAR: Record<string, string> = {
-  "Nie widać jednej przyczyny – złożyło się kilka mniejszych zmian naraz.":
+  "Nie widać jednej przyczyny - złożyło się kilka mniejszych zmian naraz.":
     "No single cause – several smaller changes added up at once.",
-  "Nie widać jednej przyczyny – nic z tego, co sprawdzamy, nie odbiega wyraźnie od normy. Spadek może wynikać z popytu: pogody, świąt albo ruchów konkurencji.":
+  "Nie widać jednej przyczyny - nic z tego, co sprawdzamy, nie odbiega wyraźnie od normy. Spadek może wynikać z popytu: pogody, świąt albo ruchów konkurencji.":
     "No single cause – nothing we check is clearly off. The drop may come from demand: weather, holidays or competitors' moves.",
-  "Nie widać jednej przyczyny – brakuje danych, żeby to rozstrzygnąć.": "No single cause – there isn't enough data to tell.",
+  "Nie widać jednej przyczyny - brakuje danych, żeby to rozstrzygnąć.": "No single cause – there isn't enough data to tell.",
 };
 
 /** "Dlaczego spadło?" in English: the same finding and causes, the same numbers. */

@@ -186,7 +186,7 @@ export interface DropDiagnosis extends DropFinding {
   numbers: string;
   likely: DropCause | null;
   also: DropCause[];
-  /** No single cause: the honest sentence ("Nie widać jednej przyczyny – ..."). */
+  /** No single cause: the honest sentence ("Nie widać jednej przyczyny - ..."). */
   unclear: string | null;
   /** Checked with data and not the cause: "wydatki na reklamy w normie (−4%)", "strona działała". */
   ruledOut: string[];
@@ -494,7 +494,7 @@ function outageWhen(o: Outage, offsetMin: number): string {
   const a = localParts(o.start, offsetMin);
   if (o.ongoing) return `Od ${a.day}, ${a.clock}`;
   const b = localParts(o.end, offsetMin);
-  const span = a.day === b.day ? `${a.day}, ${a.clock}–${b.clock}` : `${a.day} ${a.clock} – ${b.day} ${b.clock}`;
+  const span = a.day === b.day ? `${a.day}, ${a.clock}–${b.clock}` : `${a.day} ${a.clock} - ${b.day} ${b.clock}`;
   return `Przez ${durationText(o.end - o.start)} (${span})`;
 }
 
@@ -579,7 +579,7 @@ const TRACKING_COPY: Record<TrackingKind, { title: string; short: string; action
   incomplete: {
     title: "Dane za wczoraj są jeszcze niepełne",
     short: "niepełne dane za wczoraj",
-    action: "Odświeżamy dane, a jeśli to nie pomoże – sprawdzamy połączenie.",
+    action: "Odświeżamy dane, a jeśli to nie pomoże - sprawdzamy połączenie.",
   },
   visits: {
     title: "Pomiar albo strona",
@@ -595,11 +595,11 @@ const TRACKING_COPY: Record<TrackingKind, { title: string; short: string; action
 
 const OUTAGE_LINE: Record<OutageKind, (when: string, ongoing: boolean) => string> = {
   site: (w, on) =>
-    on ? `${w} strona nie odpowiada – kto wchodzi, widzi błąd.` : `${w} strona nie odpowiadała – kto wtedy wchodził, widział błąd.`,
+    on ? `${w} strona nie odpowiada - kto wchodzi, widzi błąd.` : `${w} strona nie odpowiadała - kto wtedy wchodził, widział błąd.`,
   ga4: (w, on) => `${w} Analytics nie ${on ? "widzi" : "widział"} nikogo na stronie, choć reklamy ${on ? "klikają" : "klikały"}.`,
   checkout: (w, on) => `${w} nikt nie ${on ? "kupuje" : "kupił"}, choć ludzie ${on ? "dodają" : "dodawali"} produkty do koszyka.`,
   "shop-feed": (w, on) =>
-    `${w} sklep nie ${on ? "przesyła" : "przesyłał"} sprzedaży do panelu – część zamówień może jeszcze dojść.`,
+    `${w} sklep nie ${on ? "przesyła" : "przesyłał"} sprzedaży do panelu - część zamówień może jeszcze dojść.`,
 };
 
 const INCOMPLETE_SOURCE: Record<"ads" | "ga4" | "shop", string> = {
@@ -656,14 +656,14 @@ function buildCampaignNote(
     .filter((r) => r.actual <= STOPPED_SHARE * r.usual)
     .sort((a, b) => b.usual - a.usual);
   if (stopped.length === 1) {
-    return ` Kampania „${stopped[0].name}” nic nie wydała – jest wstrzymana albo wyczerpała budżet.`;
+    return ` Kampania „${stopped[0].name}” nic nie wydała - jest wstrzymana albo wyczerpała budżet.`;
   }
   if (stopped.length > 1) {
     const names =
       stopped.length === 2
         ? `„${stopped[0].name}” i „${stopped[1].name}”`
         : `„${stopped[0].name}”, „${stopped[1].name}” i jeszcze ${stopped.length - 2}`;
-    return ` Kampanie ${names} nic nie wydały – są wstrzymane albo wyczerpały budżet.`;
+    return ` Kampanie ${names} nic nie wydały - są wstrzymane albo wyczerpały budżet.`;
   }
   const cut = rows
     .map((r) => ({ ...r, lost: r.usual - r.actual }))
@@ -711,7 +711,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
       also: [],
       unclear: null,
       ruledOut: [],
-      unchecked: ["pozostałe przyczyny – sprawdzimy, gdy dane spłyną"],
+      unchecked: ["pozostałe przyczyny - sprawdzimy, gdy dane spłyną"],
     };
   }
 
@@ -771,7 +771,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
       ruledOut.push(checked("wydatki na reklamy", change, "wydatki na reklamy wyższe niż zwykle", "wydatki na reklamy niższe niż zwykle"));
     }
   } else {
-    unchecked.push(incomplete.ads ? "reklamy – dane za wczoraj jeszcze spływają" : "reklamy – za mało danych do porównania");
+    unchecked.push(incomplete.ads ? "reklamy - dane za wczoraj jeszcze spływają" : "reklamy - za mało danych do porównania");
   }
 
   // Pricier impressions.
@@ -788,7 +788,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
         score: cpmF.share,
         title: "Droższe wyświetlenia",
         short: `droższe wyświetlenia (${signedPct(change)})`,
-        evidence: `Tysiąc wyświetleń reklam kosztował ${zl2(cpmA)} zamiast zwykłych ok. ${zl2(cpmU)} (${signedPct(change)}) – za te same pieniądze reklamy widzi mniej osób.`,
+        evidence: `Tysiąc wyświetleń reklam kosztował ${zl2(cpmA)} zamiast zwykłych ok. ${zl2(cpmU)} (${signedPct(change)}) - za te same pieniądze reklamy widzi mniej osób.`,
         action: "Sprawdzamy konkurencję w aukcjach, grupy odbiorców i stawki.",
       });
     } else {
@@ -820,7 +820,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
           score: ctrF.share,
           title: "Zmęczenie reklam",
           short: `zmęczenie reklam (częstotliwość ${signedPct(freq.f - 1)})`,
-          evidence: `W Meta ta sama osoba widziała reklamy średnio ${times(freq.a)} dziennie zamiast zwykłych ok. ${dec1(freq.u)} (${signedPct(freq.f - 1)}), a klikalność spadła o ${absPct(change)} – odbiorcy znają już te kreacje.`,
+          evidence: `W Meta ta sama osoba widziała reklamy średnio ${times(freq.a)} dziennie zamiast zwykłych ok. ${dec1(freq.u)} (${signedPct(freq.f - 1)}), a klikalność spadła o ${absPct(change)} - odbiorcy znają już te kreacje.`,
           action: "Czas na nowe kreacje albo szerszą grupę odbiorców.",
         });
       } else {
@@ -838,7 +838,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
       ruledOut.push(checked("klikalność", change, "klikalność wyższa niż zwykle", "klikalność niższa niż zwykle"));
       if (freq) ruledOut.push(checked("częstotliwość", freq.f - 1, "częstotliwość wyższa niż zwykle", "częstotliwość niższa niż zwykle"));
     }
-    if (!freq) unchecked.push("częstotliwość – brak danych z Meta");
+    if (!freq) unchecked.push("częstotliwość - brak danych z Meta");
   }
 
   // Outages the guards saw, overlapping the window: the share of the
@@ -886,8 +886,8 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
         title: "Mniej wejść spoza reklam",
         short: "mniej wejść spoza reklam",
         evidence: clicksSteady
-          ? `Kliknięć w reklamy tyle co zwykle (${signedPct(clicksChange)}), a wizyt o ${absPct(sessionsChange)} mniej – ubyło wejść z wyszukiwarki, bezpośrednich albo z social mediów.${unpaidNote}`
-          : `Wizyt ubyło bardziej niż kliknięć w reklamy (${signedPct(sessionsChange)} przy ${signedPct(clicksChange)}) – ubyło też wejść z wyszukiwarki, bezpośrednich albo z social mediów.${unpaidNote}`,
+          ? `Kliknięć w reklamy tyle co zwykle (${signedPct(clicksChange)}), a wizyt o ${absPct(sessionsChange)} mniej - ubyło wejść z wyszukiwarki, bezpośrednich albo z social mediów.${unpaidNote}`
+          : `Wizyt ubyło bardziej niż kliknięć w reklamy (${signedPct(sessionsChange)} przy ${signedPct(clicksChange)}) - ubyło też wejść z wyszukiwarki, bezpośrednich albo z social mediów.${unpaidNote}`,
         action: "Sprawdzamy źródła ruchu w Analytics i widoczność w Google.",
       });
       tracking.push({
@@ -895,7 +895,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
         score: visitsF.share * trackConf,
         evidence: collapse
           ? `Reklamy dały ${countOf("clicks", cl.actual)}${clicksSteady ? ", tyle co zwykle" : ""}, a Analytics zanotował tylko ${countOf("sessions", se.actual)} (${signedPct(sessionsChange)}). Tak wygląda zepsuty tag Google albo strona, która się nie otwiera.`
-          : `Wizyt ubyło bardziej niż kliknięć (${signedPct(sessionsChange)} przy ${signedPct(clicksChange)}) – to może być też częściowa awaria pomiaru albo strony.`,
+          : `Wizyt ubyło bardziej niż kliknięć (${signedPct(sessionsChange)} przy ${signedPct(clicksChange)}) - to może być też częściowa awaria pomiaru albo strony.`,
       });
     } else {
       ruledOut.push("ruch spoza reklam w normie");
@@ -924,7 +924,7 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
         title: "Niższa konwersja sklepu",
         short: `niższa konwersja (${signedPct(change)})`,
         evidence: steady
-          ? `${lead} (${signedPct(trafficChange)}), ale ${fact} – to wskazuje na stronę, ofertę albo ceny.`
+          ? `${lead} (${signedPct(trafficChange)}), ale ${fact} - to wskazuje na stronę, ofertę albo ceny.`
           : `${fact.charAt(0).toUpperCase()}${fact.slice(1)}.`,
         action: "Sprawdzamy stronę produktów, ceny, dostępność i koszyk.",
       });
@@ -992,10 +992,10 @@ export function diagnoseDrop(input: DiagnoseInput): DropDiagnosis | null {
   if (!likely) {
     unclear =
       also.length > 0
-        ? "Nie widać jednej przyczyny – złożyło się kilka mniejszych zmian naraz."
+        ? "Nie widać jednej przyczyny - złożyło się kilka mniejszych zmian naraz."
         : ruledOut.length > 0
-          ? "Nie widać jednej przyczyny – nic z tego, co sprawdzamy, nie odbiega wyraźnie od normy. Spadek może wynikać z popytu: pogody, świąt albo ruchów konkurencji."
-          : "Nie widać jednej przyczyny – brakuje danych, żeby to rozstrzygnąć.";
+          ? "Nie widać jednej przyczyny - nic z tego, co sprawdzamy, nie odbiega wyraźnie od normy. Spadek może wynikać z popytu: pogody, świąt albo ruchów konkurencji."
+          : "Nie widać jednej przyczyny - brakuje danych, żeby to rozstrzygnąć.";
   }
   return { ...base, likely, also, unclear, ruledOut, unchecked };
 }

@@ -210,7 +210,7 @@ describe("each cause can win", () => {
     const days = history(lastDay({ spend: 0.5 }));
     const campaigns: Record<string, CampaignSeries> = {
       a: { name: "Zimowa wyprzedaż", spend: {} },
-      b: { name: "Marka – wyszukiwarka", spend: {} },
+      b: { name: "Marka - wyszukiwarka", spend: {} },
     };
     for (const [date, d] of Object.entries(days)) {
       const half = (d.spend ?? 0) / 2;
@@ -223,7 +223,7 @@ describe("each cause can win", () => {
     assert.equal(d.likely.id, "spend");
     assert.equal(d.likely.title, "Reklamy wydały mniej");
     assert.match(plain(d.likely.evidence), /Na reklamy poszło 500 zł, a zwykle w środy ok\. 1 000 zł \(−50%\)/);
-    assert.match(plain(d.likely.evidence), /Kampania „Zimowa wyprzedaż” nic nie wydała – jest wstrzymana albo wyczerpała budżet/);
+    assert.match(plain(d.likely.evidence), /Kampania „Zimowa wyprzedaż” nic nie wydała - jest wstrzymana albo wyczerpała budżet/);
     assert.equal(d.headline, "Wczoraj wizyt na stronie było o 33% mniej niż zwykle w środy");
     assert.equal(plain(d.numbers), "800 wizyt, a zwykle w środy ok. 1 200");
     // CPM and CTR held: ruled out, with their numbers.
@@ -253,7 +253,7 @@ describe("each cause can win", () => {
     }
     const d = diagnoseDrop(input(days));
     assert.equal(d?.likely?.id, "ctr");
-    assert.ok(d.unchecked.includes("częstotliwość – brak danych z Meta"));
+    assert.ok(d.unchecked.includes("częstotliwość - brak danych z Meta"));
   });
 
   test("fatigue: frequency rising behind the lower CTR", () => {
@@ -292,7 +292,7 @@ describe("each cause can win", () => {
     assert.equal(d.likely.title, "Strona nie działała");
     assert.equal(
       plain(d.likely.evidence),
-      "Przez 10 godz. 20 min (04.11, 09:00–19:20) strona nie odpowiadała – kto wtedy wchodził, widział błąd."
+      "Przez 10 godz. 20 min (04.11, 09:00–19:20) strona nie odpowiadała - kto wtedy wchodził, widział błąd."
     );
     assert.ok(!d.ruledOut.includes("strona działała"));
     // The visits the outage took out are not "traffic that went elsewhere".
@@ -333,7 +333,7 @@ describe("each cause can win", () => {
     assert.equal(d.likely?.id, "cr");
     assert.equal(
       plain(d.likely?.evidence),
-      "Ruch podobny jak zwykle (0%), ale zamówieniem kończyło się tylko 2,75% wizyt zamiast zwykłych 5,00% (−45%) – to wskazuje na stronę, ofertę albo ceny."
+      "Ruch podobny jak zwykle (0%), ale zamówieniem kończyło się tylko 2,75% wizyt zamiast zwykłych 5,00% (−45%) - to wskazuje na stronę, ofertę albo ceny."
     );
     assert.equal(d.headline, "Wczoraj sprzedaż była o 45% niższa niż zwykle w środy");
   });
@@ -376,7 +376,7 @@ describe("ties, missing data, honesty", () => {
     const d = diagnoseDrop(input(history(lastDay({ spend: 0.84, cpm: 1.16, ctr: 0.84 }))));
     assert.ok(d);
     assert.equal(d.likely, null);
-    assert.equal(d.unclear, "Nie widać jednej przyczyny – złożyło się kilka mniejszych zmian naraz.");
+    assert.equal(d.unclear, "Nie widać jednej przyczyny - złożyło się kilka mniejszych zmian naraz.");
     assert.deepEqual(
       d.also.map((c) => c.id),
       ["spend", "ctr", "cpm"]
@@ -400,9 +400,9 @@ describe("ties, missing data, honesty", () => {
     assert.ok(d);
     assert.equal(d.likely, null);
     assert.deepEqual(d.also, []);
-    assert.match(d.unclear ?? "", /^Nie widać jednej przyczyny – nic z tego, co sprawdzamy/);
+    assert.match(d.unclear ?? "", /^Nie widać jednej przyczyny - nic z tego, co sprawdzamy/);
     assert.deepEqual(d.ruledOut, ["strona działała", "pomiar bez przerw"]);
-    assert.ok(d.unchecked.includes("reklamy – za mało danych do porównania"));
+    assert.ok(d.unchecked.includes("reklamy - za mało danych do porównania"));
   });
 
   test("and with nothing to check at all, it says the data is missing", () => {
@@ -413,7 +413,7 @@ describe("ties, missing data, honesty", () => {
       delete x.clicks;
     }
     const d = diagnoseDrop(input(days));
-    assert.equal(d?.unclear, "Nie widać jednej przyczyny – brakuje danych, żeby to rozstrzygnąć.");
+    assert.equal(d?.unclear, "Nie widać jednej przyczyny - brakuje danych, żeby to rozstrzygnąć.");
   });
 
   test("the key's own data still arriving: that's the story, nothing else is claimed", () => {
@@ -429,7 +429,7 @@ describe("ties, missing data, honesty", () => {
     const d = diagnoseDrop(input(history(lastDay({ spend: 0.5 })), { incomplete: { ads: true } }));
     assert.ok(d);
     assert.ok(!d.also.concat(d.likely ?? []).some((c) => ["spend", "cpm", "ctr", "fatigue", "mix"].includes(c.id)));
-    assert.ok(d.unchecked.includes("reklamy – dane za wczoraj jeszcze spływają"));
+    assert.ok(d.unchecked.includes("reklamy - dane za wczoraj jeszcze spływają"));
   });
 
   test("engagement clients never read a sales word, even with sales rows around", () => {

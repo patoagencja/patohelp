@@ -143,7 +143,7 @@ describe("merchant product alert", () => {
     assert.match(a.why, /bez stanu i odrzuconych/);
     // The rejected one, when listed, says why in plain words.
     const b = merchantProductAlert(input(snap({ items: [REJECTED, item()] })));
-    assert.equal(b?.list.rows[0].note, "odrzucony przez Google – inna cena niż na stronie");
+    assert.equal(b?.list.rows[0].note, "odrzucony przez Google - inna cena niż na stronie");
   });
 
   test("more products than stored: counts in the title, the split in words", () => {
@@ -162,7 +162,7 @@ describe("merchant product alert", () => {
     assert.equal(a.description, "W ostatnich 7 dniach reklamy tego produktu kosztowały ok. 20 zł.");
     assert.deepEqual(a.list, {
       caption: "Produkt",
-      rows: [{ name: "Lampa stojąca Ewa", note: "odrzucony przez Google – inna cena niż na stronie", value: "ok. 20 zł" }],
+      rows: [{ name: "Lampa stojąca Ewa", note: "odrzucony przez Google - inna cena niż na stronie", value: "ok. 20 zł" }],
       more: 0,
     });
     assert.equal(a.severity, "medium");

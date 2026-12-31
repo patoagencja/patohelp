@@ -147,7 +147,7 @@ export async function ShopSalesSettings({
                 <dt className="text-xs text-muted-foreground">Zakres danych</dt>
                 <dd className="text-sm font-medium text-foreground">
                   {coverage.minDate && coverage.maxDate
-                    ? `${formatDateWarsaw(coverage.minDate)} – ${formatDateWarsaw(coverage.maxDate)}`
+                    ? `${formatDateWarsaw(coverage.minDate)} - ${formatDateWarsaw(coverage.maxDate)}`
                     : "brak danych"}
                 </dd>
                 {spanDays > 0 ? (

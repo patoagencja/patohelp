@@ -483,33 +483,33 @@ export function chooseHint(metric: StreakMetric, c: HintContext): StreakHint {
 
 const HINTS: Record<StreakHint, { shop: string; engagement: string }> = {
   "spend-down": {
-    shop: "Wydajemy mniej — sprawdzamy budżet albo zatrzymaną kampanię.",
-    engagement: "Wydajemy mniej — sprawdzamy budżet albo zatrzymaną kampanię.",
+    shop: "Wydajemy mniej - sprawdzamy budżet albo zatrzymaną kampanię.",
+    engagement: "Wydajemy mniej - sprawdzamy budżet albo zatrzymaną kampanię.",
   },
   "traffic-down": {
-    shop: "Mniej ruchu z reklam — sprawdzamy kampanie.",
-    engagement: "Mniej ruchu z reklam — sprawdzamy kampanie.",
+    shop: "Mniej ruchu z reklam - sprawdzamy kampanie.",
+    engagement: "Mniej ruchu z reklam - sprawdzamy kampanie.",
   },
   site: {
-    shop: "Ruch bez zmian, a zakupów mniej — sprawdźmy stronę i koszyk.",
+    shop: "Ruch bez zmian, a zakupów mniej - sprawdźmy stronę i koszyk.",
     engagement:
-      "Kliknięć w reklamy tyle co zwykle, a wizyt na stronie mniej — sprawdzamy stronę i pomiar ruchu.",
+      "Kliknięć w reklamy tyle co zwykle, a wizyt na stronie mniej - sprawdzamy stronę i pomiar ruchu.",
   },
   "traffic-up": {
-    shop: "Ruchu jest więcej, ale rzadziej kończy się zakupem — sprawdzamy stronę, koszyk i to, skąd przychodzą nowe wizyty.",
-    engagement: "Ruchu jest więcej niż zwykle — sprawdzamy, skąd przychodzą nowe wizyty.",
+    shop: "Ruchu jest więcej, ale rzadziej kończy się zakupem - sprawdzamy stronę, koszyk i to, skąd przychodzą nowe wizyty.",
+    engagement: "Ruchu jest więcej niż zwykle - sprawdzamy, skąd przychodzą nowe wizyty.",
   },
   "ads-weaker": {
-    shop: "Reklamy przyciągają mniej kliknięć niż zwykle — sprawdzamy kreacje, odbiorców i stawki.",
-    engagement: "Reklamy przyciągają mniej kliknięć niż zwykle — sprawdzamy kreacje, odbiorców i stawki.",
+    shop: "Reklamy przyciągają mniej kliknięć niż zwykle - sprawdzamy kreacje, odbiorców i stawki.",
+    engagement: "Reklamy przyciągają mniej kliknięć niż zwykle - sprawdzamy kreacje, odbiorców i stawki.",
   },
   "spend-up": {
-    shop: "Wydajemy więcej, a zakupów nie przybywa — sprawdzamy, które kampanie dostały większy budżet.",
-    engagement: "Wydajemy więcej, a kliknięć nie przybywa — sprawdzamy, które kampanie dostały większy budżet.",
+    shop: "Wydajemy więcej, a zakupów nie przybywa - sprawdzamy, które kampanie dostały większy budżet.",
+    engagement: "Wydajemy więcej, a kliknięć nie przybywa - sprawdzamy, które kampanie dostały większy budżet.",
   },
   costlier: {
-    shop: "Zakupy z reklam drożeją przy podobnym budżecie — sprawdzamy kampanie i stawki.",
-    engagement: "Kliknięcia drożeją przy podobnym budżecie — sprawdzamy konkurencję w aukcjach i kreacje.",
+    shop: "Zakupy z reklam drożeją przy podobnym budżecie - sprawdzamy kampanie i stawki.",
+    engagement: "Kliknięcia drożeją przy podobnym budżecie - sprawdzamy konkurencję w aukcjach i kreacje.",
   },
   unclear: {
     shop: "Sprawdzamy reklamy, stronę i koszyk, żeby znaleźć przyczynę.",

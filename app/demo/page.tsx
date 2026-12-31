@@ -44,7 +44,7 @@ export default async function DemoOnePager({
         <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-ink-2">
           {en
             ? "All your marketing in one place — Meta, Google and GA4, refreshed automatically. (Demo view on sample data.)"
-            : "Cały Twój marketing w jednym miejscu — Meta, Google i GA4, odświeżane automatycznie. (Widok demonstracyjny na przykładowych danych.)"}
+            : "Cały Twój marketing w jednym miejscu - Meta, Google i GA4, odświeżane automatycznie. (Widok demonstracyjny na przykładowych danych.)"}
         </p>
       </div>
 

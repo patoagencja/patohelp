@@ -132,7 +132,7 @@ function dayPl(s: string, today: string): string {
   const base = `${d.getUTCDate()} ${MONTHS_GEN[d.getUTCMonth()]}`;
   return s.slice(0, 4) === today.slice(0, 4) ? base : `${base} ${s.slice(0, 4)}`;
 }
-/** "22–28 września" / "29 września – 5 października" */
+/** "22–28 września" / "29 września - 5 października" */
 function weekPl(weekStart: string, today: string): string {
   const end = addDays(weekStart, 6);
   const s = toDate(weekStart);
@@ -141,7 +141,7 @@ function weekPl(weekStart: string, today: string): string {
   if (s.getUTCMonth() === e.getUTCMonth()) {
     return `${s.getUTCDate()}–${e.getUTCDate()} ${MONTHS_GEN[e.getUTCMonth()]}${year}`;
   }
-  return `${s.getUTCDate()} ${MONTHS_GEN[s.getUTCMonth()]} – ${e.getUTCDate()} ${MONTHS_GEN[e.getUTCMonth()]}${year}`;
+  return `${s.getUTCDate()} ${MONTHS_GEN[s.getUTCMonth()]} - ${e.getUTCDate()} ${MONTHS_GEN[e.getUTCMonth()]}${year}`;
 }
 
 // ---- number / plural helpers ----

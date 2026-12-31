@@ -124,10 +124,10 @@ const TOPIC_PL: Record<IssueTopic, string> = {
   other: "",
 };
 
-/** "brak na stanie", "odrzucony – inna cena niż na stronie", both. */
+/** "brak na stanie", "odrzucony - inna cena niż na stronie", both. */
 function noteOf(item: MerchantItem): string {
   const topic = (item.topics ?? []).map((t) => TOPIC_PL[t]).find(Boolean);
-  const rejected = item.disapproved ? `odrzucony przez Google${topic ? ` – ${topic}` : ""}` : null;
+  const rejected = item.disapproved ? `odrzucony przez Google${topic ? ` - ${topic}` : ""}` : null;
   return [item.outOfStock ? "brak na stanie" : null, rejected].filter(Boolean).join(", ");
 }
 

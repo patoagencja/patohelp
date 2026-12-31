@@ -313,7 +313,7 @@ export function classifyMerchantError(status: number, body: unknown): MerchantFa
   return { ...base, access: "error", transient: true };
 }
 
-/** "Brak dostępu – dodaj konto serwisowe w Merchant Center" and friends, for the agency. */
+/** "Brak dostępu - dodaj konto serwisowe w Merchant Center" and friends, for the agency. */
 export function merchantAccessMessage(
   access: MerchantAccess,
   ctx: { projectId?: string | null; envVar?: string | null } = {}
@@ -323,7 +323,7 @@ export function merchantAccessMessage(
     case "ok":
       return "Działa - konto serwisowe widzi produkty w Merchant Center.";
     case "denied":
-      return "Brak dostępu – dodaj konto serwisowe w Merchant Center (kroki poniżej).";
+      return "Brak dostępu - dodaj konto serwisowe w Merchant Center (kroki poniżej).";
     case "not_found":
       return "Merchant Center nie zna tego ID albo konto serwisowe go nie widzi. Sprawdź ID: to liczba w prawym górnym rogu Merchant Center, przy nazwie sklepu (ID sklepu, nie konta zaawansowanego).";
     case "api_disabled":
