@@ -2,14 +2,20 @@ import { CheckCircle2, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { agencyMccId } from "@/lib/connections/identities";
+import { formatGoogleCustomerId } from "@/lib/connections/ids";
 import { decrypt } from "@/lib/integrations/encryption";
+import { adsServiceAccountSetup } from "@/lib/integrations/google-ads";
 import {
   googleOAuthClientInfo,
   googleOAuthClientsShared,
 } from "@/lib/integrations/google-identity";
-import { getServiceAccountEmail } from "@/lib/integrations/ga4";
+import { ga4DelegationSetup, getServiceAccountEmail } from "@/lib/integrations/ga4";
+import { DELEGATION_ADMIN_PATH } from "@/lib/integrations/service-account-key";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { AdsServiceAccountButtons } from "./ads-service-account-buttons";
+import { CopyTextButton } from "./copy-text-button";
 import { CHECKBOX_CLASS } from "./form-styles";
 import { saveMetaSystemToken, shareMetaSystemToken } from "./meta-token-actions";
 import { SettingsHeading } from "./settings-heading";
@@ -62,7 +68,7 @@ export async function ConnectionStability({
 
   const googleEmail = (provider: string): string | null => {
     const c = readCreds(byProvider.get(provider)?.credentials_encrypted);
-    if (c?.mode === "service_account") return "konto usługi (nie wygasa)";
+    if (c?.mode === "service_account") return "konto serwisowe (nie wygasa)";
     return typeof c?.account_email === "string" ? c.account_email : null;
   };
   const adsLogin = byProvider.has("google_ads") ? googleEmail("google_ads") : null;
@@ -70,6 +76,11 @@ export async function ConnectionStability({
   const googleClients = googleOAuthClientInfo();
   const googleShared = googleOAuthClientsShared();
   const serviceAccountEmail = getServiceAccountEmail();
+  const ga4Delegation = ga4DelegationSetup();
+  const adsSa = adsServiceAccountSetup();
+  const mcc = agencyMccId();
+  const mccLabel = mcc ? formatGoogleCustomerId(mcc) : null;
+  const adsProjectNumber = googleClients.find((c) => c.provider === "google_ads")?.projectNumber ?? null;
 
   return (
     <div id="polaczenia" className="scroll-mt-32 space-y-4">
@@ -247,6 +258,131 @@ export async function ConnectionStability({
               </a>
               {serviceAccountEmail ? null : " - wymaga zmiennej GA4_SERVICE_ACCOUNT_JSON (albo GOOGLE_SERVICE_ACCOUNT_JSON)"}.
             </p>
+
+            {ga4Delegation.serviceAccountEmail ? (
+              <details
+                open={!!ga4Delegation.subject || ga4Delegation.subjectInvalid}
+                className="rounded-[18px] bg-chip p-3 text-xs text-muted-foreground"
+              >
+                <summary className="cursor-pointer font-medium text-foreground">
+                  GA4: ustawienie w admin.google.com
+                </summary>
+                <div className="mt-2 space-y-2">
+                  <p>
+                    {ga4Delegation.subject ? (
+                      <>
+                        Klienci dodają w GA4 adres <b className="text-foreground">{ga4Delegation.subject}</b>{" "}
+                        (<code>GA4_IMPERSONATE_EMAIL</code>) - konto serwisowe działa w jego imieniu.
+                      </>
+                    ) : ga4Delegation.subjectInvalid ? (
+                      <span className="text-warning">
+                        <code>GA4_IMPERSONATE_EMAIL</code> nie jest poprawnym adresem e-mail - popraw je na Vercelu.
+                      </span>
+                    ) : (
+                      <>
+                        Opcjonalnie: z <code>GA4_IMPERSONATE_EMAIL</code> (użytkownik domeny agencji) klienci dodają
+                        zwykły adres agencji zamiast adresu konta serwisowego.
+                      </>
+                    )}
+                  </p>
+                  <p>{DELEGATION_ADMIN_PATH}:</p>
+                  <p className="flex flex-wrap items-center gap-2">
+                    Identyfikator klienta:{" "}
+                    {ga4Delegation.clientId ? (
+                      <>
+                        <code className="break-all text-foreground">{ga4Delegation.clientId}</code>
+                        <CopyTextButton text={ga4Delegation.clientId} />
+                      </>
+                    ) : (
+                      <span className="text-warning">brak pola client_id w kluczu JSON</span>
+                    )}
+                  </p>
+                  <p className="flex flex-wrap items-center gap-2">
+                    Zakres: <code className="break-all text-foreground">{ga4Delegation.scope}</code>
+                    <CopyTextButton text={ga4Delegation.scope} />
+                  </p>
+                </div>
+              </details>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        {/* Google Ads through the agency service account */}
+        <Card id="google-ads-service-account" className="scroll-mt-32">
+          <CardContent className="space-y-3 pt-6 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-semibold">Google Ads - konto serwisowe (bez logowania Google)</p>
+              {adsSa.configured ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-positive">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> nie wygasa
+                </span>
+              ) : null}
+            </div>
+            <p className="text-muted-foreground">
+              Google blokuje logowanie do niezweryfikowanej aplikacji („Ta aplikacja jest
+              zablokowana”), więc tokeny Google Ads nie dają się odnowić. Konto serwisowe dodane raz
+              do naszego MCC czyta wszystkie konta klientów podpięte pod MCC - bez logowania i bez
+              wygasania. Klienci nadal tylko łączą swoje konto z naszym MCC.
+            </p>
+
+            {adsSa.configured && adsSa.email ? (
+              <>
+                <div className="space-y-1">
+                  <p className="kick !text-[11px]">Adres konta serwisowego</p>
+                  <p className="flex flex-wrap items-center gap-2">
+                    <code className="break-all rounded-[10px] bg-chip px-2.5 py-1.5 text-foreground">{adsSa.email}</code>
+                    <CopyTextButton text={adsSa.email} />
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Z <code>{adsSa.envVar}</code>
+                    {adsSa.projectId ? <> · projekt Google Cloud {adsSa.projectId}</> : null}. Musi to być
+                    projekt tokenu dewelopera
+                    {adsProjectNumber ? <> (ten sam co klient OAuth Google Ads, numer {adsProjectNumber})</> : null}.
+                  </p>
+                </div>
+                <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                  <li>
+                    Google Ads → konto menedżera{mccLabel ? <> (MCC {mccLabel})</> : null} →{" "}
+                    <b>Administracja</b> → <b>Dostęp i bezpieczeństwo</b> → <b>+</b> → wklej adres
+                    powyżej → poziom dostępu <b>„Tylko do odczytu”</b> → <b>Dodaj</b>.
+                  </li>
+                  <li>
+                    Jeśli MCC ma włączone zatwierdzanie przez wiele osób, drugi administrator musi
+                    zatwierdzić dodanie - do tego czasu „Sprawdź” pokaże brak dostępu.
+                  </li>
+                  <li>Kliknij „Sprawdź”.</li>
+                  <li>
+                    „Przełącz wszystkich klientów” przenosi na konto serwisowe każdego klienta, którego
+                    wszystkie wybrane konta Google Ads ono widzi; pozostałych nie zmienia. Klient z
+                    wygasłym tokenem przełącza się też sam przy najbliższej synchronizacji.
+                  </li>
+                </ol>
+                <AdsServiceAccountButtons clientSlug={clientSlug} />
+              </>
+            ) : (
+              <>
+                {adsSa.problem === "invalid" ? (
+                  <p className="text-warning">
+                    Zmienna <code>{adsSa.envVar}</code> jest nieczytelna - wklej cały plik JSON klucza (albo base64).
+                  </p>
+                ) : null}
+                <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                  <li>
+                    console.cloud.google.com → projekt tokenu dewelopera Google Ads
+                    {adsProjectNumber ? <> (numer {adsProjectNumber}, ten sam co klient OAuth)</> : null} →{" "}
+                    <b>IAM i administracja</b> → <b>Konta usługi</b> → <b>Utwórz konto usługi</b> (bez ról).
+                  </li>
+                  <li>
+                    Na koncie usługi: <b>Klucze</b> → <b>Dodaj klucz</b> → <b>Utwórz nowy klucz</b> → JSON.
+                  </li>
+                  <li>
+                    Vercel → Settings → Environment Variables → <code>GOOGLE_ADS_SERVICE_ACCOUNT_JSON</code> =
+                    cała zawartość pliku → Redeploy.
+                  </li>
+                  <li>Wróć tutaj - pojawi się adres do dodania w MCC.</li>
+                </ol>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
