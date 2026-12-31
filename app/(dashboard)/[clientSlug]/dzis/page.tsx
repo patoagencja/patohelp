@@ -9,6 +9,7 @@ import {
   briefLink,
   briefNote,
   budgetAction,
+  calendarActions,
   diagnosisRepeatsBrief,
   goalActions,
   testActions,
@@ -24,6 +25,8 @@ import {
 } from "@/components/dashboard/today/today-view";
 import { loadAbView } from "@/lib/ab/load";
 import { getCurrentAlerts, getDropDiagnosis } from "@/lib/alerts/current";
+import { upcoming } from "@/lib/calendar/events";
+import { activeReminders } from "@/lib/calendar/reminders";
 import { getActiveGoals } from "@/lib/dashboard/campaign-goals";
 import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
 import { loadDashboardData } from "@/lib/dashboard/metrics";
@@ -46,6 +49,7 @@ const WARSAW_TZ = "Europe/Warsaw";
  * 30-day data, the bell's alert scan, Testy kreacji's 7-day view, the goal
  * tiles, the season view), plus two small per-day reads of its own
  * (lib/today/load) and the "Zrobione / Pomiń" marks (lib/today/marks-store).
+ * The calendar's reminders are computed in code (lib/calendar/reminders).
  * The brief waits for the 30-day data only; the sections stream in after
  * it, each behind its own boundary.
  */
@@ -158,13 +162,19 @@ async function LiveActions({
     getTodayMarks(clientId),
     getViewer(),
   ]);
+  // T-42 ... T-2 before an occasion. Branches aren't saved per client yet
+  // (Kalendarz step 4), so none: a shop hears about every occasion, an
+  // engagement client about the ones for everyone.
+  const reminders = activeReminders(upcoming(today, [], 60), today, { shop: isShop, branches: [] });
   const lists = {
     goal: goalActions(goals, base),
     test: ab ? testActions(ab, base) : [],
+    calendar: calendarActions(reminders, base),
     budget: budgetAction(budget, base, today),
   };
-  // Marked actions leave before the picking, so the next one takes the slot.
-  const hidden = hiddenKeys(marks ?? []);
+  // Marked actions leave before the picking, so the next one takes the slot
+  // (a skipped reminder takes its occasion's later reminders with it).
+  const hidden = hiddenKeys(marks ?? [], lists.calendar);
   return (
     <TodayActions
       items={todayActions(withoutMarked(lists, hidden))}

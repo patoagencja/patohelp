@@ -8,6 +8,7 @@ import {
   RECAP_MAX_ROWS,
   authorLabel,
   budgetMarkKey,
+  calendarMarkKey,
   countMarked,
   displayNameOf,
   goalMarkKey,
@@ -96,6 +97,17 @@ describe("stable keys", () => {
     for (const k of ["", "goal:", "alert:x", "goal:a b", "goal:<script>", "budget:2026/12/31", `test:${"9".repeat(300)}`, 42, null]) {
       assert.equal(isMarkKey(k), false, String(k));
     }
+  });
+
+  test("a calendar reminder is the occasion, its year and the milestone", () => {
+    const k = calendarMarkKey({ occasionId: "dzien-matki", year: 2027, milestone: 28 });
+    assert.equal(k, "calendar:dzien-matki:2027:28");
+    assert.ok(isMarkKey(k));
+    assert.equal(markSourceOf(k), "calendar");
+    assert.notEqual(calendarMarkKey({ occasionId: "dzien-matki", year: 2027, milestone: 14 }), k);
+    assert.notEqual(calendarMarkKey({ occasionId: "dzien-matki", year: 2028, milestone: 28 }), k);
+    // A client's own event id (any text) still makes a valid key.
+    assert.ok(isMarkKey(calendarMarkKey({ occasionId: "Targi: wiosna 2027", year: 2027, milestone: 7 })));
   });
 
   test("the source is read off the key", () => {
@@ -195,6 +207,35 @@ describe("hiding", () => {
       pickActions(withoutMarked(tomorrow, hidden)).map((p) => p.item.key),
       ["budget:2026-12-31"]
     );
+  });
+
+  test("a done reminder hides its milestone only; the next one asks again", () => {
+    const t28 = calendarMarkKey({ occasionId: "dzien-matki", year: 2027, milestone: 28 });
+    const t14 = calendarMarkKey({ occasionId: "dzien-matki", year: 2027, milestone: 14 });
+    const hidden = hiddenKeys([mark({ key: t28, source: "calendar" })], [{ key: t14 }]);
+    assert.equal(hidden.has(t28), true);
+    assert.equal(hidden.has(t14), false);
+  });
+
+  test("a skipped reminder hides the rest of that occasion's reminders for the year", () => {
+    const key = (occasionId: string, year: number, milestone: number) => calendarMarkKey({ occasionId, year, milestone });
+    const marks = [mark({ key: key("halloween", 2027, 14), status: "skipped", source: "calendar" })];
+    const later = [
+      { key: key("halloween", 2027, 7) },
+      { key: key("halloween", 2027, 2) },
+      { key: key("halloween", 2028, 14) },
+      { key: key("black-friday", 2027, 42) },
+    ];
+    const hidden = hiddenKeys(marks, later);
+    assert.deepEqual(
+      later.map((c) => hidden.has(c.key)),
+      [true, true, false, false]
+    );
+    // Skips of other kinds never hide reminders.
+    const other = hiddenKeys([mark({ key: "goal:a", status: "skipped" })], later);
+    assert.equal(later.some((c) => other.has(c.key)), false);
+    // And the occasion's skip counts as handled on the day.
+    assert.equal(countMarked({ calendar: later }, hidden), 2);
   });
 
   test("lists that are absent stay absent", () => {

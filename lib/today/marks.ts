@@ -13,6 +13,10 @@
 //   moves daily; the same ad switching from "dołożyć" to "wyłączyć" is a
 //   different decision, so it asks again.
 // - season budget: the day. "Dziś według planu" is a new figure every day.
+// - calendar reminder: the occasion, its year and the milestone (T-42 ...
+//   T-2, lib/calendar/reminders). "Zrobione" hides that milestone, the next
+//   one asks again; "Pomiń" hides the rest of that occasion's reminders for
+//   the year too - an occasion the client doesn't do is one click, not five.
 // Marks older than MARK_KEEP_DAYS are dropped, so a proposal still standing
 // three months after a "Pomiń" asks once more.
 
@@ -55,7 +59,7 @@ const DAY_MS = 86_400_000;
 
 // ------------------------------------------------------------ stable keys
 
-const SOURCES: readonly ActionSource[] = ["goal", "test", "budget"];
+const SOURCES: readonly ActionSource[] = ["goal", "test", "calendar", "budget"];
 
 /**
  * One key part: URI-encoded, plus the few characters encodeURIComponent
@@ -88,6 +92,18 @@ export function testMarkKey(a: { kind: string; adId: string }): string {
 /** The season budget's row: one per Warsaw day. */
 export function budgetMarkKey(day: string): string {
   return `budget:${part(day)}`;
+}
+
+/** A calendar reminder: one per occasion, year and milestone (lib/calendar/reminders). */
+export function calendarMarkKey(r: { occasionId: string; year: number; milestone: number }): string {
+  return `calendar:${part(r.occasionId)}:${part(r.year)}:${part(r.milestone)}`;
+}
+
+/** "calendar:<occasion>:<year>" - the occasion a calendar key belongs to; null for any other key. */
+function calendarOccasionOf(key: string): string | null {
+  if (!key.startsWith("calendar:")) return null;
+  const cut = key.lastIndexOf(":");
+  return cut > "calendar:".length ? key.slice(0, cut) : null;
 }
 
 /** Whether a key has the shape the builders above produce (server action input check). */
@@ -171,9 +187,25 @@ export function markExpired(mark: Pick<ActionMark, "at">, nowMs: number): boolea
 
 // ------------------------------------------------------------ hiding
 
-/** Keys of the actions a mark hides: done and skipped alike. */
-export function hiddenKeys(marks: readonly ActionMark[]): Set<string> {
-  return new Set(marks.map((m) => m.key));
+/**
+ * Keys of the actions a mark hides: done and skipped alike - plus, among
+ * `candidates`, every calendar reminder of an occasion (that year) whose
+ * reminder was skipped once.
+ */
+export function hiddenKeys(marks: readonly ActionMark[], candidates: readonly { key: string }[] = []): Set<string> {
+  const out = new Set(marks.map((m) => m.key));
+  const skipped = new Set<string>();
+  for (const m of marks) {
+    const occasion = m.status === "skipped" ? calendarOccasionOf(m.key) : null;
+    if (occasion) skipped.add(occasion);
+  }
+  if (skipped.size > 0) {
+    for (const c of candidates) {
+      const occasion = calendarOccasionOf(c.key);
+      if (occasion && skipped.has(occasion)) out.add(c.key);
+    }
+  }
+  return out;
 }
 
 /**

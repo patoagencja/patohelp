@@ -395,15 +395,17 @@ export function pickAttention<T extends { severity: string }>(
   return { shown: ordered.slice(0, max), rest: Math.max(0, ordered.length - max) };
 }
 
-/** Where a "Co dziś robimy" action comes from. */
-export type ActionSource = "goal" | "test" | "budget";
+/** Where a "Co dziś robimy" action comes from ("calendar": a reminder from lib/calendar/reminders). */
+export type ActionSource = "goal" | "test" | "calendar" | "budget";
 
 /**
  * Priority when slots are short: a goal at risk has a deadline that won't
- * move, a creative test proposal has sales at stake every day it waits, and
- * the season budget's "today" is guidance for the day.
+ * move, a creative test proposal has sales at stake every day it waits, a
+ * calendar reminder has an occasion that won't move either (and shows a
+ * few days at most before the next one replaces it), and the season
+ * budget's "today" is guidance for the day.
  */
-export const ACTION_PRIORITY: readonly ActionSource[] = ["goal", "test", "budget"];
+export const ACTION_PRIORITY: readonly ActionSource[] = ["goal", "test", "calendar", "budget"];
 
 /**
  * "Co dziś robimy": up to `max` actions, one of each kind first (in

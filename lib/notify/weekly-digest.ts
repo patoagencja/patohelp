@@ -2,6 +2,9 @@ import { getISOWeek, getISOWeekYear } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { brandEmailTone } from "@/lib/branding/palette";
+import { upcoming } from "@/lib/calendar/events";
+import { occasionPlanHref } from "@/lib/calendar/plan";
+import { upcomingReminders } from "@/lib/calendar/reminders";
 import { getClientBranding } from "@/lib/dashboard/branding";
 import { getDashboardData } from "@/lib/dashboard/metrics";
 import {
@@ -18,6 +21,8 @@ import {
   emailLogoUrl as brandEmailLogoUrl,
   type EmailBrand,
 } from "@/lib/notify/email-brand";
+import { calendarMarkKey, hiddenKeys } from "@/lib/today/marks";
+import { readMarks } from "@/lib/today/marks-store";
 import { formatPlnWhole } from "@/lib/utils";
 
 // "Twój tydzień w skrócie": the Monday e-mail for non-technical marketing
@@ -112,6 +117,59 @@ export interface WeeklyDigestContent {
   agencyWork?: { date: string; title: string; category: AgencyWorkCategory }[];
   /** The client's logo and colour for the header, hero and button. */
   brand?: EmailBrand;
+  /** "Najbliższe okazje": the calendar's reminders for the coming week, at most two. */
+  occasions?: DigestOccasion[];
+}
+
+/** One occasion in the digest (lib/calendar/reminders, in the e-mail's words). */
+export interface DigestOccasion {
+  name: string;
+  /** The occasion's main day (yyyy-MM-dd). */
+  day: string;
+  approximate: boolean;
+  /** "za 4 tygodnie", "za 30 dni". */
+  until: string;
+  /** "zamów kreacje i zaplanuj ofertę" */
+  action: string;
+  /** "Przygotowanie do 11 maja, potem rozgrzewka." */
+  detail: string;
+  /** The occasion's plan on the Kalendarz page. */
+  href: string;
+}
+
+/** At most this many occasions: the e-mail is about last week, this is a look ahead. */
+const DIGEST_OCCASIONS = 2;
+
+/**
+ * The next one or two occasions with a reminder in the coming week, minus
+ * the ones the client already marked on Dziś ("Zrobione" on that reminder,
+ * or "Pomiń" on the occasion). Branches aren't saved per client yet
+ * (Kalendarz step 4): a shop hears about every occasion, an engagement
+ * client about the ones for everyone.
+ */
+async function loadDigestOccasions(
+  admin: SupabaseClient,
+  client: { id: string; slug: string; ecommerce: boolean },
+  today: string,
+  panelUrl: string
+): Promise<DigestOccasion[]> {
+  const reminders = upcomingReminders(upcoming(today, [], 60), today, { shop: client.ecommerce, branches: [] });
+  if (reminders.length === 0) return [];
+  const keyed = reminders.map((r) => ({ r, key: calendarMarkKey(r) }));
+  // A failed read just shows them all: a reminder too many beats none.
+  const hidden = hiddenKeys((await readMarks(admin, client.id)) ?? [], keyed);
+  return keyed
+    .filter(({ key }) => !hidden.has(key))
+    .slice(0, DIGEST_OCCASIONS)
+    .map(({ r }) => ({
+      name: r.occasion.name,
+      day: r.occasion.day,
+      approximate: r.occasion.approximate,
+      until: r.until,
+      action: r.action,
+      detail: r.detail,
+      href: occasionPlanHref(`${panelUrl}/${client.slug}`, r.occasion),
+    }));
 }
 
 // buildStory() compares against "the previous period"; in a weekly e-mail the
@@ -181,6 +239,10 @@ export async function loadWeeklyDigest(
   const branding = await getClientBranding(admin, client.id).catch(() => null);
   const brand = emailBrand(branding?.logoUrl, brandEmailTone(branding?.brandColor));
 
+  const panelUrl = appUrl.replace(/\/+$/, "");
+  // Nice to have: a failure drops the block, never the e-mail.
+  const occasions = await loadDigestOccasions(admin, client, today, panelUrl).catch(() => []);
+
   return {
     clientName: client.name,
     week,
@@ -197,9 +259,10 @@ export async function loadWeeklyDigest(
     // Open the panel on the very week the e-mail describes (same custom range,
     // same previous-week baseline). The default "last 30 days" view showed
     // different totals, so the e-mail looked wrong next to the panel.
-    dashboardUrl: `${appUrl.replace(/\/+$/, "")}/${client.slug}?from=${week.start}&to=${week.end}`,
+    dashboardUrl: `${panelUrl}/${client.slug}?from=${week.start}&to=${week.end}`,
     agencyWork,
     brand,
+    occasions,
   };
 }
 
@@ -379,6 +442,45 @@ function workList(items: NonNullable<WeeklyDigestContent["agencyWork"]>): string
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${rows}</table>`;
 }
 
+const MONTHS_SHORT = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"];
+const WEEKDAYS = ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"];
+
+/**
+ * "Najbliższe okazje": a small calendar leaf with the day, then the
+ * occasion, the countdown, what to do that week (the detail line names the
+ * phase) and a link to its step-by-step plan. The leaf's band and the link take the client's colour
+ * when they have one (both checked for contrast in email-brand).
+ */
+function occasionsList(items: DigestOccasion[], brand: EmailBrand): string {
+  const band = brand.hero && brand.onHero ? { bg: brand.hero, fg: brand.onHero } : { bg: "#4f46e5", fg: "#ffffff" };
+  const link = brand.link ?? "#4338ca";
+  return items
+    .map((o, i) => {
+      const d = toDate(o.day);
+      const when = `${o.approximate ? "termin przybliżony" : WEEKDAYS[d.getUTCDay()]} · ${o.until}`;
+      const action = `${o.action.charAt(0).toUpperCase()}${o.action.slice(1)}.`;
+      return `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;margin-top:${i === 0 ? 0 : 10}px">
+        <tr>
+          <td width="66" valign="top" style="padding:16px 0 16px 16px">
+            <table role="presentation" width="50" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px">
+              <tr><td align="center" style="background:${band.bg};color:${band.fg};border-radius:9px 9px 0 0;font-size:10px;line-height:18px;font-weight:700;letter-spacing:1px;text-transform:uppercase">${esc(MONTHS_SHORT[d.getUTCMonth()])}</td></tr>
+              <tr><td align="center" style="font-size:21px;line-height:32px;font-weight:800;color:#0f172a">${d.getUTCDate()}</td></tr>
+            </table>
+          </td>
+          <td valign="top" style="padding:15px 16px 16px 12px">
+            <div style="font-size:15px;line-height:1.4;font-weight:700;color:#0f172a">${esc(o.name)}</div>
+            <div style="margin-top:1px;font-size:13px;line-height:1.5;color:#64748b">${esc(when)}</div>
+            <div style="margin-top:8px;font-size:14px;line-height:1.5;font-weight:600;color:#0f172a">${esc(action)}</div>
+            <div style="margin-top:2px;font-size:13px;line-height:1.5;color:#64748b">${esc(o.detail)}</div>
+            <a href="${esc(o.href)}" target="_blank" style="display:inline-block;margin-top:8px;font-size:13px;font-weight:700;color:${link};text-decoration:none">Plan promocji krok po kroku&nbsp;&rarr;</a>
+          </td>
+        </tr>
+      </table>`;
+    })
+    .join("");
+}
+
 function spendRow(current: number, previous: number): string {
   const prev =
     previous > 0
@@ -436,6 +538,10 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
 
   const url = esc(c.dashboardUrl);
   const brand = c.brand ?? NO_EMAIL_BRAND;
+  // A look ahead, after the look back: just before the button.
+  const occasionsHtml = c.occasions?.length
+    ? section(`${sectionTitle("Najbliższe okazje")}${occasionsList(c.occasions, brand)}`)
+    : "";
   // A white strip with the client's logo above the hero (logos are usually
   // made for light backgrounds), then the thin accent line in the brand
   // colour; the hero itself is the deep brand-hued ink (heroStyle).
@@ -491,6 +597,7 @@ export function buildWeeklyDigestEmail(c: WeeklyDigestContent): WeeklyDigestEmai
         ${workHtml}
         ${recordsHtml}
         ${watchHtml}
+        ${occasionsHtml}
         <tr>
           <td class="px" align="center" style="padding:34px 32px 8px">
             <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate">

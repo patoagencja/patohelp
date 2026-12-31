@@ -5,6 +5,7 @@ import {
   bestItems,
   briefLink,
   briefNote,
+  calendarActions,
   diagnosisRepeatsBrief,
   goalActions,
   testActions,
@@ -18,6 +19,8 @@ import {
   TodayColumn,
 } from "@/components/dashboard/today/today-view";
 import type { AbAd } from "@/lib/ab/types";
+import { upcoming } from "@/lib/calendar/events";
+import { activeReminders } from "@/lib/calendar/reminders";
 import { getDemoAbSeries, getDemoAbView } from "@/lib/demo/ab";
 import { getDemoAlerts } from "@/lib/demo/alerts";
 import { getDemoDropDiagnosis } from "@/lib/demo/assistant";
@@ -39,8 +42,8 @@ const WARSAW_TZ = "Europe/Warsaw";
  * app/(dashboard)/[clientSlug]/dzis, fed by the data the other demo pages
  * show - the Sprzedaż demo's days for the brief and the top product, the
  * demo alerts and "Dlaczego spadło?", the Testy kreacji demo's proposals
- * and best ad, the demo goal tiles. The shop has no season (like the demo nav), so no season
- * budget row.
+ * and best ad, the demo goal tiles, the calendar's reminders for the demo
+ * day. The shop has no season (like the demo nav), so no season budget row.
  */
 export default async function DemoTodayPage() {
   const now = new Date();
@@ -58,7 +61,12 @@ export default async function DemoTodayPage() {
   const diagnosis = getDemoDropDiagnosis(src);
 
   const ab = getDemoAbView(src, "7d");
-  const actions = todayActions({ goal: goalActions(demoGoalTiles(src), BASE), test: testActions(ab, BASE) });
+  const reminders = activeReminders(upcoming(today, [], 60), today, { shop: true, branches: [] });
+  const actions = todayActions({
+    goal: goalActions(demoGoalTiles(src), BASE),
+    test: testActions(ab, BASE),
+    calendar: calendarActions(reminders, BASE),
+  });
 
   return (
     <TodayColumn>

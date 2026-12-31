@@ -291,6 +291,17 @@ describe("picking the lists", () => {
     );
   });
 
+  test("actions: a calendar reminder comes after goals and tests, before the season budget", () => {
+    assert.deepEqual(
+      pickActions({ budget: ["b1"], calendar: ["c1", "c2"], test: ["t1"], goal: ["g1"] }).map((p) => p.item),
+      ["g1", "t1", "c1"]
+    );
+    assert.deepEqual(
+      pickActions({ budget: ["b1"], calendar: ["c1", "c2"] }).map((p) => p.item),
+      ["c1", "b1", "c2"]
+    );
+  });
+
   test("actions: the next round fills what is left", () => {
     assert.deepEqual(
       pickActions({ test: ["t1", "t2", "t3"], goal: ["g1"] }).map((p) => p.item),

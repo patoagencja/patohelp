@@ -350,8 +350,8 @@ export function TodayActions({
             title="Nic nie wymaga dziś decyzji"
             text={
               withTests
-                ? "Gdy cel kampanii będzie zagrożony albo test reklam pokaże, co zmienić, zobaczysz to tutaj."
-                : "Gdy cel kampanii będzie zagrożony, zobaczysz to tutaj."
+                ? "Gdy cel kampanii będzie zagrożony, test reklam pokaże, co zmienić, albo zbliży się ważna okazja, zobaczysz to tutaj."
+                : "Gdy cel kampanii będzie zagrożony albo zbliży się ważna okazja, zobaczysz to tutaj."
             }
           />
         )

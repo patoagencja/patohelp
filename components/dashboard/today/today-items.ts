@@ -1,4 +1,4 @@
-import { CalendarRange, Target } from "lucide-react";
+import { CalendarDays, CalendarRange, Target } from "lucide-react";
 
 import { ACTION, actionCopy, fmtEstimate, formatOf, type KindMeta } from "@/components/dashboard/ab/ab-meta";
 import { alertWhereLine, explainAlert, SEVERITY_LABEL } from "@/components/dashboard/alert-explained";
@@ -6,13 +6,16 @@ import { METRIC_LABEL } from "@/components/dashboard/goal-tiles";
 import { paceWords } from "@/components/dashboard/season/budget-page";
 import type { AbAd, AbView } from "@/lib/ab/types";
 import type { Anomaly } from "@/lib/alerts/anomalies";
+import { weekdayLabel } from "@/lib/calendar/events";
+import { occasionPlanHref } from "@/lib/calendar/plan";
+import type { Reminder } from "@/lib/calendar/reminders";
 import type { DropDiagnosis, DropKey } from "@/lib/diagnose/drop";
 import { GOAL_STATUS_WORDS, type GoalTile } from "@/lib/dashboard/campaign-goals";
 import { guessFormat, type CreativeFormat } from "@/lib/dashboard/creatives";
 import { daysLeftText, distinctAdsetName } from "@/lib/dashboard/goal-names";
 import type { SeasonBudget } from "@/lib/season/budget";
 import { compactPln } from "@/lib/season/format";
-import { budgetMarkKey, goalMarkKey, testMarkKey } from "@/lib/today/marks";
+import { budgetMarkKey, calendarMarkKey, goalMarkKey, testMarkKey } from "@/lib/today/marks";
 import {
   groupNumber,
   pickActions,
@@ -27,9 +30,10 @@ import type { YesterdayBest } from "@/lib/today/load";
 import { formatPlnWhole } from "@/lib/utils";
 
 // Turns what the other tabs already compute (alerts, creative tests, goal
-// tiles, the season budget, yesterday's best) into the short rows of the
-// "Dziś" view. Shared by the live page and the demo, so both say the same
-// things in the same words. Every row links to the page that has the rest.
+// tiles, the season budget, the calendar's reminders, yesterday's best)
+// into the short rows of the "Dziś" view. Shared by the live page and the
+// demo, so both say the same things in the same words. Every row links to
+// the page that has the rest.
 
 export interface TodayThumb {
   src: string | null;
@@ -190,9 +194,40 @@ export function budgetAction(budget: SeasonBudget | null, base: string, today: s
   ];
 }
 
+const CALENDAR_TAG: KindMeta = {
+  label: "Kalendarz",
+  icon: CalendarDays,
+  text: "text-ink-2",
+  disc: "bg-violet/30 text-foreground",
+};
+
+/**
+ * Calendar reminders (lib/calendar/reminders) as rows: the occasion's day
+ * top right, each opening the occasion's step-by-step plan.
+ */
+export function calendarActions(reminders: readonly Reminder[], base: string): TodayActionItem[] {
+  return reminders.map((r) => ({
+    key: calendarMarkKey(r),
+    source: "calendar" as const,
+    tag: CALENDAR_TAG,
+    title: r.title,
+    detail: r.detail,
+    figure: {
+      value: `${r.occasion.approximate ? "~" : ""}${shortDate(r.occasion.day)}`,
+      caption: r.occasion.approximate ? "termin przybliżony" : weekdayLabel(r.occasion.day),
+    },
+    href: occasionPlanHref(base, r.occasion),
+    thumb: null,
+  }));
+}
+
+/** At most this many reminders at once: in a busy May three occasions overlap, and the list is for today. */
+const MAX_REMINDERS = 2;
+
 /** "Co dziś robimy": at most three, one of each kind first (lib/today/brief pickActions). */
 export function todayActions(lists: Partial<Record<ActionSource, TodayActionItem[]>>): TodayActionItem[] {
-  return pickActions(lists).map((p) => p.item);
+  const calendar = lists.calendar?.slice(0, MAX_REMINDERS);
+  return pickActions(calendar ? { ...lists, calendar } : lists).map((p) => p.item);
 }
 
 export interface TodayBestItem {
