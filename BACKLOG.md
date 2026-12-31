@@ -25,7 +25,6 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Asystent w telefonie: zainstalowana aplikacja sklepu otwiera się od razu na „Dziś”.
 - Asystent w telefonie: wieczorne podsumowanie dnia (push albo Telegram): „dziś 14 200 zł, najlepszy produkt…”.
 - (Większe) Allegro: sprzedaż i Allegro Ads w panelu obok Mety i Google, a także gotowe połączenia z IdoSell, Shoperem i WooCommerce zamiast samego API/CSV.
-- (Większe) Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił.
 - (Większe) Nowi i powracający klienci ze sklepu: koszt pozyskania nowego klienta, odsetek powrotów i wartość klienta w czasie, według kanału pierwszego zakupu.
 - (Wymaga zgody na koszt AI, kilka groszy za pytanie) „Zapytaj o swoje dane”: czat po polsku, który odpowiada na pytania typu „czemu w środę spadło?” na danych klienta, z miesięcznym limitem pytań.
 - Konkurencja: podgląd reklam wskazanych konkurentów z Biblioteki reklam Meta - co puszczają i jak długo (długo działające to zwykle ich zwycięzcy).
@@ -38,6 +37,7 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## W toku
 
+- Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił. (w toku: sesja główna, krok 1, 31.12)
 
 
 ## Zrobione
