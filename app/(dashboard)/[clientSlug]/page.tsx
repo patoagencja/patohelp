@@ -11,6 +11,7 @@ import { DateRangePicker } from "@/components/dashboard/date-range-picker";
 import { DropDiagnosisCard } from "@/components/dashboard/drop-diagnosis";
 import { LiveGoalTiles } from "@/components/dashboard/goal-tiles-live";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
+import { MerSection } from "@/components/dashboard/mer-card";
 import { OverviewDetails } from "@/components/dashboard/overview-details";
 import { OverviewMetrics } from "@/components/dashboard/overview-metrics";
 import { OverviewAiCard } from "@/components/dashboard/overview-ai-card";
@@ -61,6 +62,8 @@ import type { PlanRow } from "@/components/dashboard/plan-card";
 import type { AiSummary } from "@/lib/dashboard/overview";
 import type { DropDiagnosis } from "@/lib/diagnose/drop";
 import { getMonthPacing } from "@/lib/ecom/insights";
+import { merWantsClaims, type PlatformClaims } from "@/lib/ecom/mer";
+import { loadPlatformClaims, merInputFrom } from "@/lib/ecom/mer-data";
 
 import { setMonthlyBudget } from "./actions";
 
@@ -182,6 +185,16 @@ export default async function OverviewPage({
     .filter((k): k is GlossaryKey => ["spend", "clicks", "sessions", "cpc"].includes(k));
 
   const hero = buildHero({ kpis: data.kpis, ecommerce: isEcommerce ? data.ecommerce : null });
+
+  // MER and "Co mówią platformy, a co sklep": shops only (null for everyone
+  // else - engagement clients never see sales). MER is the tiles' own
+  // numbers; the platforms' purchase claims stream in from one cached
+  // ads_daily read, and a failed read just leaves them out.
+  const merInput = merInputFrom(data, isEcommerce);
+  const merClaims: Promise<PlatformClaims | null> | null =
+    merInput && merWantsClaims(merInput)
+      ? loadPlatformClaims(client.id, merInput.start, merInput.end).catch(() => null)
+      : null;
 
   // Order (same as app/demo-full/page.tsx - keep in sync): hero (number,
   // sentence, status, range | AI card) -> KPI tiles + chart -> plan |
@@ -305,13 +318,22 @@ export default async function OverviewPage({
           autoEvents={data.autoEvents}
           yoy={yoy}
           forecast
-          // Running campaign goals as tiles under the KPI row (streams in).
+          // Running campaign goals as tiles under the KPI row (streams in),
+          // then a shop's MER card (what "Zwrot z reklam" means, against what
+          // Meta and Google claim).
           afterTiles={
-            <SectionBoundary name="overview/goal-tiles">
-              <Suspense fallback={null}>
-                <LiveGoalTiles clientId={client.id} baseHref={`/${params.clientSlug}/alerty`} />
-              </Suspense>
-            </SectionBoundary>
+            <>
+              <SectionBoundary name="overview/goal-tiles">
+                <Suspense fallback={null}>
+                  <LiveGoalTiles clientId={client.id} baseHref={`/${params.clientSlug}/alerty`} />
+                </Suspense>
+              </SectionBoundary>
+              {merInput ? (
+                <SectionBoundary name="overview/mer">
+                  <MerSection input={merInput} claims={merClaims} />
+                </SectionBoundary>
+              ) : null}
+            </>
           }
         />
       </SectionBoundary>
