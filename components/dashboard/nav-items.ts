@@ -71,18 +71,22 @@ export const HELP_EVENT = "pato:help";
  * section pill via topNavItems(), the "…" menu, the phone tab bar + its
  * "Więcej" sheet, the phone header's page name, the command palette).
  *
- *   engagement client: Przegląd · Reklamy · Strona www · Raporty · Więcej
+ *   engagement client: Przegląd · Reklamy · Strona www · Raporty · Więcej on
+ *                      the phone (Kalendarz leads the Więcej sheet); the
+ *                      desktop bar: Przegląd · Reklamy · Strona · Kalendarz ·
+ *                      Alerty
  *   e-commerce client: Dziś · Przegląd · Sprzedaż · Reklamy · Więcej on the
- *                      phone (Strona www and Raporty in Więcej); the
- *                      desktop bar is unchanged - Przegląd · Sprzedaż ·
- *                      Reklamy · Strona www - with Dziś in its "…" menu
- *                      (`phoneFirst`)
+ *                      phone (Strona www and Kalendarz lead the Więcej
+ *                      sheet, Raporty in it); the desktop bar: Przegląd ·
+ *                      Sprzedaż · Reklamy · Strona · Kalendarz, with Dziś
+ *                      and Alerty in its "…" menu (Alerty also on the bell)
  *   seasonal client:   Sezon right after Przegląd; the phone tab bar keeps
  *                      its first four, so the last main places drop into
  *                      the "Więcej" sheet (mobile-nav.tsx)
  *
  * Kreacje lives inside Reklamy, "Wynik dzień po dniu" inside Sprzedaż;
- * Alerty, Newsy, Słowniczek and Połączenia are under
+ * Kalendarz is the last main place (a planning tool clients kept missing
+ * under "…"); Alerty, Newsy, Słowniczek and Połączenia are under
  * "Więcej" (alerts are also one tap away via the header bell); agency tools
  * are a separate group at the bottom. Routes are unchanged.
  *
@@ -111,6 +115,11 @@ export function buildNav({
   const keep = (i: NavItem) => !omit.includes(i.href);
 
   const reports: NavItem = { href: `${base}/raport`, label: "Raporty", icon: FileText };
+  // What is coming and when to start preparing: holidays and shopping
+  // occasions with lead-time phases (lib/calendar). A main place, so it has
+  // a pill in the desktop bar; on the phone it is past the four tabs and
+  // leads the "Więcej" sheet.
+  const calendar: NavItem = { href: `${base}/kalendarz`, label: "Kalendarz", icon: CalendarDays };
 
   const main: NavItem[] = [
     // Shops: the first phone tab, the one under the thumb - "how did we sell
@@ -147,7 +156,10 @@ export function buildNav({
       ],
     },
     { href: `${base}/witryna`, label: "Strona www", short: "Strona", icon: Globe },
+    // Engagement clients keep Raporty in the fourth phone tab; Kalendarz
+    // comes after it (the desktop bar leaves Raporty out).
     ...(isEcommerce ? [] : [reports]),
+    calendar,
   ];
 
   const more: NavItem[] = [
@@ -167,9 +179,6 @@ export function buildNav({
       : []),
     ...(isEcommerce ? [reports] : []),
     { href: `${base}/alerty`, label: "Alerty", icon: BellRing },
-    // What is coming and when to start preparing: holidays and shopping
-    // occasions with lead-time phases (lib/calendar).
-    { href: `${base}/kalendarz`, label: "Kalendarz", icon: CalendarDays },
     // Industry news is written for marketers ("niższe CPM", "szybsze testy
     // A/B") - agency only until it says what it means for the client.
     ...(isAgency ? [{ href: `${base}/newsy`, label: "Newsy", icon: Newspaper }] : []),
@@ -239,8 +248,9 @@ export function findSection(groups: NavGroup[], item: NavItem | undefined): NavI
 
 /**
  * The 2026 top bar's sections (Przeglad-pastel): Przegląd · [Sezon] ·
- * [Sprzedaż] · Reklamy · Strona · Alerty. Raporty, Newsy and Słowniczek move into the
- * "…" menu; Kreacje stays a child of Reklamy (its tabs + active state).
+ * [Sprzedaż] · Reklamy · Strona · Kalendarz · [Alerty]. Raporty, Newsy and
+ * Słowniczek move into the "…" menu; Kreacje stays a child of Reklamy (its
+ * tabs + active state).
  */
 export function topNavItems(groups: NavGroup[]): NavItem[] {
   const main = groups.find((g) => g.id === "main")?.items ?? [];
@@ -249,8 +259,9 @@ export function topNavItems(groups: NavGroup[]): NavItem[] {
   // Dziś is phone-first: on a desktop Przegląd shows the whole day at once,
   // and a seasonal shop's bar has no room for a sixth tab.
   const tabs = main.filter((i) => !i.href.endsWith("/raport") && !i.phoneFirst);
-  // A seasonal shop has five main tabs; a sixth (Alerty) no longer fits the
-  // bar next to the header controls and was cut to "Al…". The bell right
-  // beside it opens the same page.
+  // Alerty only while the bar has room: a shop's five main tabs (with
+  // Kalendarz) leave none - a sixth was cut to "Al…" next to the header
+  // controls. The bell right beside it opens the same page, and Alerty
+  // stays in the "…" menu.
   return [...tabs, ...(alerts && tabs.length < 5 ? [alerts] : [])];
 }
