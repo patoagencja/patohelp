@@ -18,6 +18,7 @@ import {
   weekdayPl,
 } from "@/lib/daily-net/calc";
 import { csvFileName, type CsvColumn, type CsvValue, type ExportScope } from "@/lib/export/csv";
+import type { NetProfitView } from "@/lib/net-profit/calc";
 import { cn, formatPlnWhole } from "@/lib/utils";
 
 import { signedPln } from "./net-kpis";
@@ -66,12 +67,15 @@ export function NetTable({
   mode,
   compareHrefs,
   exportScope,
+  profit = null,
 }: {
   view: DailyNetView;
   mode: CompareMode;
   /** Links that switch the comparison, keeping the range. */
   compareHrefs: Record<CompareMode, string>;
   exportScope: ExportScope;
+  /** "Zysk netto" per day (lib/net-profit/calc); null = not set up, no column. */
+  profit?: NetProfitView | null;
 }) {
   const { rows, change, showY2 } = view;
   const done = finishedRows(rows);
@@ -82,6 +86,9 @@ export function NetTable({
   const weekday = mode === "weekday";
 
   const th = "px-3 py-3 text-right font-medium whitespace-nowrap";
+  // With the "Zysk netto" column the two long labels wrap, so the extra
+  // column costs as little width as possible on a laptop screen.
+  const thLong = cn(th, profit && "whitespace-normal leading-tight");
   const td = "px-3 py-2.5 text-right whitespace-nowrap";
   // The pinned date cell needs its own opaque fill (the row tint is behind it).
   const stickyCell = (r?: NetRow) =>
@@ -99,6 +106,15 @@ export function NetTable({
     { header: "TikTok", kind: "money" },
     ...OTHER_CHANNELS.map((c): CsvColumn => ({ header: CHANNEL_LABEL[c], kind: "money" })),
     { header: "Zostaje po reklamach", kind: "money" },
+    ...(profit
+      ? ([
+          { header: "VAT", kind: "money" },
+          { header: "Koszt towaru", kind: "money" },
+          { header: "Zwroty (utracona marża)", kind: "money" },
+          { header: "Prowizje płatności", kind: "money" },
+          { header: "Zysk netto", kind: "money" },
+        ] satisfies CsvColumn[])
+      : []),
     { header: "Rok temu - dzień", kind: "date" },
     { header: "Rok temu", kind: "money" },
     { header: "Różnica zł", kind: "money" },
@@ -106,6 +122,12 @@ export function NetTable({
     ...(showY2 ? [{ header: "2 lata temu", kind: "money" } satisfies CsvColumn] : []),
     { header: "Uwagi", kind: "text" },
   ];
+  const dayProfit = (date: string) => profit?.byDate[date] ?? null;
+  const profitCells = (date: string): CsvValue[] => {
+    if (!profit) return [];
+    const p = dayProfit(date);
+    return p ? [p.vat, p.productCost, p.returns, p.fees, p.net] : [null, null, null, null, null];
+  };
   const csvRows: CsvValue[][] = rows.map((r) => [
     r.date,
     r.revenue,
@@ -115,6 +137,7 @@ export function NetTable({
     r.spend.tiktok,
     ...OTHER_CHANNELS.map((c) => r.spend.others[c] ?? null),
     r.net,
+    ...profitCells(r.date),
     r.ly.date,
     r.ly.net,
     r.diff,
@@ -133,6 +156,7 @@ export function NetTable({
     cur.tiktok,
     ...OTHER_CHANNELS.map((c) => cur.others[c]),
     cur.net,
+    ...(profit ? [profit.total.vat, profit.total.productCost, profit.total.returns, profit.total.fees, profit.total.net] : []),
     null,
     lyNetTotal,
     change.diff,
@@ -190,12 +214,17 @@ export function NetTable({
                   Data
                 </th>
                 <th scope="col" className={th}>Przychód</th>
-                <th scope="col" className={th}>Reklamy razem</th>
+                <th scope="col" className={thLong}>Reklamy razem</th>
                 <th scope="col" className={th}>Meta</th>
                 <th scope="col" className={th}>Google</th>
                 <th scope="col" className={th}>TikTok</th>
                 <th scope="col" className={th}>Pozostałe</th>
-                <th scope="col" className={cn(th, "text-foreground")}>Zostaje po reklamach</th>
+                <th scope="col" className={cn(thLong, "text-foreground")}>Zostaje po reklamach</th>
+                {profit ? (
+                  <th scope="col" className={cn(th, "text-foreground")} title="Po VAT, koszcie towaru, zwrotach, prowizjach i reklamach - jak liczymy, opisuje sekcja „Zysk netto” wyżej.">
+                    Zysk netto
+                  </th>
+                ) : null}
                 <th scope="col" className={th}>Rok temu</th>
                 <th scope="col" className={th}>Różnica zł</th>
                 <th scope="col" className={th}>Różnica %</th>
@@ -261,6 +290,11 @@ export function NetTable({
                       )}
                     </td>
                     <td className={cn(td, "text-foreground", r.net !== null && r.net < 0 && "text-negative")}>{money(r.net)}</td>
+                    {profit ? (
+                      <td className={cn(td, "font-medium text-foreground", (dayProfit(r.date)?.net ?? 0) < 0 && "text-negative")}>
+                        {money(dayProfit(r.date)?.net ?? null)}
+                      </td>
+                    ) : null}
                     <td className={cn(td, "text-ink-2")}>
                       {money(r.ly.net)}
                       {weekday ? <span className="block text-[11px] font-normal text-ink-3">{`${weekdayPl(r.ly.date)} ${dayDot(r.ly.date)}.${r.ly.date.slice(0, 4)}`}</span> : null}
@@ -290,6 +324,9 @@ export function NetTable({
                   </span>
                 </td>
                 <td className={cn(td, cur.net < 0 && "text-negative")}>{formatPlnWhole(cur.net)}</td>
+                {profit ? (
+                  <td className={cn(td, profit.total.net < 0 && "text-negative")}>{formatPlnWhole(profit.total.net)}</td>
+                ) : null}
                 <td className={cn(td, "text-ink-2")}>{money(lyNetTotal)}</td>
                 <td
                   className={cn(td, tone(change.diff))}

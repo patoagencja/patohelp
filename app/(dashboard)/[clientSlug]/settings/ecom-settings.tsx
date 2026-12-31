@@ -71,7 +71,7 @@ export async function EcomSettingsSection({
                     className="h-11 rounded-[14px] border border-transparent bg-chip transition-[background-color,box-shadow] hover:bg-[var(--chip-hover)] focus-visible:border-line focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:bg-[var(--chip-hover)] px-3 text-sm"
                   />
                   <span className="text-xs text-muted-foreground">
-                    Średnia marża na sprzedaży netto (po kosztach towaru).
+                    Średnia marża na sprzedaży netto (po kosztach towaru). Liczy też zysk netto na stronie Wynik dzień po dniu.
                   </span>
                 </label>
                 <label className="flex items-start gap-2 pt-6 text-sm">

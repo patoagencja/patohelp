@@ -9,6 +9,7 @@ import { seasonState } from "@/lib/season/config";
 import { getClientSeason } from "@/lib/season/load";
 
 import { saveManualCosts } from "./actions";
+import { saveMarginRules, saveNetProfitSettings } from "./net-profit-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,9 @@ export const dynamic = "force-dynamic";
  * "Wynik dzień po dniu" (a child of Sprzedaż): the shop's revenue minus
  * every ad channel per day, against last year. Client users see it too -
  * it is their own revenue and their own ad spend, nothing of the agency's.
- * Reads Supabase only (shop feed, synced ads, hand-entered costs).
+ * "Zysk netto" on top: margins, VAT, fees and returns set here by the agency
+ * or the shop's own users. Reads Supabase only (shop feed, synced ads,
+ * hand-entered costs, the net profit settings).
  */
 export default async function WynikPage({
   params,
@@ -60,6 +63,7 @@ export default async function WynikPage({
       isAgency={viewer.isAgency}
       exportClient={params.clientSlug}
       save={saveManualCosts}
+      netProfit={{ data: data.netProfit, saveSettings: saveNetProfitSettings, saveMargins: saveMarginRules }}
     />
   );
 }

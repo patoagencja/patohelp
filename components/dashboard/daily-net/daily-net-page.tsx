@@ -14,11 +14,14 @@ import {
   type NetRange,
 } from "@/lib/daily-net/calc";
 import type { ManualChange } from "@/lib/daily-net/paste";
+import type { NetProfitData } from "@/lib/net-profit/types";
 import { cn, formatPlnWhole } from "@/lib/utils";
 
 import { ManualCostsGrid, type ManualSaveResult } from "./manual-costs-grid";
 import { NetCumulativeChart } from "./net-chart";
 import { NetKpis } from "./net-kpis";
+import { NetProfitSection } from "./net-profit-section";
+import type { MarginsSaver, SettingsSaver } from "./net-profit-settings";
 import { NetRangeControl, wynikHref } from "./net-range-control";
 import { NetTable } from "./net-table";
 
@@ -47,6 +50,7 @@ export function DailyNetPageView({
   exportClient,
   save,
   readOnlyNote,
+  netProfit,
   padded = true,
 }: {
   view: DailyNetView;
@@ -65,6 +69,8 @@ export function DailyNetPageView({
   /** Bulk save of the hand-entered costs; absent = read-only. */
   save?: (payload: { client: string; changes: ManualChange[] }) => Promise<ManualSaveResult>;
   readOnlyNote?: string;
+  /** "Zysk netto" (shops only - this whole page is); absent hides the section. Savers absent = read-only. */
+  netProfit?: { data: NetProfitData; saveSettings?: SettingsSaver; saveMargins?: MarginsSaver; readOnlyNote?: string };
   /** False where the layout pads the page (the demo). */
   padded?: boolean;
 }) {
@@ -166,6 +172,17 @@ export function DailyNetPageView({
         </p>
       ) : null}
 
+      {netProfit && !noShop ? (
+        <NetProfitSection
+          data={netProfit.data}
+          clientSlug={exportClient}
+          isAgency={isAgency}
+          saveSettings={netProfit.saveSettings}
+          saveMargins={netProfit.saveMargins}
+          readOnlyNote={netProfit.readOnlyNote}
+        />
+      ) : null}
+
       <section className="space-y-4">
         <SectionHeader
           title="Zostaje po reklamach - narastająco"
@@ -180,7 +197,13 @@ export function DailyNetPageView({
         </Card>
       </section>
 
-      <NetTable view={view} mode={mode} compareHrefs={compareHrefs} exportScope={{ client: exportClient, from: range.start, to: range.end }} />
+      <NetTable
+        view={view}
+        mode={mode}
+        compareHrefs={compareHrefs}
+        exportScope={{ client: exportClient, from: range.start, to: range.end }}
+        profit={netProfit?.data.view ?? null}
+      />
 
       <section className="space-y-4" id="koszty-spoza-integracji">
         <SectionHeader

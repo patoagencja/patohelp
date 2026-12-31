@@ -1,6 +1,18 @@
 import { getAdsDayTotals } from "@/lib/dashboard/ads-totals";
 import { syncCached } from "@/lib/dashboard/sync-cache";
 import { blackFriday } from "@/lib/ecom/insights";
+import { buildNetProfit, profitRowsOf } from "@/lib/net-profit/calc";
+import {
+  buildMarginIndex,
+  type DayMix,
+  dayMixes,
+  type MarginIndex,
+  type MatchSummary,
+  matchSummary,
+  type ProductSaleRow,
+} from "@/lib/net-profit/margins";
+import { type NetProfitConfig, readNetProfitConfig } from "@/lib/net-profit/store";
+import type { MarginsFileInfo, NetProfitData } from "@/lib/net-profit/types";
 import { shopPushStamp } from "@/lib/season/load";
 import { isMissingTableError } from "@/lib/shop/parse";
 import { getShopSales, getShopSalesCoverage } from "@/lib/shop/sales";
@@ -41,6 +53,16 @@ interface SyncedDays {
   revenue: Record<string, number>;
   /** Integration spend per day and channel, grosze (only days with rows). */
   api: Record<string, Partial<Record<ApiChannel, number>>>;
+  /** Per day, the revenue with a margin from the margins file and the profit on it (net profit). */
+  mixes: Record<string, DayMix>;
+  /** How the file's margins meet the products sold in the range; null without a product split. */
+  products: MatchSummary | null;
+}
+
+/** The margins file as the cached read needs it: the index, and its upload stamp for the cache key. */
+interface MarginsInput {
+  index: MarginIndex | null;
+  stamp: string;
 }
 
 /**
@@ -51,12 +73,13 @@ interface SyncedDays {
  * replaces its days first), so summing a day's rows never counts an order
  * twice. Cached per sync stamp and shop push like the season view.
  */
-async function readSyncedDays(clientId: string, windows: Window[]): Promise<SyncedDays> {
+async function readSyncedDays(clientId: string, windows: Window[], margins: MarginsInput): Promise<SyncedDays> {
   const shopStamp = await shopPushStamp(clientId);
   return syncCached(
-    "daily-net",
+    "daily-net-v2",
     clientId,
-    [...windows.flatMap((w) => [w.start, w.end]), shopStamp],
+    // The margins file is edited by people: its upload stamp keys the mix.
+    [...windows.flatMap((w) => [w.start, w.end]), shopStamp, margins.stamp],
     async () => {
       const admin = createAdminClient();
       const [coverage, shop, ads] = await Promise.all([
@@ -77,12 +100,26 @@ async function readSyncedDays(clientId: string, windows: Window[]): Promise<Sync
           day[channel] = r.spend;
         }
       }
+      // Product rows once each: a long custom range's window can overlap last year's.
+      const productRows = new Map<string, ProductSaleRow>();
+      const rangeRows: ProductSaleRow[] = [];
+      shop.forEach((s, w) => {
+        for (const r of s.rows) {
+          const row = { date: r.date, product: r.product, revenue: r.revenue };
+          productRows.set(`${r.date}\u0000${r.market}\u0000${r.product}`, row);
+          if (w === 0) rangeRows.push(row);
+        }
+      });
+      const index = margins.index ?? buildMarginIndex([]);
+      const summary = matchSummary(rangeRows, index, 300);
       return {
         shopAvailable: shop.every((s) => s.available) && coverage?.available !== false,
         shopFirst: coverage?.minDate ?? null,
         shopLast: coverage?.maxDate ?? null,
         revenue,
         api,
+        mixes: dayMixes([...productRows.values()], index),
+        products: summary.productCount > 0 ? summary : null,
       };
     }
   );
@@ -140,7 +177,15 @@ export interface DailyNetData extends DailyNetView {
   manual: ManualCosts;
   /** Days in the range where the TikTok integration has data (a hand entry there is ignored). */
   tiktokApiDates: string[];
+  netProfit: NetProfitData;
 }
+
+const NO_CONFIG: NetProfitConfig = {
+  settings: { marginPct: null, vatPct: 23, feePct: 0, returnPct: 0 },
+  marginAvailable: true,
+  storeOk: false,
+  margins: null,
+};
 
 export async function loadDailyNet(
   clientId: string,
@@ -149,21 +194,54 @@ export async function loadDailyNet(
   today: string
 ): Promise<DailyNetData> {
   const windows = readWindows(range);
-  const [synced, manual] = await Promise.all([
-    readSyncedDays(clientId, windows),
-    getManualCosts(clientId, windows).catch((err) => {
-      // A failed hand-cost read must not take the page down: the table
-      // then shows integrations only, and the grid stays hidden.
-      console.error("[wynik] manual costs read failed", err);
-      return { available: true, failed: true, values: {} } satisfies ManualCosts;
-    }),
-  ]);
+  const manualRead = getManualCosts(clientId, windows).catch((err) => {
+    // A failed hand-cost read must not take the page down: the table
+    // then shows integrations only, and the grid stays hidden.
+    console.error("[wynik] manual costs read failed", err);
+    return { available: true, failed: true, values: {} } satisfies ManualCosts;
+  });
+  // The margins file keys the cached read below, so it comes first.
+  let configFailed = false;
+  const config = await readNetProfitConfig(createAdminClient(), clientId).catch((err) => {
+    console.error("[wynik] net profit settings read failed", err);
+    configFailed = true;
+    return NO_CONFIG;
+  });
+  // Rates or the file unreadable: showing net profit with defaults in their
+  // place would be a wrong number, so the section says so instead.
+  if (!config.storeOk) configFailed = true;
+  const rules = config.margins?.rules ?? [];
+  const margins: MarginsInput = {
+    index: rules.length ? buildMarginIndex(rules) : null,
+    stamp: config.margins ? `${config.margins.uploadedAt}:${rules.length}` : "none",
+  };
+  const [synced, manual] = await Promise.all([readSyncedDays(clientId, windows, margins), manualRead]);
   const days = mergeDayInputs(synced.revenue, synced.api, manual.values);
   const view = buildDailyNetView(range, mode, today, days, yearsOf(range).map(blackFriday));
+  const { margins: file, ...configRest } = config;
   return {
     ...view,
     shop: { available: synced.shopAvailable, first: synced.shopFirst, last: synced.shopLast },
     manual,
     tiktokApiDates: view.rows.filter((r) => r.spend.source.tiktok === "api").map((r) => r.date),
+    netProfit: {
+      view: configFailed ? null : buildNetProfit(profitRowsOf(view.rows), synced.mixes, config.settings),
+      products: synced.products,
+      config: { ...configRest, file: file ? describeFile(file) : null },
+      failed: configFailed || undefined,
+    },
   };
+}
+
+function describeFile(file: NonNullable<NetProfitConfig["margins"]>): MarginsFileInfo {
+  let products = 0;
+  let categories = 0;
+  for (const r of file.rules) {
+    if (r.product || r.sku) {
+      if (r.marginPct !== null) products += 1;
+    } else if (r.category && r.marginPct !== null) {
+      categories += 1;
+    }
+  }
+  return { fileName: file.fileName, uploadedAt: file.uploadedAt, rules: file.rules.length, products, categories };
 }

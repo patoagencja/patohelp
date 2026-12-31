@@ -9,8 +9,12 @@ import {
   yearsOf,
 } from "@/lib/daily-net/calc";
 import { cellKey } from "@/lib/daily-net/paste";
+import { DEMO_PRODUCTS } from "@/lib/demo/brand";
 import { blackFridayOf, demoRng, type DemoSource } from "@/lib/demo/source";
 import { getDemoSource } from "@/lib/demo/profile/store";
+import { buildNetProfit, type NetProfitSettings, profitRowsOf } from "@/lib/net-profit/calc";
+import { buildMarginIndex, dayMixes, type MarginRule, matchSummary, type ProductSaleRow } from "@/lib/net-profit/margins";
+import type { NetProfitData } from "@/lib/net-profit/types";
 
 // Public showcase of "Wynik dzień po dniu": the live page's view, fed by the
 // demo source (the same days every /demo-full page reads), with a couple of
@@ -35,6 +39,57 @@ function sampleManualCosts(src: DemoSource, windows: Array<{ start: string; end:
     }
   }
   return out;
+}
+
+// "Zysk netto" in the demo: an electronics shop's typical rates and a sample
+// margins file for its best sellers (low on TVs, laptops and phones, higher
+// on accessories), shown read-only. Two cheap accessories sell without a
+// margin in the file, so the coverage line has something to say.
+const DEMO_SETTINGS: NetProfitSettings = { marginPct: 25, vatPct: 23, feePct: 1.2, returnPct: 5 };
+const DEMO_MARGINS = [17, 21, 30, 38, 12, 34, 28, 19, 11, 23];
+const DEMO_RULES: MarginRule[] = DEMO_PRODUCTS.map((p, i) => ({ product: p.name, marginPct: DEMO_MARGINS[i] ?? 20 }));
+const DEMO_UNLISTED = ["Kabel HDMI 2.1, 2 m", "Uchwyt ścienny do telewizora"];
+
+/** The day's revenue split across the best sellers by the source's shares, the rest across two accessories. */
+function sampleProductRows(src: DemoSource, revenue: Record<string, number>): ProductSaleRow[] {
+  const out: ProductSaleRow[] = [];
+  const shares = src.products.slice(0, DEMO_PRODUCTS.length);
+  for (const [date, total] of Object.entries(revenue)) {
+    let left = total;
+    shares.forEach((s, i) => {
+      const v = Math.round(total * src.productsCoverage * s.revenueShare);
+      left -= v;
+      out.push({ date, product: DEMO_PRODUCTS[i].name, revenue: v });
+    });
+    const a = Math.round(Math.max(0, left) * 0.6);
+    out.push({ date, product: DEMO_UNLISTED[0], revenue: a }, { date, product: DEMO_UNLISTED[1], revenue: Math.max(0, left) - a });
+  }
+  return out;
+}
+
+function demoNetProfit(
+  src: DemoSource,
+  view: ReturnType<typeof buildDailyNetView>,
+  revenue: Record<string, number>,
+  range: { start: string; end: string }
+): NetProfitData {
+  const index = buildMarginIndex(DEMO_RULES);
+  const rows = sampleProductRows(src, revenue);
+  const summary = matchSummary(
+    rows.filter((r) => r.date >= range.start && r.date <= range.end),
+    index,
+    300
+  );
+  return {
+    view: buildNetProfit(profitRowsOf(view.rows), dayMixes(rows, index), DEMO_SETTINGS),
+    products: summary.productCount ? summary : null,
+    config: {
+      settings: DEMO_SETTINGS,
+      marginAvailable: true,
+      storeOk: true,
+      file: { fileName: "marze-produktow.csv", uploadedAt: `${src.dataStart}T09:00:00Z`, rules: DEMO_RULES.length, products: DEMO_RULES.length, categories: 0 },
+    },
+  };
 }
 
 export default async function DemoWynikPage({
@@ -80,6 +135,11 @@ export default async function DemoWynikPage({
       isAgency={false}
       exportClient="demo"
       readOnlyNote="W wersji demo kosztów nie da się zapisać - to przykładowe kwoty z Pinteresta i Binga. W panelu sklepu wpisujesz je albo wklejasz prosto z arkusza."
+      netProfit={{
+        data: demoNetProfit(src, view, revenue, range),
+        readOnlyNote:
+          "W wersji demo to przykładowe stawki sklepu z elektroniką i przykładowy plik z marżami. W panelu sklepu zmienia je agencja albo sklep - wpisuje stawki i wgrywa plik CSV.",
+      }}
       padded={false}
     />
   );
