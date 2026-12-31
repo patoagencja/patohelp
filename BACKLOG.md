@@ -18,15 +18,12 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 - Pilne powiadomienia push w zainstalowanej aplikacji (zamówienia spadły do zera, strona nie działa, skok wydatków).
 - Szybszy widok 30 dni dla dużych kont: użyć funkcji z migracji 0043 także dla zakresu 30 dni (`LONG_RANGE_DAYS`), jeśli 0043 jest już wgrana.
-- Akceptacja kreacji, krok 2: „Wyślij poprawioną wersję” (wersje z historią komentarzy), mail do klienta o nowym zestawie i przypomnienie po N dniach, akceptacja całego zestawu naraz, sprzątanie osieroconych plików w Storage.
-- Zysk netto, krok 2: zysk netto na kampanię i na produkt, porównanie z rokiem temu, mieszanka marż z GA4 gdy sklep nie przysyła produktów, zysk netto w mailu tygodniowym i w „Dziś”.
 
 ## Pomysły (do wyboru)
 
 - Asystent w telefonie, krok 2: poranne powiadomienie push ok. 8:00 ze skrótem dnia i najpilniejszym alertem (powiadomienia web push w zainstalowanej aplikacji, przełącznik „Powiadomienia”).
 - Asystent w telefonie: zainstalowana aplikacja sklepu otwiera się od razu na „Dziś”.
 - Asystent w telefonie: wieczorne podsumowanie dnia (push albo Telegram): „dziś 14 200 zł, najlepszy produkt…”.
-- „Zapytaj nas” przy każdym kafelku, wykresie i kampanii: klient wpisuje pytanie („czemu w środę spadło?”), a ono trafia mailem do opiekuna z agencji, z linkiem do tego miejsca w panelu i wybranym zakresem dat. W panelu agencji lista pytań z odpowiedzią „odpisaliśmy”.
 - (Większe) Allegro: sprzedaż i Allegro Ads w panelu obok Mety i Google, a także gotowe połączenia z IdoSell, Shoperem i WooCommerce zamiast samego API/CSV.
 - (Większe) Reklamy na produkty bez stanu: alert, gdy reklamy prowadzą do produktu, którego nie ma na stanie albo który Google Merchant Center odrzucił.
 - (Większe) Nowi i powracający klienci ze sklepu: koszt pozyskania nowego klienta, odsetek powrotów i wartość klienta w czasie, według kanału pierwszego zakupu.
@@ -41,6 +38,9 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## W toku
 
+- Akceptacja kreacji, krok 2: „Wyślij poprawioną wersję” (wersje z historią komentarzy), mail do klienta o nowym zestawie i przypomnienie po N dniach, akceptacja całego zestawu naraz, sprzątanie osieroconych plików w Storage. (w toku: sesja główna, 31.12)
+- Zysk netto, krok 2: zysk netto na kampanię i na produkt, porównanie z rokiem temu, mieszanka marż z GA4 gdy sklep nie przysyła produktów, zysk netto w mailu tygodniowym i w „Dziś”. (w toku: sesja główna, 31.12)
+- „Zapytaj nas” przy każdym kafelku, wykresie i kampanii: klient wpisuje pytanie („czemu w środę spadło?”), a ono trafia mailem do opiekuna z agencji, z linkiem do tego miejsca w panelu i wybranym zakresem dat. W panelu agencji lista pytań z odpowiedzią „odpisaliśmy”. (w toku: sesja główna, 31.12)
 - Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”. (w toku: sesja główna, 31.12)
 - Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy). (w toku: sesja główna, 31.12)
 
