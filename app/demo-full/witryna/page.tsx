@@ -91,6 +91,10 @@ export default async function DemoFullWitryna({
         }}
       />
 
+      {/* "Audyt mierzenia", where the live page has it: a sample result of a
+          check run yesterday morning - the demo never fetches a site. */}
+      <TrackingAuditDemo result={getDemoTrackingAudit(src, lang)} lang={lang} />
+
       <DetailsDisclosure
         storageKey="pato:details:witryna"
         openLabel={en ? "Show details" : undefined}
@@ -124,9 +128,6 @@ export default async function DemoFullWitryna({
         )}
       </DetailsDisclosure>
 
-      {/* "Audyt mierzenia", where the live page has it: a sample result of a
-          check run yesterday morning - the demo never fetches a site. */}
-      <TrackingAuditDemo result={getDemoTrackingAudit(src, lang)} lang={lang} />
     </>
   );
 }

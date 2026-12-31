@@ -151,6 +151,13 @@ export default async function WebsitePage({
         />
       </SectionBoundary>
 
+      {/* Hidden while presenting (data-present-hide): a tool, not a slide.
+          Above "Pokaż szczegóły", which closes every page (as on Reklamy,
+          where "Gdzie przepalamy budżet" sits before it). */}
+      <SectionBoundary name="website/tracking-audit">
+        <TrackingAuditSection clientId={client.id} clientSlug={params.clientSlug} shop={client.clientType === "ecommerce"} />
+      </SectionBoundary>
+
       <DetailsDisclosure
         storageKey="pato:details:witryna"
         summary="Urządzenia, nowi i powracający, wizyty dzień po dniu, godziny aktywności i kim są odbiorcy"
@@ -174,10 +181,6 @@ export default async function WebsitePage({
         </SectionBoundary>
       </DetailsDisclosure>
 
-      {/* Hidden while presenting (data-present-hide): a tool, not a slide. */}
-      <SectionBoundary name="website/tracking-audit">
-        <TrackingAuditSection clientId={client.id} clientSlug={params.clientSlug} shop={client.clientType === "ecommerce"} />
-      </SectionBoundary>
     </div>
   );
 }
