@@ -436,7 +436,7 @@ export function AlertCardsMock({ className }: { className?: string }) {
       <Nudge
         tone="fatigue"
         kick="Wypalona kreacja · Meta Ads"
-        title="Czas na nową kreację w zestawie „Fani sportu”"
+        title={"Czas na nową kreację w zestawie „Fani\u00a0sportu”"}
         text="Od 5 dni częstotliwość rośnie do 4,6, a klikalność spadła o 27%."
       />
       <Nudge
@@ -625,7 +625,7 @@ export function StepNudgeMock() {
         <p className="flex items-baseline justify-between gap-2 text-[12.5px] font-medium text-foreground">
           Kaleido <span className="font-normal text-ink-3">8:00</span>
         </p>
-        <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2">Dzień dobry. 2 sprawy na dziś i przypomnienie: za 6 tygodni Black Friday.</p>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2">Dzień dobry. 2 sprawy na dziś i&nbsp;przypomnienie: za 6&nbsp;tygodni Black&nbsp;Friday.</p>
       </div>
     </div>
   );

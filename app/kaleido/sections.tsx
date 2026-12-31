@@ -362,7 +362,7 @@ export function Features() {
           title="Przy spadku od razu widzisz najpewniejszą przyczynę"
           text="Gdy sprzedaż albo ruch spada, Kaleido samo sprawdza zwykłe przyczyny: stronę, koszyk, piksel, budżety, droższe wyświetlenia, słabszą klikalność i zmęczone kreacje. Pisze, co najpewniej się stało, i pokazuje liczby, które o tym świadczą. To, co wykluczyło, też widać."
           media={
-            <WindowFrame label="Dlaczego spadło? · dane przykładowe" className="mx-auto max-w-[38rem]">
+            <WindowFrame label="Przyczyna · dane przykładowe" className="mx-auto max-w-[38rem]">
               <MockFigure alt="Karta Dlaczego spadło? na przykładzie: sprzedaż z 3 dni 41 200 zł zamiast zwykłych 62 400 zł. Najpewniej droższe wyświetlenia w Meta Ads: koszt 1000 wyświetleń +46%, kliknięcia −31%, konwersja bez zmian. Wykluczone: strona, koszyk, piksel, budżety, kampanie.">
                 <WhyDropMock />
               </MockFigure>
