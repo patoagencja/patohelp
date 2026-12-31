@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { customEventDef } from "./custom.ts";
 import { EVENTS, occurrence, type Occurrence } from "./events.ts";
 import {
   ADJUSTMENT_MAX_DAYS,
@@ -114,6 +115,23 @@ describe("the engagement / lead plan", () => {
   test("the shop-only steps are the ones the brief names", () => {
     assert.deepEqual([...SHOP_ONLY].sort(), ["dostawa", "korekta-sezonowa", "merchant-center"]);
   });
+});
+
+test("a client's own event gets the plan of its size, without a delivery day", () => {
+  const def = customEventDef({
+    id: "c0ffee00-0000-4000-8000-000000000001",
+    name: "Urodziny sklepu",
+    start: "2027-03-10",
+    end: "2027-03-16",
+    size: "duze",
+    note: null,
+    url: null,
+  });
+  const plan = promotionPlan(occurrence(def, 2027), { shop: true });
+  assert.equal(plan[0].from, "2027-01-27"); // T-42
+  assert.equal(plan.some((s) => s.id === "dostawa"), false);
+  // A week of discounts: the adjustment covers the event's own seven days.
+  assert.deepEqual(plan.find((s) => s.id === "korekta-sezonowa")?.covers, { start: "2027-03-10", end: "2027-03-16" });
 });
 
 describe("where each step stands", () => {

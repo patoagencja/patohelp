@@ -19,12 +19,14 @@ import {
   TodayColumn,
 } from "@/components/dashboard/today/today-view";
 import type { AbAd } from "@/lib/ab/types";
-import { upcoming } from "@/lib/calendar/events";
+import { customEventDefs } from "@/lib/calendar/custom";
+import { EVENTS, upcoming } from "@/lib/calendar/events";
 import { activeReminders } from "@/lib/calendar/reminders";
 import { getDemoAbSeries, getDemoAbView } from "@/lib/demo/ab";
 import { getDemoAlerts } from "@/lib/demo/alerts";
 import { getDemoDropDiagnosis } from "@/lib/demo/assistant";
 import { DEMO_BRAND } from "@/lib/demo/brand";
+import { demoOwnEvents } from "@/lib/demo/calendar";
 import { demoGoalTiles } from "@/lib/demo/campaign-goals";
 import { getDemoEcom } from "@/lib/demo/ecom";
 import { getDemoSource } from "@/lib/demo/profile/store";
@@ -61,7 +63,9 @@ export default async function DemoTodayPage() {
   const diagnosis = getDemoDropDiagnosis(src);
 
   const ab = getDemoAbView(src, "7d");
-  const reminders = activeReminders(upcoming(today, [], 60), today, { shop: true, branches: [] });
+  // The demo Kalendarz's occasions, its own events included.
+  const occasions = [...EVENTS, ...customEventDefs(demoOwnEvents(today))];
+  const reminders = activeReminders(upcoming(today, [], 60, occasions), today, { shop: true, branches: [] });
   const actions = todayActions({
     goal: goalActions(demoGoalTiles(src), BASE),
     test: testActions(ab, BASE),

@@ -25,7 +25,9 @@ import {
 } from "@/components/dashboard/today/today-view";
 import { loadAbView } from "@/lib/ab/load";
 import { getCurrentAlerts, getDropDiagnosis } from "@/lib/alerts/current";
-import { upcoming } from "@/lib/calendar/events";
+import { customEventDefs } from "@/lib/calendar/custom";
+import { loadCustomEvents } from "@/lib/calendar/custom-load";
+import { EVENTS, upcoming } from "@/lib/calendar/events";
 import { activeReminders } from "@/lib/calendar/reminders";
 import { getActiveGoals } from "@/lib/dashboard/campaign-goals";
 import { getClientBySlug, getViewer } from "@/lib/dashboard/context";
@@ -151,7 +153,7 @@ async function LiveActions({
   isShop: boolean;
   today: string;
 }) {
-  const [goals, ab, budget, marks, viewer] = await Promise.all([
+  const [goals, ab, budget, marks, viewer, custom] = await Promise.all([
     getActiveGoals(clientId),
     // Tests are judged on purchases: shops only (engagement clients never
     // see ROAS). "7d" = the Testy kreacji page's default, so its cache.
@@ -161,11 +163,15 @@ async function LiveActions({
     // null = the store can't be read: no buttons, nothing hidden, no recap.
     getTodayMarks(clientId),
     getViewer(),
+    // The client's own events (Kalendarz); never throws - without the
+    // table, or on a failed read, the built-in occasions alone.
+    loadCustomEvents(clientId, today),
   ]);
-  // T-42 ... T-2 before an occasion. Branches aren't saved per client yet
-  // (Kalendarz step 4), so none: a shop hears about every occasion, an
-  // engagement client about the ones for everyone.
-  const reminders = activeReminders(upcoming(today, [], 60), today, { shop: isShop, branches: [] });
+  // T-42 ... T-2 before an occasion, the client's own ones included.
+  // Branches aren't saved per client yet, so none: a shop hears about every
+  // occasion, an engagement client about the ones for everyone (and its own).
+  const occasions = [...EVENTS, ...(custom.state === "ok" ? customEventDefs(custom.events) : [])];
+  const reminders = activeReminders(upcoming(today, [], 60, occasions), today, { shop: isShop, branches: [] });
   const lists = {
     goal: goalActions(goals, base),
     test: ab ? testActions(ab, base) : [],

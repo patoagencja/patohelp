@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { CUSTOM_EVENTS_TABLE, rowToCustomEvent, type CustomEvent } from "@/lib/calendar/custom";
 import { isMissingTableError } from "@/lib/shop/parse";
 import { createClient } from "@/lib/supabase/server";
@@ -18,10 +20,13 @@ export type CustomEventsState =
  * The client's own events that haven't ended by `today` (Warsaw date), read
  * as the viewer: RLS lets a client user (password-link viewers included)
  * see only their own, agency users every client's. Never throws.
+ *
+ * `db`: a service-role client instead, for the Monday e-mail's cron (no
+ * session there); only with a client id the caller resolved itself.
  */
-export async function loadCustomEvents(clientId: string, today: string): Promise<CustomEventsState> {
+export async function loadCustomEvents(clientId: string, today: string, db?: SupabaseClient): Promise<CustomEventsState> {
   try {
-    const { data, error } = await createClient()
+    const { data, error } = await (db ?? (createClient() as unknown as SupabaseClient))
       .from(CUSTOM_EVENTS_TABLE)
       .select("id, name, start_date, end_date, size, note, url")
       .eq("client_id", clientId)

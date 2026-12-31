@@ -2,7 +2,9 @@ import { getISOWeek, getISOWeekYear } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { brandEmailTone } from "@/lib/branding/palette";
-import { upcoming } from "@/lib/calendar/events";
+import { customEventDefs } from "@/lib/calendar/custom";
+import { loadCustomEvents } from "@/lib/calendar/custom-load";
+import { EVENTS, upcoming } from "@/lib/calendar/events";
 import { occasionPlanHref } from "@/lib/calendar/plan";
 import { upcomingReminders } from "@/lib/calendar/reminders";
 import { getClientBranding } from "@/lib/dashboard/branding";
@@ -124,8 +126,9 @@ export interface WeeklyDigestContent {
 /** One occasion in the digest (lib/calendar/reminders, in the e-mail's words). */
 export interface DigestOccasion {
   name: string;
-  /** The occasion's main day (yyyy-MM-dd). */
-  day: string;
+  /** The occasion's first and last day (yyyy-MM-dd); the countdown runs to `start`. */
+  start: string;
+  end: string;
   approximate: boolean;
   /** "za 4 tygodnie", "za 30 dni". */
   until: string;
@@ -141,11 +144,11 @@ export interface DigestOccasion {
 const DIGEST_OCCASIONS = 2;
 
 /**
- * The next one or two occasions with a reminder in the coming week, minus
- * the ones the client already marked on Dziś ("Zrobione" on that reminder,
- * or "Pomiń" on the occasion). Branches aren't saved per client yet
- * (Kalendarz step 4): a shop hears about every occasion, an engagement
- * client about the ones for everyone.
+ * The next one or two occasions with a reminder in the coming week, the
+ * client's own events included, minus the ones the client already marked
+ * on Dziś ("Zrobione" on that reminder, or "Pomiń" on the occasion).
+ * Branches aren't saved per client yet: a shop hears about every occasion,
+ * an engagement client about the ones for everyone (and its own).
  */
 async function loadDigestOccasions(
   admin: SupabaseClient,
@@ -153,7 +156,13 @@ async function loadDigestOccasions(
   today: string,
   panelUrl: string
 ): Promise<DigestOccasion[]> {
-  const reminders = upcomingReminders(upcoming(today, [], 60), today, { shop: client.ecommerce, branches: [] });
+  // Never throws; without the table, or on a failed read, the built-in ones alone.
+  const custom = await loadCustomEvents(client.id, today, admin);
+  const occasions = [...EVENTS, ...(custom.state === "ok" ? customEventDefs(custom.events) : [])];
+  const reminders = upcomingReminders(upcoming(today, [], 60, occasions), today, {
+    shop: client.ecommerce,
+    branches: [],
+  });
   if (reminders.length === 0) return [];
   const keyed = reminders.map((r) => ({ r, key: calendarMarkKey(r) }));
   // A failed read just shows them all: a reminder too many beats none.
@@ -163,7 +172,8 @@ async function loadDigestOccasions(
     .slice(0, DIGEST_OCCASIONS)
     .map(({ r }) => ({
       name: r.occasion.name,
-      day: r.occasion.day,
+      start: r.occasion.start,
+      end: r.occasion.end,
       approximate: r.occasion.approximate,
       until: r.until,
       action: r.action,
@@ -456,8 +466,9 @@ function occasionsList(items: DigestOccasion[], brand: EmailBrand): string {
   const link = brand.link ?? "#4338ca";
   return items
     .map((o, i) => {
-      const d = toDate(o.day);
-      const when = `${o.approximate ? "termin przybliżony" : WEEKDAYS[d.getUTCDay()]} · ${o.until}`;
+      const d = toDate(o.start);
+      const days = o.end === o.start ? WEEKDAYS[d.getUTCDay()] : weekRangePl(o.start, o.end, false);
+      const when = `${o.approximate ? "termin przybliżony" : days} · ${o.until}`;
       const action = `${o.action.charAt(0).toUpperCase()}${o.action.slice(1)}.`;
       return `
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;margin-top:${i === 0 ? 0 : 10}px">

@@ -212,9 +212,15 @@ export function calendarActions(reminders: readonly Reminder[], base: string): T
     tag: CALENDAR_TAG,
     title: r.title,
     detail: r.detail,
+    // The first day, which the countdown in the title counts to (Black Week's
+    // Monday, not Black Friday), and how long it lasts.
     figure: {
-      value: `${r.occasion.approximate ? "~" : ""}${shortDate(r.occasion.day)}`,
-      caption: r.occasion.approximate ? "termin przybliżony" : weekdayLabel(r.occasion.day),
+      value: `${r.occasion.approximate ? "~" : ""}${shortDate(r.occasion.start)}`,
+      caption: r.occasion.approximate
+        ? "termin przybliżony"
+        : r.occasion.end === r.occasion.start
+          ? weekdayLabel(r.occasion.start)
+          : `do ${shortDate(r.occasion.end)}`,
     },
     href: occasionPlanHref(base, r.occasion),
     thumb: null,

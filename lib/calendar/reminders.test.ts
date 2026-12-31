@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { customEventDefs } from "./custom.ts";
 import { EVENTS, addDays, occurrence, upcoming, type Occurrence } from "./events.ts";
 import {
   MILESTONES,
@@ -199,5 +200,34 @@ describe("the Monday e-mail", () => {
 
   test("engagement clients in May get nothing (no occasion for everyone)", () => {
     assert.deepEqual(upcomingReminders(upcoming("2027-05-03", [], 60), "2027-05-03", LEAD), []);
+  });
+});
+
+describe("the client's own events", () => {
+  const own = customEventDefs([
+    {
+      id: "6a1f0c3e-2b4d-4e8f-9a10-3c5d7e9f1b2a",
+      name: "Targi Budownictwa Przykładowo",
+      start: "2027-02-24",
+      end: "2027-02-27",
+      size: "srednie",
+      note: null,
+      url: null,
+    },
+  ]);
+  const withOwn = [...EVENTS, ...own];
+
+  test("remind like any occasion, for engagement clients too", () => {
+    const list = activeReminders(upcoming("2027-01-27", [], 60, withOwn), "2027-01-27", LEAD);
+    const r = list.find((x) => x.occasionId.startsWith("wlasne-"));
+    assert.ok(r);
+    assert.equal(r.milestone, 28);
+    assert.equal(r.id, "wlasne-6a1f0c3e-2b4d-4e8f-9a10-3c5d7e9f1b2a:2027:28");
+    assert.equal(r.title, "Targi Budownictwa Przykładowo za 4 tygodnie: zamów kreacje i ustal przekaz");
+  });
+
+  test("and reach the Monday e-mail", () => {
+    const list = upcomingReminders(upcoming("2027-02-08", [], 60, withOwn), "2027-02-08", LEAD);
+    assert.ok(list.some((x) => x.occasion.name === "Targi Budownictwa Przykładowo"));
   });
 });
