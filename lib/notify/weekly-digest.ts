@@ -230,36 +230,38 @@ export async function loadWeeklyDigest(
     ecommerce: client.ecommerce ? data.ecommerce : null,
   });
 
-  // getRecords() runs with the real "today" so a just-finished week is
-  // described as finished ("Tydzień 28 września – 4 października przyniósł"),
-  // not as running. Keep only what happened in or after the reported week -
-  // a two-week-old milestone is not news on Monday.
-  const records = (await getRecords(client.id, { ecommerce: client.ecommerce, today }))
-    .filter((r) => r.achievedOn !== null && r.achievedOn >= week.start)
-    .slice(0, 3);
+  const panelUrl = appUrl.replace(/\/+$/, "");
+  // The rest is independent: side by side, not one read after another (the
+  // cron has one client after another to get through in its time).
+  const [recordsAll, workAll, netProfit, branding, occasions] = await Promise.all([
+    // getRecords() runs with the real "today" so a just-finished week is
+    // described as finished ("Tydzień 28 września – 4 października
+    // przyniósł"), not as running. A failure fails the digest, as before.
+    getRecords(client.id, { ecommerce: client.ecommerce, today }),
+    // A failed read just drops the section - the digest matters more.
+    getAgencyWorkEntries(client.id, week.start, week.end, admin).catch(() => []),
+    // Shops only, and only once the margins are set; a failed read just
+    // leaves the line out - the digest matters more.
+    client.ecommerce ? weeklyNetProfit(client.id, week).catch(() => null) : Promise.resolve(null),
+    // Pre-0031 databases (or a failed read) just send the name-only header.
+    getClientBranding(admin, client.id).catch(() => null),
+    // Nice to have: a failure drops the block, never the e-mail.
+    loadDigestOccasions(admin, client, today, panelUrl).catch((): DigestOccasion[] => []),
+  ]);
+
+  // Keep only what happened in or after the reported week - a two-week-old
+  // milestone is not news on Monday.
+  const records = recordsAll.filter((r) => r.achievedOn !== null && r.achievedOn >= week.start).slice(0, 3);
 
   // Only what someone logged by hand and marked visible: automatic campaign
   // detections are heuristics, and a wrong one in an e-mail can't be undone.
-  // A failed read just drops the section - the digest matters more.
-  const agencyWork = (
-    await getAgencyWorkEntries(client.id, week.start, week.end, admin).catch(() => [])
-  )
+  const agencyWork = workAll
     .filter((e) => e.visibleToClient)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 5)
     .map(({ date, title, category }) => ({ date, title, category }));
 
-  // Shops only, and only once the margins are set; a failed read just
-  // leaves the line out - the digest matters more.
-  const netProfit = client.ecommerce ? await weeklyNetProfit(client.id, week).catch(() => null) : null;
-
-  // Pre-0031 databases (or a failed read) just send the name-only header.
-  const branding = await getClientBranding(admin, client.id).catch(() => null);
   const brand = emailBrand(branding?.logoUrl, brandEmailTone(branding?.brandColor));
-
-  const panelUrl = appUrl.replace(/\/+$/, "");
-  // Nice to have: a failure drops the block, never the e-mail.
-  const occasions = await loadDigestOccasions(admin, client, today, panelUrl).catch(() => []);
 
   return {
     clientName: client.name,

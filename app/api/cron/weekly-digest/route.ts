@@ -26,6 +26,13 @@ export const maxDuration = 120;
 const WARSAW_TZ = "Europe/Warsaw";
 const WINDOW_START_HOUR = 8;
 const WINDOW_END_HOUR = 11; // exclusive
+// Time budget inside maxDuration. No client's digest starts loading after
+// START_BUDGET_MS, and no week is claimed after SEND_BUDGET_MS: the clients
+// left over go out on the next tick (every 30 minutes, six ticks in the
+// window). A run killed at maxDuration must not hold a claim it never sent:
+// the week is claimed right before the send, after the slow reads.
+const START_BUDGET_MS = 70_000;
+const SEND_BUDGET_MS = 105_000;
 
 interface DigestSettings {
   client_id: string;
@@ -47,6 +54,8 @@ export async function GET(request: Request) {
   if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const startedAt = Date.now();
+  const elapsed = () => Date.now() - startedAt;
 
   const url = new URL(request.url);
   const force = url.searchParams.get("force") === "1";
@@ -104,8 +113,22 @@ export async function GET(request: Request) {
 
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || url.origin).replace(/\/+$/, "");
 
+  // Who already got this week's digest (an earlier tick): one read for all,
+  // so they are skipped before their digest is loaded. The claim below still
+  // decides when two ticks overlap; a failed read only costs the loading.
+  const claim = !force && !dry;
+  const alreadySent = new Set<string>();
+  if (claim) {
+    const { data: sentRows } = await admin
+      .from("notifications_sent")
+      .select("client_id")
+      .eq("alert_key", week.key);
+    for (const r of sentRows ?? []) alreadySent.add(String(r.client_id));
+  }
+
   let sent = 0;
   const skipped: string[] = [];
+  const deferred: string[] = [];
   const errors: string[] = [];
 
   for (const client of clients) {
@@ -123,22 +146,21 @@ export async function GET(request: Request) {
       continue;
     }
 
-    // Claim the week BEFORE the slow part: the unique constraint makes two
-    // overlapping ticks race safely - only one insert wins.
-    const claim = !force && !dry;
-    if (claim) {
-      const { error } = await admin
-        .from("notifications_sent")
-        .insert({ client_id: client.id, alert_key: week.key, sent_on: today });
-      if (error) {
-        skipped.push(`${client.slug}: już wysłane (${week.key})`);
-        continue;
-      }
+    if (claim && alreadySent.has(client.id)) {
+      skipped.push(`${client.slug}: już wysłane (${week.key})`);
+      continue;
     }
+    if (claim && elapsed() > START_BUDGET_MS) {
+      deferred.push(client.slug);
+      continue;
+    }
+
     // Releasing the claim lets the next tick in the window retry (e.g. the
-    // Sunday data hadn't synced yet, or Resend had a hiccup).
+    // Sunday data hadn't synced yet, or Resend had a hiccup). Only a claim
+    // this run made: another tick's row is that tick's send.
+    let claimed = false;
     const release = async () => {
-      if (!claim) return;
+      if (!claimed) return;
       await admin
         .from("notifications_sent")
         .delete()
@@ -159,7 +181,6 @@ export async function GET(request: Request) {
         appUrl
       );
       if (!content) {
-        await release();
         skipped.push(`${client.slug}: brak danych za ${week.start}..${week.end}`);
         continue;
       }
@@ -169,6 +190,25 @@ export async function GET(request: Request) {
         return new NextResponse(email.html, {
           headers: { "Content-Type": "text/html; charset=utf-8" },
         });
+      }
+
+      if (claim) {
+        // Too late to be sure the send finishes inside maxDuration: unclaimed,
+        // so the next tick sends it.
+        if (elapsed() > SEND_BUDGET_MS) {
+          deferred.push(client.slug);
+          continue;
+        }
+        // Claim the week right before the send: the unique constraint makes
+        // two overlapping ticks race safely - only one insert wins.
+        const { error } = await admin
+          .from("notifications_sent")
+          .insert({ client_id: client.id, alert_key: week.key, sent_on: today });
+        if (error) {
+          skipped.push(`${client.slug}: już wysłane (${week.key})`);
+          continue;
+        }
+        claimed = true;
       }
 
       const res = await sendEmail(recipients, email.subject, email.html);
@@ -186,5 +226,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, week: week.key, sent, skipped, errors });
+  return NextResponse.json({ ok: true, week: week.key, sent, skipped, deferred, errors });
 }
