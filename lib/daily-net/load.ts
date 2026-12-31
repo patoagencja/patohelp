@@ -232,7 +232,9 @@ export async function loadDailyNet(
     console.error("[wynik] manual costs read failed", err);
     return { available: true, failed: true, values: {} } satisfies ManualCosts;
   });
-  // The margins file keys the cached read below, so it comes first.
+  // The margins file keys the cached read below, so it comes first; the shop
+  // push stamp (the other part of that key) is read alongside it.
+  void shopPushStamp(clientId);
   let configFailed = false;
   const config = await readNetProfitConfig(createAdminClient(), clientId).catch((err) => {
     console.error("[wynik] net profit settings read failed", err);

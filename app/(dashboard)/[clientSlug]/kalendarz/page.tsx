@@ -30,13 +30,18 @@ export default async function CalendarPage({
   params: { clientSlug: string };
   searchParams: { branze?: string | string[]; plan?: string | string[] };
 }) {
-  const [client, viewer] = await Promise.all([getClientBySlug(params.clientSlug), getViewer()]);
+  // The client's own events need only the client row: they are read while
+  // the viewer's role (two round trips) is still on its way.
+  const viewerPromise = getViewer();
+  // Awaited below; this only stops Node flagging an early rejection.
+  viewerPromise.catch(() => {});
+  const client = await getClientBySlug(params.clientSlug);
   if (!client) redirect("/login");
 
   // Calendar dates are Warsaw dates, whatever the server's timezone.
   const today = formatInTimeZone(new Date(), "Europe/Warsaw", "yyyy-MM-dd");
   const picked = parseBranches(searchParams.branze);
-  const custom = await loadCustomEvents(client.id, today);
+  const [custom, viewer] = await Promise.all([loadCustomEvents(client.id, today), viewerPromise]);
   const own = custom.state === "ok" ? custom.events : [];
   const events = upcoming(today, picked, 365, [...EVENTS, ...customEventDefs(own)]);
   const isShop = client.clientType === "ecommerce";
