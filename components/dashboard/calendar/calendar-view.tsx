@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { CalendarDays, ExternalLink, Truck } from "lucide-react";
 
@@ -71,8 +72,12 @@ export function CalendarView({
   picked: Branch[];
   /** Shops only: the last delivery day matters when you ship goods (and the full promotion plan). */
   showDelivery: boolean;
-  /** Last year's edition per `${id}-${day}` (lib/calendar/year-ago); absent while it loads. */
-  yearAgo?: Record<string, YearAgo>;
+  /**
+   * Last year's edition per `${id}-${day}` (lib/calendar/year-ago). A
+   * promise streams each card's line in on its own (the page doesn't wait
+   * for it, and the calendar isn't sent twice).
+   */
+  yearAgo?: YearAgoSource;
   /** The client's own events (step 4); absent = built-in occasions only. */
   custom?: CalendarCustom;
   /** The occasion whose plan opens (?plan=, lib/calendar/plan occasionKey). */
@@ -130,7 +135,7 @@ export function CalendarView({
                 cd={cd}
                 today={today}
                 showDelivery={showDelivery}
-                yearAgo={yearAgo[`${occ.id}-${occ.day}`]}
+                yearAgo={yearAgoSlot(yearAgo, `${occ.id}-${occ.day}`)}
                 own={own(occ)}
                 manageSlug={manage?.clientSlug ?? null}
                 planOpen={openPlan === occasionKey(occ)}
@@ -151,7 +156,7 @@ export function CalendarView({
                 cd={cd}
                 today={today}
                 showDelivery={showDelivery}
-                yearAgo={yearAgo[`${occ.id}-${occ.day}`]}
+                yearAgo={yearAgoSlot(yearAgo, `${occ.id}-${occ.day}`)}
                 own={own(occ)}
                 manageSlug={manage?.clientSlug ?? null}
                 planOpen={openPlan === occasionKey(occ)}
@@ -196,6 +201,27 @@ export function CalendarView({
       ) : null}
     </div>
   );
+}
+
+type YearAgoMap = Record<string, YearAgo>;
+type YearAgoSource = YearAgoMap | Promise<YearAgoMap>;
+
+/** One card's "Rok temu" line: at once from a map, streamed in from a promise. */
+function yearAgoSlot(source: YearAgoSource, key: string): React.ReactNode {
+  if (source instanceof Promise) {
+    return (
+      <Suspense fallback={null}>
+        <LateYearAgoLine source={source} k={key} />
+      </Suspense>
+    );
+  }
+  const data = source[key];
+  return data ? <YearAgoLine data={data} /> : null;
+}
+
+async function LateYearAgoLine({ source, k }: { source: Promise<YearAgoMap>; k: string }) {
+  const data = (await source)[k];
+  return data ? <YearAgoLine data={data} /> : null;
 }
 
 function groupByMonth(items: Array<{ occ: Occurrence; cd: Countdown }>) {
@@ -304,7 +330,8 @@ function EventCard({
   cd: Countdown;
   today: string;
   showDelivery: boolean;
-  yearAgo?: YearAgo;
+  /** The "Rok temu" line (yearAgoSlot), or nothing. */
+  yearAgo?: React.ReactNode;
   /** Set when this is one of the client's own events. */
   own?: CustomEvent;
   /** Agency: the slug to edit `own` under; null = read-only. */
@@ -387,7 +414,7 @@ function EventCard({
         </p>
       ) : null}
 
-      {yearAgo ? <YearAgoLine data={yearAgo} /> : null}
+      {yearAgo}
       {own && (own.url || manageSlug) ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           {own.url ? (
