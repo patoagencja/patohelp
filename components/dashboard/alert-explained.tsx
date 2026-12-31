@@ -425,6 +425,7 @@ export function AlertCard({
   lang = "pl",
   defaultOpen = false,
   index = 0,
+  agency = false,
 }: {
   a: Anomaly;
   lang?: Lang;
@@ -432,6 +433,8 @@ export function AlertCard({
   defaultOpen?: boolean;
   /** Entrance stagger. */
   index?: number;
+  /** Agency viewer: the alert's ids and reasons (agencyNote) under the explanation. */
+  agency?: boolean;
 }) {
   const en = lang === "en";
   const x = explainAlert(a, lang);
@@ -471,6 +474,7 @@ export function AlertCard({
               </span>
             ) : null}
             {a.intraday ? <span className="shrink-0">· {a.intraday.label}</span> : null}
+            {a.ongoing ? <span className="shrink-0">· {a.ongoing.label}</span> : null}
             {good ? (
               <span className="text-positive">· {en ? "good news" : "dobra wiadomość"}</span>
             ) : null}
@@ -503,6 +507,16 @@ export function AlertCard({
             <dd className="mt-1.5 text-sm leading-relaxed">{x.action}</dd>
           </div>
         </dl>
+        {agency && a.agencyNote ? (
+          // Ids and platform reasons: the agency's view only (never in the
+          // client's render). Long ids wrap instead of widening a phone.
+          <div className="mt-3 rounded-[18px] border border-dashed border-line px-4 py-3 sm:ml-14">
+            <p className="kick text-[11px]">{en ? "For the agency" : "Dla agencji"}</p>
+            <p className="mt-1.5 break-words font-mono text-[12px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">
+              {a.agencyNote}
+            </p>
+          </div>
+        ) : null}
       </details>
     </article>
   );
@@ -539,12 +553,14 @@ function AlertGroup({
   lang,
   openFirst,
   offset,
+  agency = false,
 }: {
   severity: Severity;
   alerts: Anomaly[];
   lang: Lang;
   openFirst: boolean;
   offset: number;
+  agency?: boolean;
 }) {
   return (
     <section aria-labelledby={`alerts-${severity}`}>
@@ -568,6 +584,7 @@ function AlertGroup({
             lang={lang}
             defaultOpen={openFirst && i === 0}
             index={offset + i}
+            agency={agency}
           />
         ))}
       </div>
@@ -576,7 +593,15 @@ function AlertGroup({
 }
 
 /** All alerts grouped Pilne -> Ważne -> Informacja, most urgent first. */
-export function AlertGroups({ alerts, lang = "pl" }: { alerts: Anomaly[]; lang?: Lang }) {
+export function AlertGroups({
+  alerts,
+  lang = "pl",
+  agency = false,
+}: {
+  alerts: Anomaly[];
+  lang?: Lang;
+  agency?: boolean;
+}) {
   let offset = 0;
   return (
     <div className="space-y-8">
@@ -584,7 +609,15 @@ export function AlertGroups({ alerts, lang = "pl" }: { alerts: Anomaly[]; lang?:
         const items = alerts.filter((a) => a.severity === s);
         if (items.length === 0) return null;
         const node = (
-          <AlertGroup key={s} severity={s} alerts={items} lang={lang} openFirst={offset === 0} offset={offset} />
+          <AlertGroup
+            key={s}
+            severity={s}
+            alerts={items}
+            lang={lang}
+            openFirst={offset === 0}
+            offset={offset}
+            agency={agency}
+          />
         );
         offset += items.length;
         return node;
@@ -643,7 +676,16 @@ function AlertsUnavailable({ lang = "pl" }: { lang?: Lang }) {
  * never "all clear". Rendered as a fragment of top-level page children (one
  * presentation slide each).
  */
-export function AlertsBoard({ alerts: list, lang = "pl" }: { alerts: Anomaly[] | null; lang?: Lang }) {
+export function AlertsBoard({
+  alerts: list,
+  lang = "pl",
+  agency = false,
+}: {
+  alerts: Anomaly[] | null;
+  lang?: Lang;
+  /** Agency viewer: cards show the ids and reasons (Anomaly.agencyNote). */
+  agency?: boolean;
+}) {
   const en = lang === "en";
   const alerts = list ?? [];
   const urgent = alerts.some((a) => a.severity === "critical");
@@ -700,7 +742,7 @@ export function AlertsBoard({ alerts: list, lang = "pl" }: { alerts: Anomaly[] |
     const items = alerts.filter((a) => a.severity === s);
     if (items.length === 0) return [];
     const node = (
-      <AlertGroup severity={s} alerts={items} lang={lang} openFirst={offset === 0} offset={offset} />
+      <AlertGroup severity={s} alerts={items} lang={lang} openFirst={offset === 0} offset={offset} agency={agency} />
     );
     offset += items.length;
     return [{ key: s, label: SEVERITY_LABEL[lang][s], count: items.length, node }];

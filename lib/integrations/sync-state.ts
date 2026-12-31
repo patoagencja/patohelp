@@ -67,6 +67,28 @@ export async function readSyncStates<T>(
   }
 }
 
+/** Several keys of one client in a single round trip (key -> value); null when unreadable. */
+export async function readClientSyncStates(
+  admin: SupabaseClient,
+  clientId: string,
+  keys: string[]
+): Promise<Map<string, unknown> | null> {
+  const out = new Map<string, unknown>();
+  if (!keys.length) return out;
+  try {
+    const { data, error } = await admin
+      .from(TABLE)
+      .select("cache_key, payload")
+      .eq("client_id", clientId)
+      .in("cache_key", keys.map(prefix));
+    if (error) return null;
+    for (const r of data ?? []) out.set(String(r.cache_key).replace(/^sync:/, ""), r.payload);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export async function writeSyncState(
   admin: SupabaseClient,
   clientId: string,

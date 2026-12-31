@@ -1293,6 +1293,58 @@ export async function getAdThumbnails(
   return { thumbnails: map, throttle };
 }
 
+/** Rejected / problem ads asked per account in one health check (one page). */
+const HEALTH_ADS_LIMIT = 50;
+
+export interface MetaAccountHealth {
+  /** The ad account node: id, name, account_status, disable_reason. */
+  account: Record<string, unknown>;
+  /** Ads with effective_status DISAPPROVED / WITH_ISSUES; null when that listing failed. */
+  ads: Array<Record<string, unknown>> | null;
+  /** More such ads than one page holds. */
+  adsMore: boolean;
+}
+
+/**
+ * The account-health check of the sync ("Problemy kont reklamowych"): the
+ * account's status and why it is disabled, and its rejected / problem ads
+ * updated since `updatedSince` (unix seconds), one page. Two light requests
+ * side by side. A throttle or a failed account read throws (status
+ * unknown); a failed ad listing alone comes back as `ads: null`.
+ */
+export async function getAccountHealth(
+  accessToken: string,
+  adAccountId: string,
+  updatedSince: number
+): Promise<MetaAccountHealth> {
+  const id = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+  const [account, ads] = await Promise.allSettled([
+    graphGet<Record<string, unknown>>(`/${id}`, {
+      fields: "id,name,account_status,disable_reason",
+      access_token: accessToken,
+    }),
+    graphGet<GraphPage>(`/${id}/ads`, {
+      fields: "id,name,effective_status,campaign_id,campaign{name},ad_review_feedback,issues_info,updated_time",
+      effective_status: JSON.stringify(["DISAPPROVED", "WITH_ISSUES"]),
+      updated_since: String(Math.floor(updatedSince)),
+      limit: String(HEALTH_ADS_LIMIT),
+      access_token: accessToken,
+    }),
+  ]);
+  for (const r of [account, ads]) {
+    if (r.status === "rejected" && r.reason instanceof MetaThrottledError) throw r.reason;
+  }
+  if (account.status === "rejected") throw account.reason;
+  if (ads.status === "rejected") {
+    console.warn("[meta-ads] problem ads listing failed", (ads.reason as Error)?.message ?? ads.reason);
+  }
+  return {
+    account: account.value,
+    ads: ads.status === "fulfilled" ? ads.value.data ?? [] : null,
+    adsMore: ads.status === "fulfilled" && !!ads.value.paging?.next,
+  };
+}
+
 /** Cap for paged /ads listings: 20 x 500 = the newest 10 000 ads. */
 const ADS_LIST_MAX_PAGES = 20;
 

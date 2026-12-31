@@ -8,6 +8,11 @@ export interface AlertItem {
   key: string;
   title: string;
   detail: string;
+  /**
+   * For the agency: ids, status codes, policy reasons (account problems).
+   * A muted line under the detail; the alert e-mails go to the agency.
+   */
+  note?: string;
   scope: string;
   critical?: boolean;
   /** Good news (a goal reached): green row, never counted as a problem. */
@@ -47,7 +52,10 @@ export function buildDigest(clientName: string, items: AlertItem[], brand: Email
 
   // Plaintext (WhatsApp / fallback).
   const lines = sorted.map(
-    (i) => `${i.critical ? "🚨 " : i.success ? "✅ " : "• "}${i.title} - ${i.scope}: ${i.detail}`
+    (i) =>
+      `${i.critical ? "🚨 " : i.success ? "✅ " : "• "}${i.title} - ${i.scope}: ${i.detail}${
+        i.note ? ` (Szczegóły: ${i.note})` : ""
+      }`
   );
   const text = `${hasCritical ? "PILNE - " : ""}${allSuccess ? "Cele osiągnięte" : "Alerty"} dla ${clientName} (${
     sorted.length
@@ -74,7 +82,12 @@ export function buildDigest(clientName: string, items: AlertItem[], brand: Email
                 <td valign="top" style="padding:16px 0 16px 12px;border-bottom:1px solid #f1f5f9">
                   <div style="font-weight:700;font-size:15px;color:#0f172a">${esc(stripLeadEmoji(i.title))}</div>
                   <div style="color:#64748b;font-size:12px;margin-top:2px">${esc(tidyScope(i.scope))}</div>
-                  <div style="color:#334155;font-size:13px;margin-top:6px;line-height:1.5">${esc(i.detail)}</div>
+                  <div style="color:#334155;font-size:13px;margin-top:6px;line-height:1.5">${esc(i.detail)}</div>${
+                    i.note
+                      ? `
+                  <div style="color:#64748b;font-size:12px;margin-top:6px;line-height:1.5;word-break:break-word"><b>Szczegóły:</b> ${esc(i.note)}</div>`
+                      : ""
+                  }
                 </td>
                 <td valign="top" align="right" style="padding:16px 0;border-bottom:1px solid #f1f5f9;white-space:nowrap">
                   <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#ffffff;background:${pillBg}">${pillText}</span>

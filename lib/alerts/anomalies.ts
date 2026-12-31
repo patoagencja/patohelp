@@ -2,6 +2,12 @@ import { subDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import {
+  accountProblemAlerts,
+  campaignSpendFromRows,
+  type AccountProblemAlert,
+} from "@/lib/alerts/account-problems";
+import { readAccountStatus } from "@/lib/alerts/account-problems-read";
 import { ALERT_ADS_COLUMNS, rowsWithin, type AlertAdsWindow } from "@/lib/alerts/ads-window";
 import { buildBurnoutAlert, findBurnouts, type AdsetSeries, type BurnoutAlert } from "@/lib/alerts/burnout";
 import { readBurnoutAdsets } from "@/lib/alerts/burnout-read";
@@ -63,6 +69,38 @@ export interface Anomaly {
    * for the whole incident, so notify-alerts e-mails it once.
    */
   intraday?: { since: string; label: string };
+  /**
+   * A standing problem (lib/alerts/account-problems.ts: a blocked account,
+   * rejected ads, a budget-limited campaign): the first day it was seen and
+   * how the card names it ("od 28.12"). The id stays the same while it
+   * lasts, and notify-alerts e-mails it once, not once a day.
+   */
+  ongoing?: { since: string; label: string };
+  /**
+   * Ids, status codes and policy reasons for the agency (Alerty shows it to
+   * agency viewers only; the alert e-mails carry it). Client copy stays in
+   * title / description / why / action.
+   */
+  agencyNote?: string;
+}
+
+/** An account problem (blocked account, rejected ads, budget limit) as the cards and e-mails show it. */
+export function accountProblemAnomaly(p: AccountProblemAlert): Anomaly {
+  return {
+    id: p.id,
+    severity: p.severity,
+    scope: p.scope,
+    scopeLabel: p.scopeLabel,
+    metric: p.label,
+    direction: "down",
+    changePct: p.changePct,
+    title: p.title,
+    description: p.description,
+    why: p.why,
+    action: p.action,
+    agencyNote: p.agencyNote,
+    ongoing: { since: p.since, label: p.sinceLabel },
+  };
 }
 
 /** What an e-mail / Telegram line says under the title: the numbers + the hint. */
@@ -185,10 +223,12 @@ function standIn(alerts: Anomaly[], replaces: string | null, severity: AnomalySe
  * of days against the same weekday of the last 4 weeks (lib/alerts/streaks.ts),
  * which replace the 3-day alert of the same metric; per campaign, cost
  * spikes against the same weekday (lib/alerts/cost-spikes.ts), and per Meta
- * ad set, burned-out creatives (lib/alerts/burnout.ts). Computed live from
- * ads_daily / ga4_daily / ads_adset_daily (+ the shop's sales for shops) —
- * no extra table needed. The ads rows come from `shared`
- * (readAlertAdsWindow) when the caller runs both detectors.
+ * ad set, burned-out creatives (lib/alerts/burnout.ts); ad account
+ * problems the syncs found (lib/alerts/account-problems.ts). Computed live
+ * from ads_daily / ga4_daily / ads_adset_daily (+ the shop's sales for
+ * shops) and the syncs' small report_cache snapshots — no extra table
+ * needed. The ads rows come from `shared` (readAlertAdsWindow) when the
+ * caller runs both detectors.
  * `options.burnout: false` skips the ad set read (the agency client picker
  * counts only Pilne alerts, which a burned-out creative never is).
  */
@@ -241,6 +281,12 @@ export async function scanAnomalies(
   // Today's data-flow incidents (GA4 tag, cart, Meta pixel, shop feed):
   // checked by refresh-ga4, one small read here.
   const flowStatePromise = readFlowState(supabase, clientId).catch(() => null);
+  // Ad account statuses the Meta and Google syncs keep (report_cache, no
+  // migration): one small read; a failed one costs only those cards.
+  const accountStatusPromise = readAccountStatus(supabase, clientId).catch((err) => {
+    console.warn(`[alerts/anomalies] account status for ${clientId} unreadable`, (err as Error)?.message);
+    return [];
+  });
   // Meta ad sets of the last 8 days for the burned-out creatives. A failed
   // read (no table before migration 0033) costs only those cards.
   const burnoutPromise: Promise<AdsetSeries[]> =
@@ -355,6 +401,22 @@ export async function scanAnomalies(
     }
   } catch (err) {
     console.warn(`[alerts/anomalies] burned-out creatives for ${clientId} failed`, (err as Error)?.message);
+  }
+
+  // ---- Ad account problems (statuses fetched by the syncs) ----
+  // Blocked or unpaid accounts, rejected ads, budget-limited campaigns. Not
+  // tied to the season: an account that stopped matters whenever it ran.
+  try {
+    for (const p of accountProblemAlerts({
+      today: todayStr,
+      nowMs: Date.now(),
+      snapshots: await accountStatusPromise,
+      campaignSpend: campaignSpendFromRows(rows, todayStr),
+    })) {
+      out.push(accountProblemAnomaly(p));
+    }
+  } catch (err) {
+    console.warn(`[alerts/anomalies] account problems for ${clientId} failed`, (err as Error)?.message);
   }
 
   // ---- Same-day data-flow incidents ----

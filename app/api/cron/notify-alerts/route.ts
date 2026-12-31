@@ -261,6 +261,21 @@ export async function GET(request: Request) {
           .from("notifications_sent")
           .insert({ client_id: s.client_id, alert_key: a.id, sent_on: today });
       }
+      // A standing account problem (blocked account, rejected ads, budget
+      // limit) keeps its id while it lasts: told once, by any e-mail about
+      // it since it was first seen - not once a day for as long as it lasts.
+      for (const a of anomalies) {
+        if (!a.ongoing || announcedStreaks.has(a.id)) continue;
+        const { data: prior } = await admin
+          .from("notifications_sent")
+          .select("id")
+          .eq("client_id", s.client_id)
+          .eq("alert_key", a.id)
+          .gte("sent_on", a.ongoing.since)
+          .lt("sent_on", today)
+          .limit(1);
+        if (prior && prior.length > 0) announcedStreaks.add(a.id);
+      }
       const sendable = anomalies.filter((a) => !announcedStreaks.has(a.id));
 
       // Critical anomalies (e.g. a shop taking zero orders on normal traffic)
@@ -271,6 +286,7 @@ export async function GET(request: Request) {
           key: a.id,
           title: a.title,
           detail: alertDetail(a),
+          note: a.agencyNote,
           scope: a.scopeLabel,
           critical: true,
         });
@@ -285,6 +301,7 @@ export async function GET(request: Request) {
             key: a.id,
             title: a.title,
             detail: alertDetail(a),
+            note: a.agencyNote,
             scope: a.scopeLabel,
           });
         }

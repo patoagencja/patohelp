@@ -1099,6 +1099,102 @@ export async function syncSearchTermsSnapshot(
   return rows.length;
 }
 
+export interface GoogleAccountHealthRows {
+  /** The account is cancelled / not enabled (CUSTOMER_NOT_ENABLED). */
+  notEnabled: boolean;
+  /** Enabled campaigns with cost over the last 7 days; null when the query failed. */
+  campaigns: Array<Record<string, unknown>> | null;
+  /** Enabled ads rejected or limited by policy; null when the query failed. */
+  ads: Array<Record<string, unknown>> | null;
+}
+
+/** Problem ads asked per account in one health check. */
+const HEALTH_ADS_LIMIT = 50;
+
+/**
+ * The account-health check of the sync ("Problemy kont reklamowych"), two
+ * light GAQL queries side by side:
+ * - enabled campaigns that spent in the last 7 days, with the customer's
+ *   status, each campaign's primary status + reasons (BUDGET_CONSTRAINED)
+ *   and the search impression share lost to budget;
+ * - enabled ads in enabled ad groups and campaigns whose policy approval is
+ *   DISAPPROVED or APPROVED_LIMITED, with the policy topics.
+ * `videoOnly`: only YouTube campaigns are ours (as in getCampaignMetrics).
+ * A cancelled account answers CUSTOMER_NOT_ENABLED: `notEnabled`, no rows.
+ * Any other failure of both queries throws (status unknown).
+ */
+export async function getAccountHealthRows(
+  auth: GoogleAdsAuth,
+  customerId: string,
+  videoOnly = false
+): Promise<GoogleAccountHealthRows> {
+  const client = apiClient();
+  const video = videoOnly ? "AND campaign.advertising_channel_type = 'VIDEO'" : "";
+  const [campaigns, ads] = await Promise.allSettled([
+    queryWithFallback(
+      client,
+      auth,
+      customerId,
+      `
+      SELECT
+        customer.status,
+        customer.descriptive_name,
+        campaign.id,
+        campaign.name,
+        campaign.advertising_channel_type,
+        campaign.primary_status,
+        campaign.primary_status_reasons,
+        metrics.cost_micros,
+        metrics.clicks,
+        metrics.impressions,
+        metrics.search_impression_share,
+        metrics.search_budget_lost_impression_share
+      FROM campaign
+      WHERE segments.date DURING LAST_7_DAYS
+        AND campaign.status = 'ENABLED'
+        AND metrics.cost_micros > 0
+        ${video}
+    `
+    ),
+    queryWithFallback(
+      client,
+      auth,
+      customerId,
+      `
+      SELECT
+        campaign.id,
+        campaign.name,
+        ad_group.id,
+        ad_group.name,
+        ad_group_ad.ad.id,
+        ad_group_ad.ad.name,
+        ad_group_ad.policy_summary.approval_status,
+        ad_group_ad.policy_summary.policy_topic_entries
+      FROM ad_group_ad
+      WHERE ad_group_ad.status = 'ENABLED'
+        AND ad_group.status = 'ENABLED'
+        AND campaign.status = 'ENABLED'
+        AND ad_group_ad.policy_summary.approval_status IN ('DISAPPROVED', 'APPROVED_LIMITED')
+        ${video}
+      LIMIT ${HEALTH_ADS_LIMIT}
+    `
+    ),
+  ]);
+  const failed = [campaigns, ads].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed.some((r) => isCustomerNotEnabled(describeError(r.reason)))) {
+    return { notEnabled: true, campaigns: null, ads: null };
+  }
+  if (failed.length === 2) throw campaigns.status === "rejected" ? campaigns.reason : failed[0].reason;
+  for (const r of failed) {
+    console.warn("[google-ads] account health query failed", customerId, describeError(r.reason));
+  }
+  return {
+    notEnabled: false,
+    campaigns: campaigns.status === "fulfilled" ? campaigns.value : null,
+    ads: ads.status === "fulfilled" ? ads.value : null,
+  };
+}
+
 export interface GoogleImpressionShareMetric {
   campaign_id: string;
   campaign_name: string;

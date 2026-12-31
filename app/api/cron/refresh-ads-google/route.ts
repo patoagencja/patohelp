@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { seasonalOrShopIds } from "@/lib/ab/eligibility";
+import { checkGoogleAccountHealth } from "@/lib/integrations/account-status-sync";
 import {
   AccountErrors,
   datesMissingRawKey,
@@ -100,6 +101,11 @@ const QUERY_CAP_MS = 25_000;
 // Don't START a snapshot step after this much of maxDuration (60s) is used -
 // leaves ~25s for the step itself so the function isn't killed mid-run.
 const SNAPSHOT_START_BUDGET_MS = 35_000;
+// Account health ("Problemy kont reklamowych": a suspended account, rejected
+// ads, budget-limited campaigns), about hourly per account, after history
+// and before the once-a-day snapshots. No account check starts after this;
+// its two queries run side by side under a 10 s cap (account-status-sync).
+const HEALTH_STOP_MS = 38_000;
 // History runs in a second pass, after every started client has its
 // yesterday+today. No client but the one whose turn it is (least recently
 // served first) starts its history setup after this much time.
@@ -154,6 +160,8 @@ const MAX_RECOVERY_PROBES = 3;
 
 interface GoogleAccount {
   id: string;
+  /** Account name saved at connect time. */
+  name?: string;
   selected?: boolean;
   /** Only pull YouTube (VIDEO) campaigns for this account. */
   video_only?: boolean;
@@ -282,6 +290,10 @@ async function sync(request: Request) {
     auth: GoogleAdsAuth;
     accounts: GoogleAccount[];
     currencies: Map<string, string | null>;
+    /** account -> newest day it spent on in this run (account health). */
+    spentOn: Map<string, string>;
+    /** The client's active-day cache (account health's fallback spend day). */
+    activeCache: ActiveDayCache | undefined;
   }> = [];
 
   for (const integration of ordered) {
@@ -357,6 +369,9 @@ async function sync(request: Request) {
         return t;
       };
       let writtenForClient = 0;
+      // account -> newest day it spent on in this run (account health: an
+      // account that stopped matters only if it spent recently).
+      const spentOn = new Map<string, string>();
 
       // Which days each account has fetched (or had no delivery on), kept
       // across runs (lib/integrations/history-progress). History used to
@@ -435,6 +450,9 @@ async function sync(request: Request) {
           throw purchasesRes.reason;
         }
         const metrics = metricsRes.value;
+        for (const m of metrics) {
+          if (m.cost_micros > 0 && m.date > (spentOn.get(account.id) ?? "")) spentOn.set(account.id, m.date);
+        }
         let purchases: Map<string, GooglePurchaseMetric> | null = null;
         if (purchasesRes.status === "fulfilled") {
           if (purchasesRes.value) {
@@ -656,6 +674,11 @@ async function sync(request: Request) {
         auth,
         accounts,
         currencies,
+        spentOn,
+        get activeCache() {
+          // Read when the job runs: history may have learned more by then.
+          return state.active;
+        },
       });
 
       // 2. History - in the second pass below, after every started client
@@ -901,6 +924,33 @@ async function sync(request: Request) {
     }
   }
 
+  // Account health, after all sync_runs rows are closed (it never changes a
+  // sync's outcome): each selected account about hourly, the longest
+  // unchecked first, while there is room. Never on page load.
+  let accountsHealthChecked = 0;
+  for (const job of snapshotJobs) {
+    if (Date.now() - startedAt > HEALTH_STOP_MS) break;
+    try {
+      const res = await checkGoogleAccountHealth(admin, {
+        clientId: job.clientId,
+        auth: job.auth,
+        accountIds: job.accounts.map((a) => a.id),
+        names: new Map(
+          job.accounts.flatMap((a) => (typeof a.name === "string" && a.name ? [[a.id, a.name] as [string, string]] : []))
+        ),
+        videoOnly: new Set(job.accounts.filter((a) => a.video_only === true).map((a) => a.id)),
+        today: until,
+        now: new Date(),
+        spentOn: job.spentOn,
+        activeCache: job.activeCache,
+        open: () => Date.now() - startedAt <= HEALTH_STOP_MS,
+      });
+      accountsHealthChecked += res.checked;
+    } catch (err) {
+      console.error("[cron/refresh-ads-google] account health failed", describeError(err));
+    }
+  }
+
   // Extra once-a-day snapshots, after all sync_runs rows are closed: they
   // must never change a sync's outcome or its health status. Each step is
   // isolated, and none starts once the budget is spent - a skipped snapshot
@@ -960,6 +1010,7 @@ async function sync(request: Request) {
     clients_deferred: clientsDeferred,
     accounts_deferred: accountsDeferred,
     history_turn_reserved: reserveTurn,
+    accounts_health_checked: accountsHealthChecked,
     // Not printed by the scheduler (objects are filtered from its log).
     client_runs: clientRuns,
   });

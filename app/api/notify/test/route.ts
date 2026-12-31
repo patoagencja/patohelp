@@ -86,6 +86,7 @@ export async function POST(request: Request) {
       key: a.id,
       title: a.title,
       detail: alertDetail(a),
+      note: a.agencyNote,
       scope: a.scopeLabel,
     })),
     ...pacing

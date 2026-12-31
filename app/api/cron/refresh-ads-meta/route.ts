@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { isCronAuthorized } from "@/lib/integrations/cron-auth";
 import { seasonalOrShopIds } from "@/lib/ab/eligibility";
+import { checkMetaAccountHealth, type HealthStepResult } from "@/lib/integrations/account-status-sync";
 import {
   AccountErrors,
   datesMissingRawKey,
@@ -124,9 +125,20 @@ const APP_THROTTLE_SKIP_MESSAGE =
   "Meta ograniczyła liczbę zapytań aplikacji - pominięto w tym przebiegu, ponowimy za ~30 min";
 /** Days fetched side by side per account (sequential was the bottleneck). */
 const CONCURRENCY = 4;
+/**
+ * Account health ("Problemy kont reklamowych": a blocked or unpaid account,
+ * rejected ads) runs last, about hourly per account (account-status-sync).
+ * No check starts after this; one in flight ends within the 30 s request
+ * timeout, inside the scheduler's 150 s.
+ */
+const HEALTH_STOP_MS = 100_000;
+/** "Odśwież" for one client: the button waits on this chain, so a short slice of its own. */
+const SINGLE_CLIENT_HEALTH_MS = 10_000;
 
 interface MetaAccount {
   id: string;
+  /** Account name saved at connect time. */
+  name?: string;
   selected?: boolean;
   /** Account currency saved at connect time (fallback only). */
   currency?: string;
@@ -148,6 +160,14 @@ interface MetaSyncState {
    * whose history went last (lib/integrations/history-progress).
    */
   history?: HistoryProgress;
+}
+
+/** A started client's account-health step, run after everyone's history. */
+interface PendingHealth {
+  clientId: string;
+  /** Under a Meta limit: no health check this run. */
+  blocked: () => boolean;
+  run: (open: () => boolean) => Promise<HealthStepResult>;
 }
 
 /** A started client's history step, run once every client has fresh days. */
@@ -368,6 +388,7 @@ export async function GET(request: Request) {
     (s) => s.historyTurnAt
   );
   const pending: PendingHistory[] = [];
+  const healthSteps: PendingHealth[] = [];
   // client id -> its recorded outcome (sync/run reads its own client's).
   const clientRuns: Record<string, { status: string; error_message: string | null }> = {};
 
@@ -463,6 +484,9 @@ export async function GET(request: Request) {
       // Per-integration count: campaignsUpserted spans every client, so it
       // can't tell us whether THIS client actually received any data.
       let writtenForClient = 0;
+      // account -> newest day it spent on in this run (account health: an
+      // account that stopped matters only if it spent recently).
+      const spentOn = new Map<string, string>();
       // account -> days it fetched (and, if they had rows, wrote).
       const doneDays = new Map<string, Set<string>>();
 
@@ -570,6 +594,9 @@ export async function GET(request: Request) {
           campaignsUpserted += dayRows.length;
           writtenForClient += dayRows.length;
           done.add(day);
+          if (insights.some((r) => (parseFloat(r.spend) || 0) > 0) && day > (spentOn.get(account.id) ?? "")) {
+            spentOn.set(account.id, day);
+          }
         }
         if (throttle) {
           // Retrying right away only extends the block.
@@ -873,6 +900,31 @@ export async function GET(request: Request) {
         await recordOutcome();
       };
 
+      // 3. Account health, after every client's history (third pass below).
+      healthSteps.push({
+        clientId,
+        blocked: () => blockedBy() !== null,
+        run: async (open) => {
+          const res = await checkMetaAccountHealth(admin, {
+            clientId,
+            accessToken: access_token,
+            accountIds: accounts.map((a) => a.id),
+            names: new Map(
+              accounts.flatMap((a) => (typeof a.name === "string" && a.name ? [[a.id, a.name] as [string, string]] : []))
+            ),
+            today: until,
+            now: new Date(),
+            spentOn,
+            activeCache: state.active,
+            open: () => open() && !blockedBy(),
+          });
+          // A limit stops this client's checks (inside the step); an
+          // app-wide one stops everyone's.
+          if (res.throttled?.scope === "app") appThrottle = res.throttled;
+          return res;
+        },
+      });
+
       pending.push({
         clientId,
         failedAccounts,
@@ -931,6 +983,24 @@ export async function GET(request: Request) {
     }
   }
 
+  // Third pass: account health (statuses, payments, rejected ads), about
+  // hourly per account - never on page load. Under its own stop, after
+  // everyone's fresh days and history; it never changes a sync's outcome.
+  let accountsHealthChecked = 0;
+  for (const h of healthSteps) {
+    if (appThrottle || h.blocked()) continue;
+    const stepStart = Date.now();
+    const open = onlyClient
+      ? () => Date.now() - stepStart <= SINGLE_CLIENT_HEALTH_MS
+      : () => Date.now() - startedAt <= HEALTH_STOP_MS;
+    if (!open()) break;
+    try {
+      accountsHealthChecked += (await h.run(open)).checked;
+    } catch (err) {
+      console.warn("[cron/refresh-ads-meta] account health failed", describeError(err));
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     integrations_processed: integrationsProcessed,
@@ -942,6 +1012,7 @@ export async function GET(request: Request) {
     accounts_deferred: accountsDeferred,
     link_clicks: withClicksAll,
     stale_click_days_queued: staleDaysQueued,
+    accounts_health_checked: accountsHealthChecked,
     // Not printed by the scheduler (objects are filtered from its log).
     client_runs: clientRuns,
   });
