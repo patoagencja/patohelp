@@ -21,10 +21,6 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Kalendarz, krok 3: przypomnienia w „Dziś” i w mailu tygodniowym (T-42/T-28/T-14/T-7/T-2) z checklistą „Zrobione / Pomiń”.
 - Kalendarz, krok 4: własne wydarzenia klienta dodawane przez agencję (premiery, wyprzedaże, targi) - nowa tabela, SQL w opisie PR.
 - Kalendarz, krok 5: gotowy plan promocji krok po kroku przy wydarzeniu (oferta, kreacje, remarketing, budżet, korekty sezonowe Google Ads, promocje Merchant Center, mail, ostatni dzień dostawy).
-- „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem.
-- Wypalone kreacje: alert, gdy częstotliwość rośnie, a klikalność spada przez 3-5 dni.
-- Skoki kosztów: alert, gdy CPC lub CPM nagle rośnie o 40%+ przy podobnym ruchu (na tle tego samego dnia tygodnia).
-- „Gdzie przepalamy budżet” na stronie Reklamy, razem z propozycją „przenieś ok. X zł dziennie z A do B”.
 - „Co nowego od Twojej ostatniej wizyty”: pasek na górze Przeglądu.
 - MER i „co mówią platformy vs sklep” na Przeglądzie sklepu.
 - Problemy kont reklamowych: odrzucone reklamy, płatności, kampanie ograniczone budżetem (statusy pobierane w synchronizacji).
@@ -49,7 +45,12 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Audyt mierzenia: jedno kliknięcie sprawdza piksel Meta, Conversions API, zdarzenia zakupu w GA4 i tryb zgody Google (Consent Mode) i mówi, ile konwersji może uciekać.
 - Benchmarki: „Twój koszt kliknięcia na tle podobnych sklepów” z anonimowych, zbiorczych danych wszystkich klientów - im więcej klientów, tym trafniejsze.
 
-## W toku (PR)
+## W toku
+
+- „Dlaczego spadło?”: karta, która przy spadku sama sprawdza zwykłe przyczyny i pisze „najpewniej: …” z dowodem. (w toku: sesja główna, 31.12)
+- Wypalone kreacje: alert, gdy częstotliwość rośnie, a klikalność spada przez 3-5 dni. (w toku: sesja główna, 31.12)
+- Skoki kosztów: alert, gdy CPC lub CPM nagle rośnie o 40%+ przy podobnym ruchu (na tle tego samego dnia tygodnia). (w toku: sesja główna, 31.12)
+- „Gdzie przepalamy budżet” na stronie Reklamy, razem z propozycją „przenieś ok. X zł dziennie z A do B”. (w toku: sesja główna, 31.12)
 
 
 ## Zrobione
