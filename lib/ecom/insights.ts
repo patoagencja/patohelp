@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 
 import { getAdsDayTotals } from "@/lib/dashboard/ads-totals";
+import { syncCached } from "@/lib/dashboard/sync-cache";
 import { channelOf, type ChannelKey } from "@/lib/ecom/channel";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/supabase/fetch-all";
@@ -82,35 +83,40 @@ export async function getDailyRevenue(
   start: string,
   end: string
 ): Promise<Map<string, DayRevenue> | null> {
-  const admin = createAdminClient();
   try {
-    const rows = await fetchAll<Record<string, unknown>>((from, to) =>
-      admin
-        .from("ga4_daily")
-        .select("date, sessions, revenue_minor_units, transactions")
-        .eq("client_id", clientId)
-        .is("source_medium", null)
-        .is("device_category", null)
-        .is("page_path", null)
-        .gte("date", start)
-        .lte("date", end)
-        .order("date", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, to)
-    );
-    const out = new Map<string, DayRevenue>();
-    for (const r of rows) {
-      const date = r.date as string;
-      const cur = out.get(date) ?? { revenue: 0, transactions: 0, sessions: 0 };
-      cur.revenue += Number(r.revenue_minor_units ?? 0);
-      cur.transactions += Number(r.transactions ?? 0);
-      cur.sessions += Number(r.sessions ?? 0);
-      out.set(date, cur);
-    }
-    return out;
+    return await readDailyRevenue(clientId, start, end);
   } catch {
     return null;
   }
+}
+
+/** getDailyRevenue that throws instead of returning null (for cached reads). */
+async function readDailyRevenue(clientId: string, start: string, end: string): Promise<Map<string, DayRevenue>> {
+  const admin = createAdminClient();
+  const rows = await fetchAll<Record<string, unknown>>((from, to) =>
+    admin
+      .from("ga4_daily")
+      .select("date, sessions, revenue_minor_units, transactions")
+      .eq("client_id", clientId)
+      .is("source_medium", null)
+      .is("device_category", null)
+      .is("page_path", null)
+      .gte("date", start)
+      .lte("date", end)
+      .order("date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  const out = new Map<string, DayRevenue>();
+  for (const r of rows) {
+    const date = r.date as string;
+    const cur = out.get(date) ?? { revenue: 0, transactions: 0, sessions: 0 };
+    cur.revenue += Number(r.revenue_minor_units ?? 0);
+    cur.transactions += Number(r.transactions ?? 0);
+    cur.sessions += Number(r.sessions ?? 0);
+    out.set(date, cur);
+  }
+  return out;
 }
 
 export interface DaySpend {
@@ -126,20 +132,26 @@ export async function getDailySpend(
   start: string,
   end: string
 ): Promise<Map<string, DaySpend>> {
-  const out = new Map<string, DaySpend>();
   try {
-    // Per-day, per-platform totals (ads_daily_totals view, raw fallback).
-    const rows = await getAdsDayTotals(createAdminClient(), clientId, start, end);
-    for (const r of rows) {
-      const cur =
-        out.get(r.date) ?? { total: 0, meta_ads: 0, google_ads: 0, tiktok_ads: 0 };
-      cur.total += r.spend;
-      const p = r.provider as keyof Omit<DaySpend, "total">;
-      if (p in cur) cur[p] += r.spend;
-      out.set(r.date, cur);
-    }
+    return await readDailySpend(clientId, start, end);
   } catch {
     // Spend is supplementary here; an empty map degrades to "no ROAS".
+    return new Map();
+  }
+}
+
+/** getDailySpend that throws instead of degrading to an empty map (for cached reads). */
+async function readDailySpend(clientId: string, start: string, end: string): Promise<Map<string, DaySpend>> {
+  const out = new Map<string, DaySpend>();
+  // Per-day, per-platform totals (ads_daily_totals view, raw fallback).
+  const rows = await getAdsDayTotals(createAdminClient(), clientId, start, end);
+  for (const r of rows) {
+    const cur =
+      out.get(r.date) ?? { total: 0, meta_ads: 0, google_ads: 0, tiktok_ads: 0 };
+    cur.total += r.spend;
+    const p = r.provider as keyof Omit<DaySpend, "total">;
+    if (p in cur) cur[p] += r.spend;
+    out.set(r.date, cur);
   }
   return out;
 }
@@ -275,6 +287,37 @@ export interface MonthPacing {
   status: "ahead" | "on_track" | "behind" | "no_goal";
 }
 
+/**
+ * The month pacing's synced series - 13 months of GA4 daily totals and the
+ * month's spend - cached per sync stamp: Przegląd and Sprzedaż ask on every
+ * view of a shop. A failed read isn't cached; it falls back to the live
+ * reads and their own rules (no revenue = no card, no spend = no ROAS).
+ */
+async function pacingSeries(
+  clientId: string,
+  readStart: string,
+  monthStart: string,
+  today: string
+): Promise<{ revenue: Map<string, DayRevenue> | null; spend: Map<string, DaySpend> }> {
+  try {
+    const cached = await syncCached("month-pacing-v1", clientId, [readStart, monthStart, today], async () => {
+      const [revenue, spend] = await Promise.all([
+        readDailyRevenue(clientId, readStart, today),
+        readDailySpend(clientId, monthStart, today),
+      ]);
+      // JSON-safe for the cache: entries in date order, Maps rebuilt below.
+      return { revenue: [...revenue], spend: [...spend] };
+    });
+    return { revenue: new Map(cached.revenue), spend: new Map(cached.spend) };
+  } catch {
+    const [revenue, spend] = await Promise.all([
+      getDailyRevenue(clientId, readStart, today),
+      getDailySpend(clientId, monthStart, today),
+    ]);
+    return { revenue, spend };
+  }
+}
+
 export async function getMonthPacing(
   clientId: string,
   today = todayWarsaw()
@@ -293,9 +336,9 @@ export async function getMonthPacing(
   const recentStart = addDays(yesterday, -13);
   const readStart = [lyMonthStart, addDays(recentStart, -YOY_SHIFT_DAYS)].sort()[0];
 
-  const [revenue, spend, goals] = await Promise.all([
-    getDailyRevenue(clientId, readStart, today),
-    getDailySpend(clientId, monthStart, today),
+  const [{ revenue, spend }, goals] = await Promise.all([
+    pacingSeries(clientId, readStart, monthStart, today),
+    // People edit goals: read live.
     getRevenueGoals(clientId, [monthStart]),
   ]);
   if (!revenue) return null;
