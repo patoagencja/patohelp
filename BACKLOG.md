@@ -20,6 +20,7 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 
 ## Pomysły (do wyboru)
 
+- PILNE (do 21.01.2027): Meta wyłącza Graph API v21.0 21 stycznia 2027, a panel woła v21.0 w synchronizacji Meta Ads (`lib/integrations/meta-ads.ts`), w wysyłce WhatsApp (`lib/notify/send.ts`) i w trasie diagnostycznej - przejść na nowszą wersję (najnowsza v27.0) i sprawdzić pola po zmianie. Dotyka synchronizacji, więc zrobi to runda tylko po przeniesieniu do „Do zrobienia”. Źródło: https://developers.facebook.com/docs/graph-api/changelog/versions
 - Asystent w telefonie, krok 2: poranne powiadomienie push ok. 8:00 ze skrótem dnia i najpilniejszym alertem (powiadomienia web push w zainstalowanej aplikacji, przełącznik „Powiadomienia”).
 - Asystent w telefonie: zainstalowana aplikacja sklepu otwiera się od razu na „Dziś”.
 - Asystent w telefonie: wieczorne podsumowanie dnia (push albo Telegram): „dziś 14 200 zł, najlepszy produkt…”.
@@ -36,6 +37,9 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - „Strażnik Omnibus” dla sklepów: przed promocją (Black Friday, wyprzedaże) panel porówna cenę promocyjną produktu z najniższą ceną z 30 dni przed obniżką i ostrzeże, gdy rabat w reklamie lub sklepie liczony jest od wyższej ceny - za to UOKiK ukarał w styczniu 2026 Zalando i Temu łącznie na prawie 37 mln zł (wymaga codziennego zapisu cen produktów). Źródło: https://uokik.gov.pl/en/is-the-discount-obvious-to-everyone-not-necessarily-lowest-price-in-the-30-days-before-the-discount-penalties-for-zalando-and-temu
 - Nieodebrane telefony z reklam (klienci leadowi i salony): karta z liczbą nieodebranych połączeń z reklam Google według godziny i dnia tygodnia, żeby klient wiedział, kiedy obsadzić telefon (Google Ads API podaje status połączenia, godzinę i czas trwania). Źródło: https://developers.google.com/google-ads/api/fields/v25/call_view
 - Widoczność w odpowiedziach AI: karta z wizytami z ChatGPT, Gemini i innych asystentów (kanał „AI Assistant” w GA4) oraz wyświetleniami i kliknięciami w AI Overviews i AI Mode (nowy raport GA4 z 10.12.2026, wymaga połączenia z Search Console), z porównaniem miesiąc do miesiąca. Źródło: https://support.google.com/analytics/answer/9164320?hl=en
+- Przegląd „Dziś” (1.01.2027): „Na co uważać” nie może przeczyć porannemu skrótowi - gdy dziś spływają zamówienia, alerty „Koszyk lub płatności mogą nie działać” i „Zamówienia ze sklepu przestały spływać” powinny zniknąć albo zmienić się w „wróciło do normy”.
+- Przegląd „Dziś”: nagłówek mówi „7 spraw do sprawdzenia”, a lista pokazuje 4 - lepiej „4 najważniejsze z 7”, żeby liczby się zgadzały.
+- Przegląd „Dziś”: kafelek celu „Odwiedzili sklep 14 dni” opisuje wizyty, a linijka pod nim mówi o wyświetleniach - nazwa celu i miara muszą mówić o tym samym (i „Odwiedzili sklep 14 dni” brzmi niejasno; np. „Wizyty w sklepie do 7.01”).
 
 ## W toku
 
