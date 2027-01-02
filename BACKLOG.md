@@ -40,6 +40,10 @@ modelu), bez nowych bibliotek, klient widzi tylko swoje dane i swoje wydatki.
 - Przegląd „Dziś” (1.01.2027): „Na co uważać” nie może przeczyć porannemu skrótowi - gdy dziś spływają zamówienia, alerty „Koszyk lub płatności mogą nie działać” i „Zamówienia ze sklepu przestały spływać” powinny zniknąć albo zmienić się w „wróciło do normy”.
 - Przegląd „Dziś”: nagłówek mówi „7 spraw do sprawdzenia”, a lista pokazuje 4 - lepiej „4 najważniejsze z 7”, żeby liczby się zgadzały.
 - Przegląd „Dziś”: kafelek celu „Odwiedzili sklep 14 dni” opisuje wizyty, a linijka pod nim mówi o wyświetleniach - nazwa celu i miara muszą mówić o tym samym (i „Odwiedzili sklep 14 dni” brzmi niejasno; np. „Wizyty w sklepie do 7.01”).
+- Przegląd „Reklamy” (2.01.2027): mini-wykresy w kafelkach u góry są na telefonie ucięte do kreski, a w kafelku „Klikalność” na komputerze rysują się jako „V” - na telefonie je schować albo dać im pełną szerokość kafelka, a przy mniej niż 3 dniach danych nie rysować wcale.
+- Przegląd „Reklamy”: tabela kampanii pokazuje „Działa dobrze” przy kampanii, którą karta „Gdzie przepalamy budżet” niżej wskazuje jako przepalającą budżet - status w tabeli powinien wtedy brzmieć „Do sprawdzenia” i linkować do tej karty.
+- Przegląd „Reklamy”: kafelek „Wydatki” (235 334 zł) i podpis tabeli kampanii (235 335 zł) różnią się o złotówkę przez zaokrąglanie - sumować grosze, a zaokrąglać raz na końcu.
+- Merchant Center, 31.01.2027: Google odrzuci produkty ze zdjęciami mniejszymi niż 500×500 px - dopisać tę przyczynę do istniejących alertów o produktach z Merchant Center, z kwotą sprzedaży tych produktów z ostatnich 30 dni, i ostrzegać przed terminem. Źródło: https://support.google.com/merchants/answer/16989427
 
 ## W toku
 
